@@ -136,31 +136,59 @@ namespace Tempo.Services
         public Visibility FallbackIconVisibility => IconSource == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>
+    /// Raw startup entry as read from one Run key, before display state is
+    /// derived. This is the fake-registry seam for tests (P1 #15): entry
+    /// identity is (Hive, View, Name), never the name alone.
+    /// </summary>
+    public sealed record StartupEntrySnapshot(
+        Microsoft.Win32.RegistryHive Hive,
+        Microsoft.Win32.RegistryView View,
+        string Name,
+        string Command,
+        byte[]? ApprovedBytes,
+        bool ExecutableExists);
+
     public class StartupAppItem
     {
         public string Name { get; set; } = "";
         public string Command { get; set; } = "";
         public string Location { get; set; } = "";
+        // Identity (P1 #15): same name in HKCU and HKLM (or 32/64 views)
+        // are distinct entries that toggle independently.
+        public Microsoft.Win32.RegistryHive Hive { get; set; }
+        public Microsoft.Win32.RegistryView View { get; set; }
         public bool IsEnabled { get; set; } = true;
+        // Executable no longer exists: reported as Missing, not Disabled.
+        public bool IsMissing { get; set; } = false;
+        // Original 12-byte StartupApproved value, preserved across a
+        // toggle instead of being zeroed (P1 #15).
+        public byte[]? OriginalApprovedBytes { get; set; }
         public StartupImpactLevel Impact { get; set; } = StartupImpactLevel.Low;
         public ImageSource? IconSource { get; set; }
         public Visibility HasIconVisibility => IconSource != null ? Visibility.Visible : Visibility.Collapsed;
         public Visibility FallbackIconVisibility => IconSource == null ? Visibility.Visible : Visibility.Collapsed;
         public string Monogram => !string.IsNullOrEmpty(Name) ? Name.Substring(0, 1).ToUpperInvariant() : "A";
-        public bool IsUserScope => Location.Contains("HKCU", StringComparison.OrdinalIgnoreCase);
+        public bool IsUserScope =>
+            Hive == Microsoft.Win32.RegistryHive.CurrentUser
+            || (Hive == default && Location.Contains("HKCU", StringComparison.OrdinalIgnoreCase));
 
         public bool IsSystemManaged { get; set; } = false;
         public long? MeasuredCpuMs { get; set; }
         public long? MeasuredDiskBytes { get; set; }
         public bool HasRealMeasurement { get; set; }
 
-        public Brush StatusDotBrush => !IsEnabled
+        public Brush StatusDotBrush => IsMissing
+            ? new SolidColorBrush(Color.FromRgb(245, 158, 11)) // Amber: missing executable
+            : !IsEnabled
             ? new SolidColorBrush(Color.FromRgb(100, 116, 139)) // Slate Muted
             : (IsSystemManaged
                 ? new SolidColorBrush(Color.FromRgb(59, 130, 246)) // Royal Blue for System Protected
                 : new SolidColorBrush(Color.FromRgb(16, 185, 129))); // TealHealth
 
-        public string StatusLabel => !IsEnabled
+        public string StatusLabel => IsMissing
+            ? (LocalizationManager.CurrentLanguage == "ar" ? "مفقود" : "Missing")
+            : !IsEnabled
             ? (LocalizationManager.CurrentLanguage == "ar" ? "معطّل" : "Disabled")
             : (IsSystemManaged
                 ? (LocalizationManager.CurrentLanguage == "ar" ? "نظام (محمي)" : "System (Protected)")
@@ -170,6 +198,8 @@ namespace Tempo.Services
         {
             get
             {
+                if (IsMissing)
+                    return LocalizationManager.CurrentLanguage == "ar" ? "مفقود" : "Missing";
                 if (!IsEnabled)
                     return LocalizationManager.GetString("StartupImpactDisabled", LocalizationManager.CurrentLanguage == "ar" ? "معطّل" : "Disabled");
                 if (IsSystemManaged)
@@ -2225,76 +2255,107 @@ namespace Tempo.Services
             return StartupImpactLevel.Low;
         }
 
-        private static (bool isEnabled, bool isSystemManaged) IsAppEnabledInWindows(string appName, bool isUserScope)
+        /// <summary>
+        /// Approved state for exactly one entry identity (P1 #15): only
+        /// the entry's own hive is consulted (isUserScope honored), and
+        /// only the approved subkey matching its view (Run32 for the
+        /// 32-bit view, Run otherwise). A same-name entry in the other
+        /// hive can no longer mask or flip this entry's state.
+        /// </summary>
+        private static byte[]? ReadApprovedBytes(
+            string appName, RegistryHive hive, RegistryView view)
         {
             try
             {
-                // 1. Check HKCU (Run, Run32, StartupFolder)
-                using (var baseCu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default))
-                {
-                    if (CheckApprovedKey(baseCu, @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", appName, out bool enCuRun, out bool sysCuRun))
-                        return (enCuRun, sysCuRun);
-                    if (CheckApprovedKey(baseCu, @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32", appName, out bool enCuRun32, out bool sysCuRun32))
-                        return (enCuRun32, sysCuRun32);
-                    if (CheckApprovedKey(baseCu, @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder", appName, out bool enCuFolder, out bool sysCuFolder))
-                        return (enCuFolder, sysCuFolder);
-                }
-
-                // 2. Check HKLM in Registry64 view (Windows stores BOTH 64-bit and 32-bit StartupApproved here!)
-                using (var baseLm64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-                {
-                    if (CheckApprovedKey(baseLm64, @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", appName, out bool enLmRun, out bool sysLmRun))
-                        return (enLmRun, sysLmRun);
-                    if (CheckApprovedKey(baseLm64, @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32", appName, out bool enLmRun32, out bool sysLmRun32))
-                        return (enLmRun32, sysLmRun32);
-                    if (CheckApprovedKey(baseLm64, @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder", appName, out bool enLmFolder, out bool sysLmFolder))
-                        return (enLmFolder, sysLmFolder);
-                }
+                string subPath = view == RegistryView.Registry32
+                    ? ElevatedHelperValidation.ApprovedRun32SubKey
+                    : ElevatedHelperValidation.ApprovedRunSubKey;
+                // HKLM approved values for both views live in the 64-bit
+                // view (Run / Run32 subkeys); HKCU uses the default view.
+                using var baseKey = hive == RegistryHive.CurrentUser
+                    ? RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default)
+                    : RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+                using var key = baseKey.OpenSubKey(subPath);
+                if (key?.GetValue(appName) is byte[] bytes && bytes.Length > 0)
+                    return bytes;
             }
             catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
             {
-                Log($"IsAppEnabledInWindows registry check failed for {appName}: {ex.Message}", "WARN");
+                Log($"ReadApprovedBytes failed for {appName} ({hive}/{view}): {ex.Message}", "DEBUG");
             }
-
-            // Default in Windows: if no StartupApproved entry exists, it is enabled by default
-            return (true, false);
+            return null;
         }
 
-        private static bool CheckApprovedKey(RegistryKey baseKey, string subPath, string appName, out bool isEnabled, out bool isSystemManaged)
+        /// <summary>
+        /// Build display entries from raw Run-key snapshots. Identity is
+        /// (Hive, View, Name): duplicates of the same identity collapse,
+        /// same-name entries in different hives/views stay distinct.
+        /// A missing executable is Missing, not Disabled, and the
+        /// original StartupApproved bytes are carried through untouched.
+        /// </summary>
+        public static List<StartupAppItem> BuildStartupEntries(
+            IEnumerable<StartupEntrySnapshot> snapshots)
         {
-            isEnabled = true;
-            isSystemManaged = false;
-            try
+            var apps = new List<StartupAppItem>();
+            var seen = new HashSet<(RegistryHive, RegistryView, string)>();
+            foreach (var snap in snapshots)
             {
-                using var key = baseKey.OpenSubKey(subPath);
-                if (key != null)
+                if (string.IsNullOrWhiteSpace(snap.Name))
+                    continue;
+                if (!seen.Add((snap.Hive, snap.View, snap.Name.ToUpperInvariant())))
+                    continue;
+
+                byte[]? approved = snap.ApprovedBytes;
+                // Even marker (0x02, 0x06) = enabled, odd (0x03) =
+                // disabled, 0x06 = system-managed. No approved entry
+                // means enabled by Windows default.
+                bool isEnabled = approved == null || approved.Length == 0
+                    || (approved[0] % 2 == 0);
+                bool isSystemManaged = approved != null && approved.Length > 0
+                    && approved[0] == 0x06;
+                bool isMissing = !snap.ExecutableExists;
+
+                apps.Add(new StartupAppItem
                 {
-                    var val = key.GetValue(appName);
-                    if (val is byte[] bytes && bytes.Length > 0)
-                    {
-                        // In Windows StartupApproved binary blobs:
-                        // Even byte 0 (0x02, 0x06, etc. where (byte[0] & 1) == 0) indicates ENABLED / Active.
-                        // Odd byte 0 (0x03, 0x01, etc. where (byte[0] & 1) != 0) indicates DISABLED.
-                        // Specifically, 0x06 indicates a system-managed / mandatory Windows service (like Windows Security).
-                        isEnabled = (bytes[0] % 2 == 0);
-                        isSystemManaged = (bytes[0] == 0x06);
-                        return true;
-                    }
-                }
+                    Name = snap.Name,
+                    Command = snap.Command,
+                    Location = snap.Hive == RegistryHive.CurrentUser
+                        ? "HKCU"
+                        : (snap.View == RegistryView.Registry32 ? "HKLM-32" : "HKLM-64"),
+                    Hive = snap.Hive,
+                    View = snap.View,
+                    IsEnabled = isEnabled,
+                    IsMissing = isMissing,
+                    IsSystemManaged = isSystemManaged,
+                    OriginalApprovedBytes = approved == null ? null : (byte[])approved.Clone(),
+                    Impact = isEnabled
+                        ? ClassifyImpact(snap.Name, snap.Command)
+                        : StartupImpactLevel.Disabled
+                });
             }
-            catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
-            {
-                Log($"CheckApprovedKey failed for {appName} at {subPath}: {ex.Message}", "DEBUG");
-            }
-            return false;
+            return apps;
+        }
+
+        /// <summary>
+        /// 12-byte StartupApproved value for a toggle that preserves the
+        /// original bytes (including the disable timestamp in bytes
+        /// 4-11) and changes only the enabled/disabled marker.
+        /// </summary>
+        public static byte[] BuildApprovedBytes(byte[]? original, bool enable)
+        {
+            var bytes = new byte[12];
+            if (original != null)
+                Array.Copy(original, bytes, Math.Min(original.Length, bytes.Length));
+            bytes[0] = enable ? (byte)0x02 : (byte)0x03;
+            return bytes;
         }
 
         public List<StartupAppItem> GetStartupApps()
         {
-            var apps = new List<StartupAppItem>();
+            var snapshots = new List<StartupEntrySnapshot>();
             const string runPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-            void ReadKey(RegistryHive hive, RegistryView view, string loc, bool isUserScope)
+            void ReadKey(RegistryHive hive, RegistryView view)
             {
                 try
                 {
@@ -2305,18 +2366,16 @@ namespace Tempo.Services
                     foreach (var valueName in key.GetValueNames())
                     {
                         if (string.IsNullOrWhiteSpace(valueName)) continue;
-                        if (apps.Any(a => a.Name.Equals(valueName, StringComparison.OrdinalIgnoreCase))) continue;
 
                         string cmd = key.GetValue(valueName)?.ToString() ?? "";
 
-                        // Robust executable path extraction and validation
                         string exePath = "";
                         bool pathExists = false;
                         try
                         {
                             string c = cmd.Trim();
                             int exeIdx = c.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
-                            exePath = exeIdx > 0 ? c.Substring(0, exeIdx + 4).Trim('\"', ' ') : c.Trim('\"');
+                            exePath = exeIdx > 0 ? c.Substring(0, exeIdx + 4).Trim('"', ' ') : c.Trim('"');
                             exePath = Environment.ExpandEnvironmentVariables(exePath);
                             pathExists = !string.IsNullOrEmpty(exePath) && File.Exists(exePath);
                         }
@@ -2325,35 +2384,25 @@ namespace Tempo.Services
                             Log($"GetStartupApps path parse failed for '{cmd}': {ex.Message}", "DEBUG");
                         }
 
-                        // 100% Authoritative Windows Startup Status Check
-                        var (isEnabledInWindows, isSystemManaged) = IsAppEnabledInWindows(valueName, isUserScope);
-                        bool isEnabled = pathExists && isEnabledInWindows;
-
-                        var icon = ExtractIconFromCommand(cmd);
-                        var baseImpact = ClassifyImpact(valueName, cmd);
-
-                        apps.Add(new StartupAppItem
-                        {
-                            Name = valueName,
-                            Command = cmd,
-                            Location = loc,
-                            IsEnabled = isEnabled,
-                            IsSystemManaged = isSystemManaged,
-                            Impact = isEnabled ? baseImpact : StartupImpactLevel.Disabled,
-                            IconSource = icon
-                        });
+                        snapshots.Add(new StartupEntrySnapshot(
+                            hive, view, valueName, cmd,
+                            ReadApprovedBytes(valueName, hive, view),
+                            pathExists));
                     }
                 }
                 catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
                 {
-                    Log($"GetStartupApps ReadKey failed for {loc}: {ex.Message}", "WARN");
+                    Log($"GetStartupApps ReadKey failed for {hive}/{view}: {ex.Message}", "WARN");
                 }
             }
 
-            ReadKey(RegistryHive.CurrentUser, RegistryView.Default, "HKCU", true);
-            ReadKey(RegistryHive.LocalMachine, RegistryView.Registry64, "HKLM-64", false);
-            ReadKey(RegistryHive.LocalMachine, RegistryView.Registry32, "HKLM-32", false);
+            ReadKey(RegistryHive.CurrentUser, RegistryView.Default);
+            ReadKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            ReadKey(RegistryHive.LocalMachine, RegistryView.Registry32);
 
+            var apps = BuildStartupEntries(snapshots);
+            foreach (var app in apps)
+                app.IconSource = ExtractIconFromCommand(app.Command);
             return apps;
         }
 
@@ -2367,8 +2416,20 @@ namespace Tempo.Services
 
             try
             {
-                byte targetByte = app.IsEnabled ? (byte)0x03 : (byte)0x02; // 0x03 = Disabled, 0x02 = Enabled
-                byte[] newBytes = new byte[] { targetByte, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+                // Preserve the original StartupApproved bytes (P1 #15):
+                // only the marker byte changes, the rest (including the
+                // disable timestamp) survives the toggle.
+                var effectiveHive = app.Hive == default
+                    ? (app.IsUserScope ? RegistryHive.CurrentUser : RegistryHive.LocalMachine)
+                    : app.Hive;
+                byte[]? existingBytes = ReadApprovedBytes(app.Name, effectiveHive, app.View)
+                    ?? app.OriginalApprovedBytes;
+                if (existingBytes != null && existingBytes.Length > 0 && existingBytes[0] == 0x06)
+                {
+                    Log($"ToggleStartupApp blocked for system-managed app (0x06): {app.Name}", "WARN");
+                    return false;
+                }
+                byte[] newBytes = BuildApprovedBytes(existingBytes, enable: !app.IsEnabled);
 
                 if (app.IsUserScope)
                 {
@@ -2390,6 +2451,7 @@ namespace Tempo.Services
                     if (approvedKey != null)
                     {
                         approvedKey.SetValue(app.Name, newBytes, RegistryValueKind.Binary);
+                        app.OriginalApprovedBytes = newBytes;
                         app.IsEnabled = !app.IsEnabled;
                         app.Impact = app.IsEnabled ? ClassifyImpact(app.Name, app.Command) : StartupImpactLevel.Disabled;
                         return true;
@@ -2398,9 +2460,9 @@ namespace Tempo.Services
                 else
                 {
                     // HKLM Scope (System-wide): check if 32-bit (Run32) or 64-bit (Run)
-                    string subPath = app.Location.Contains("32", StringComparison.OrdinalIgnoreCase)
-                        ? @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"
-                        : @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+                    string subPath = app.View == RegistryView.Registry32
+                        ? ElevatedHelperValidation.ApprovedRun32SubKey
+                        : ElevatedHelperValidation.ApprovedRunSubKey;
 
                     using (var hklm64Read = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                     using (var readKey = hklm64Read.OpenSubKey(subPath, false))
@@ -2424,6 +2486,7 @@ namespace Tempo.Services
                         if (key != null)
                         {
                             key.SetValue(app.Name, newBytes, RegistryValueKind.Binary);
+                            app.OriginalApprovedBytes = newBytes;
                             app.IsEnabled = !app.IsEnabled;
                             app.Impact = app.IsEnabled ? ClassifyImpact(app.Name, app.Command) : StartupImpactLevel.Disabled;
                             return true;
@@ -2433,6 +2496,7 @@ namespace Tempo.Services
                     {
                         if (WriteHklmStartupApprovedElevated(subPath, app.Name, newBytes))
                         {
+                            app.OriginalApprovedBytes = newBytes;
                             app.IsEnabled = !app.IsEnabled;
                             app.Impact = app.IsEnabled ? ClassifyImpact(app.Name, app.Command) : StartupImpactLevel.Disabled;
                             return true;
@@ -2442,6 +2506,7 @@ namespace Tempo.Services
                     {
                         if (WriteHklmStartupApprovedElevated(subPath, app.Name, newBytes))
                         {
+                            app.OriginalApprovedBytes = newBytes;
                             app.IsEnabled = !app.IsEnabled;
                             app.Impact = app.IsEnabled ? ClassifyImpact(app.Name, app.Command) : StartupImpactLevel.Disabled;
                             return true;
@@ -2464,7 +2529,8 @@ namespace Tempo.Services
                 if (string.IsNullOrWhiteSpace(appName) || appName.Any(char.IsControl))
                     return false;
 
-                if (bytes == null || bytes.Length != 12 || bytes[0] == 0x06)
+                if (bytes == null || bytes.Length != 12
+                    || (bytes[0] != 0x02 && bytes[0] != 0x03))
                     return false;
 
                 // Transfer all arguments as Base64 strings to prevent any shell/script command injection
@@ -2600,11 +2666,11 @@ namespace Tempo.Services
         {
             try
             {
-                string progDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Tempo", "boot-measure.json");
-                string appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tempo", "boot-measure.json");
-
-                string targetPath = File.Exists(progDataPath) ? progDataPath : (File.Exists(appDataPath) ? appDataPath : "");
-                if (string.IsNullOrEmpty(targetPath)) return null;
+                string targetPath = Path.Combine(
+                    ElevatedIpcChannel.GetChannelDirectory(), "boot-measure.json");
+                if (!File.Exists(targetPath)
+                    || ElevatedIpcChannel.HasReparsePointInPath(targetPath))
+                    return null;
 
                 string json = File.ReadAllText(targetPath);
                 var cache = JsonSerializer.Deserialize<BootMeasureCache>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });

@@ -789,20 +789,14 @@ namespace Tempo.Services
 
         public static (bool Success, bool UserCancelled, int DeletedCount, long FreedBytes, string? Error) ExecuteSystemCleanElevated(bool includeSensitiveSystemLocations = false)
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string resultDir = Path.Combine(appData, "Tempo");
-            if (!Directory.Exists(resultDir))
-            {
-                try { Directory.CreateDirectory(resultDir); } catch { }
-            }
-            string resultFile = Path.Combine(resultDir, "system-clean-result.json");
+            // %ProgramData%\Tempo channel (P1 #14): readable by the
+            // interactive user even when UAC used a different admin
+            // account, unlike that account's %AppData%.
+            string resultFile = ElevatedIpcChannel.GetResultPath();
 
             try
             {
-                if (File.Exists(resultFile))
-                {
-                    try { File.Delete(resultFile); } catch { }
-                }
+                ElevatedIpcChannel.DeleteStaleResult();
 
                 string exePath = App.GetOwnExePath();
                 string b64Path = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(resultFile));
@@ -829,13 +823,17 @@ namespace Tempo.Services
                         return (false, false, 0, 0, "Timed out waiting for elevated cleanup; it may still be running in the background");
                     }
 
-                    if (wait.ExitCode == 0 && File.Exists(resultFile))
+                    // Reparse-validated read (P1 #6): a junction planted
+                    // in the channel path must not feed us a result
+                    // from outside it.
+                    if (wait.ExitCode == 0
+                        && ElevatedIpcChannel.TryReadResult(out string? json)
+                        && json != null)
                     {
-                        string json = File.ReadAllText(resultFile);
                         using var doc = System.Text.Json.JsonDocument.Parse(json);
                         int count = doc.RootElement.GetProperty("DeletedCount").GetInt32();
                         long bytes = doc.RootElement.GetProperty("FreedBytes").GetInt64();
-                        try { File.Delete(resultFile); } catch { }
+                        ElevatedIpcChannel.DeleteStaleResult();
                         return (true, false, count, bytes, null);
                     }
                     return (false, false, 0, 0, $"ExitCode: {wait.ExitCode}");
