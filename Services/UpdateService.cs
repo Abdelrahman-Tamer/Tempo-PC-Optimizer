@@ -412,7 +412,7 @@ namespace Tempo.Services
             var security = BuildUpdateDirectorySecurity();
             if (!Directory.Exists(updatesDir))
             {
-                Directory.CreateDirectory(updatesDir, security);
+                new DirectoryInfo(updatesDir).Create(security);
             }
             else
             {
@@ -422,7 +422,7 @@ namespace Tempo.Services
             string tempDir = Path.Combine(updatesDir, "update-" + Guid.NewGuid().ToString("N"));
             // Fail closed: if the restricted directory cannot be created,
             // the download does not proceed into an unrestricted location.
-            Directory.CreateDirectory(tempDir, BuildUpdateDirectorySecurity());
+            new DirectoryInfo(tempDir).Create(BuildUpdateDirectorySecurity());
             return tempDir;
         }
 
