@@ -1,0 +1,106 @@
+# ADR 0001: CI on windows-latest with locked restore
+
+## Status
+
+Accepted
+
+## Date
+
+2026-12-19
+
+## Context
+
+Tempo is a `net10.0-windows` WPF + Windows Forms utility. It can only be
+built and tested on Windows, yet the repository had no CI at all: no
+`.github/workflows`, no solution file, no SDK pin, and no NuGet lockfile, so
+transitive dependencies were not reproducible between machines. One existing
+test, `ScreenshotCaptureTests.GenerateFreshShowcaseScreenshots`, renders the
+real WPF window and writes showcase images into `docs/assets` as a side
+effect, which must never happen in CI.
+
+This is PR #1 of the approved v2.3.0 roadmap (Phase 1 audit, CI/CD status):
+every subsequent PR must be verified automatically on real Windows before
+merge.
+
+## Decision
+
+1. **CI platform:** GitHub Actions on `windows-latest`, triggered on `push`
+   to `main` and on `pull_request` targeting `main`
+   (`.github/workflows/ci.yml`). Steps: checkout, `actions/setup-dotnet`,
+   `dotnet restore Tempo.sln --locked-mode`,
+   `dotnet build Tempo.sln -c Release --no-restore`, and
+   `dotnet test Tempo.Tests/Tempo.Tests.csproj -c Release --no-build --filter "Category!=LocalUI"`.
+2. **Solution file:** `Tempo.sln` contains `Tempo.csproj` and
+   `Tempo.Tests/Tempo.Tests.csproj` so one restore/build covers both.
+3. **SDK pin:** `global.json` pins SDK `10.0.100` with
+   `rollForward: latestFeature` and `allowPrerelease: false`. This locks the
+   major version to .NET 10 while allowing newer feature bands on the
+   runner, so CI does not break every time GitHub updates the runner SDK.
+   `latestPatch` was rejected as too narrow and breakage-prone.
+4. **Locked restore:** `RestorePackagesWithLockFile=true` in both projects;
+   `packages.lock.json` (root and `Tempo.Tests/`) is committed, and CI
+   restores with `--locked-mode`, which fails if the lockfile does not match
+   the project files. Dependency changes must therefore commit the updated
+   lockfile in the same PR.
+5. **LocalUI trait isolation:** `ScreenshotCaptureTests` is tagged
+   `[Trait("Category", "LocalUI")]` and excluded in CI via
+   `--filter "Category!=LocalUI"`. It stays runnable locally with
+   `dotnet test --filter "Category=LocalUI"`. CI must modify zero files in
+   `docs/assets`.
+6. **Lockfile bootstrap:** the lockfiles must be generated on Windows for
+   this `net10.0-windows` WPF solution, and `workflow_dispatch` is not
+   available for a workflow that does not yet exist on `main`. So the first
+   version of `ci.yml` in this PR carries temporary bootstrap steps: on
+   `push`/`pull_request`, if `packages.lock.json` is missing, the job runs
+   `dotnet restore` on `windows-latest`, commits the generated lockfiles
+   back to the branch (`[skip ci]`, `contents: write` for that job only),
+   and then still runs the locked restore, build, and tests in the same
+   run. Once the lockfiles are committed and `--locked-mode` is green, a
+   follow-up commit in this same PR removes the bootstrap steps and the
+   write permission, leaving a clean read-only CI.
+
+## Alternatives Considered
+
+### Generate lockfiles on a Linux machine / by hand
+
+- Pros: no temporary bootstrap steps in the workflow.
+- Cons: restore for `net10.0-windows` WPF (Windows targeting packs,
+  runtime-specific assets) is not trustworthy off Windows; a wrong lockfile
+  would fail `--locked-mode` or, worse, silently pin the wrong graph.
+- Rejected: the lockfile must come from the same platform CI verifies on.
+
+### workflow_dispatch generator job
+
+- Pros: explicit, manually triggered generation.
+- Cons: GitHub does not expose `workflow_dispatch` until the workflow file
+  exists on the default branch, so it cannot bootstrap its own first PR.
+- Rejected: replaced by the automatic missing-lockfile check above.
+
+### Upload lockfiles as a workflow artifact and commit them manually
+
+- Pros: workflow never needs `contents: write`.
+- Cons: artifact download adds a manual round-trip and the PR cannot go
+  green in one flow.
+- Rejected: the auto-commit is temporary, branch-scoped, and removed in
+  this PR; final CI is read-only.
+
+### Skip lockfiles (plain restore in CI)
+
+- Pros: simpler workflow.
+- Cons: transitive NuGet versions float between runs and machines; the
+  audit flagged exactly this reproducibility gap.
+- Rejected: locked restore is the point of this PR.
+
+## Consequences
+
+- Every PR to `main` is built and tested on real Windows before merge;
+  local Linux/macOS checks are never claimed as Windows verification.
+- Changing a `PackageReference` requires committing the regenerated
+  `packages.lock.json` files, or CI restore fails with a clear error.
+- The screenshot showcase test no longer runs in CI; regenerating
+  `docs/assets` images is an explicit local action
+  (`dotnet test --filter "Category=LocalUI"`).
+- Runner SDK feature-band updates are absorbed by `latestFeature`; a
+  future .NET major upgrade is a deliberate `global.json` change.
+- Rollback: revert this PR. No production code or behavior changes; the
+  `LocalUI` trait alone is harmless if left behind.
