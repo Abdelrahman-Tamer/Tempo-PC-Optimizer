@@ -13,6 +13,10 @@ using Xunit;
 
 namespace Tempo.Tests
 {
+    // LocalUI: renders the real WPF window and writes showcase screenshots into
+    // docs/assets. Run locally only; CI excludes it via --filter "Category!=LocalUI"
+    // so CI never modifies docs/assets (ADR 0001).
+    [Trait("Category", "LocalUI")]
     public class ScreenshotCaptureTests
     {
         [Fact]

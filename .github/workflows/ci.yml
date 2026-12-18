@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Test (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET (global.json)
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore (locked mode)
+        run: dotnet restore Tempo.sln --locked-mode
+
+      - name: Build (Release)
+        run: dotnet build Tempo.sln -c Release --no-restore
+
+      # LocalUI: screenshot test writes docs/assets (local only).
+      # HostEnvironment: asserts physical-host facts a VM cannot guarantee
+      # (SSD media type, BIOS boot time, registry startup entries).
+      # Both still run in local full test runs. See docs/adr/0001.
+      - name: Test (excluding LocalUI and HostEnvironment)
+        run: dotnet test Tempo.Tests/Tempo.Tests.csproj -c Release --no-build --filter "Category!=LocalUI&Category!=HostEnvironment"
