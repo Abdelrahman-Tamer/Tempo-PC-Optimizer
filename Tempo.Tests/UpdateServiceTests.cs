@@ -183,6 +183,24 @@ namespace Tempo.Tests
         }
 
         [Fact]
+        public void DownloadDirectory_IsUnderLocalAppDataTempoUpdates()
+        {
+            string dir = UpdateService.CreateRestrictedUpdateDirectory();
+            try
+            {
+                string expectedRoot = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Tempo", "Updates");
+                Assert.StartsWith(expectedRoot, dir, StringComparison.OrdinalIgnoreCase);
+                Assert.True(Directory.Exists(dir));
+            }
+            finally
+            {
+                try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+            }
+        }
+
+        [Fact]
         public void AuthenticodeGate_WhenDisabled_AllowsUnsignedWithWarning()
         {
             // WarnOnly is the shipped default until signing is active:

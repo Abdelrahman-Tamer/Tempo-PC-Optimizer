@@ -58,8 +58,8 @@ namespace Tempo.Services
         // assets are "Tempo-Setup-v2.2.8.exe" and "Tempo-v2.2.8-win-x64.zip".
         internal static string ExpectedAssetName(string cleanVersion) => $"Tempo-Setup-v{cleanVersion}.exe";
 
-        private static readonly string[] DownloadHosts = { "github.com", "objects.githubusercontent.com" };
-        private static readonly string[] ApiHosts = { "api.github.com", "github.com", "objects.githubusercontent.com" };
+        private static readonly string[] DownloadHosts = { "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
+        private static readonly string[] ApiHosts = { "api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
         private static readonly Regex PinnedAssetFileName = new Regex(
             @"^Tempo-Setup-v\d+\.\d+\.\d+\.exe$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -327,7 +327,7 @@ namespace Tempo.Services
             }
 
             // Gate 4: unpredictable, DACL-restricted per-update directory
-            // (current user only, no inherited access), so another local
+            // under %LOCALAPPDATA%\Tempo\Updates (not shared %TEMP%), so another local
             // process/user cannot swap the installer between download,
             // verification, and the elevated launch.
             string tempDir = CreateRestrictedUpdateDirectory();
@@ -390,24 +390,66 @@ namespace Tempo.Services
 
         internal static string CreateRestrictedUpdateDirectory()
         {
-            string tempDir = Path.Combine(Path.GetTempPath(), "Tempo-Update-" + Guid.NewGuid().ToString("N"));
+            // Dedicated staging under %LOCALAPPDATA%\Tempo\Updates
+            // instead of shared %TEMP%: every existing component is
+            // checked for reparse points (junction/symlink redirection),
+            // and the per-update directory gets a protected DACL for the
+            // current user + Administrators + SYSTEM only.
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string tempoDir = Path.Combine(localAppData, "Tempo");
+            string updatesDir = Path.Combine(tempoDir, "Updates");
 
+            foreach (string component in new[] { localAppData, tempoDir, updatesDir })
+            {
+                if (Directory.Exists(component) &&
+                    (File.GetAttributes(component) & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new InvalidOperationException(
+                        "Update staging path contains a reparse point and was rejected.");
+                }
+            }
+
+            var security = BuildUpdateDirectorySecurity();
+            if (!Directory.Exists(updatesDir))
+            {
+                Directory.CreateDirectory(updatesDir, security);
+            }
+            else
+            {
+                new DirectoryInfo(updatesDir).SetAccessControl(security);
+            }
+
+            string tempDir = Path.Combine(updatesDir, "update-" + Guid.NewGuid().ToString("N"));
+            // Fail closed: if the restricted directory cannot be created,
+            // the download does not proceed into an unrestricted location.
+            Directory.CreateDirectory(tempDir, BuildUpdateDirectorySecurity());
+            return tempDir;
+        }
+
+        private static DirectorySecurity BuildUpdateDirectorySecurity()
+        {
             var security = new DirectorySecurity();
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+
             using var identity = WindowsIdentity.GetCurrent();
             var currentUser = identity.User
                 ?? throw new InvalidOperationException("Could not resolve the current user for the update directory ACL.");
-            security.AddAccessRule(new FileSystemAccessRule(
+            var principals = new[]
+            {
                 currentUser,
-                FileSystemRights.FullControl,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                PropagationFlags.None,
-                AccessControlType.Allow));
-
-            // Fail closed: if the restricted directory cannot be created,
-            // the download does not proceed into an unrestricted location.
-            Directory.CreateDirectory(tempDir, security);
-            return tempDir;
+                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null)
+            };
+            foreach (var principal in principals)
+            {
+                security.AddAccessRule(new FileSystemAccessRule(
+                    principal,
+                    FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None,
+                    AccessControlType.Allow));
+            }
+            return security;
         }
 
         public static bool VerifySha256(string filePath, string expectedHash)
@@ -568,18 +610,20 @@ namespace Tempo.Services
             bool silent = true,
             UpdateSettings? settings = null)
         {
-            if (!File.Exists(installerPath))
+            string resolvedPath = Path.GetFullPath(installerPath);
+            if (!File.Exists(resolvedPath))
             {
                 return UpdateInstallStatus.FileNotFound;
             }
 
-            if (!VerifySha256(installerPath, expectedSha256))
+            // Re-hash the resolved path immediately before Process.Start.
+            if (!VerifySha256(resolvedPath, expectedSha256))
             {
                 return UpdateInstallStatus.HashMismatch;
             }
 
             settings ??= UpdateSettings.Load();
-            var (signatureValid, publisher) = VerifyAuthenticode(installerPath);
+            var (signatureValid, publisher) = VerifyAuthenticode(resolvedPath);
             var gate = EvaluateAuthenticodeGate(
                 settings.AuthenticodeGate, settings.ExpectedPublisher, publisher, signatureValid);
             if (!gate.Allowed)
@@ -591,7 +635,7 @@ namespace Tempo.Services
             {
                 var psi = new ProcessStartInfo
                 {
-                    FileName = installerPath,
+                    FileName = resolvedPath,
                     Arguments = silent ? "/SILENT /NORESTART /CLOSEAPPLICATIONS" : "",
                     UseShellExecute = true,
                     Verb = "runas" // Request UAC elevation for Program Files installation
