@@ -219,7 +219,12 @@ https://example.com/download
             Assert.Equal(295.0, height);
         }
 
+        // HostEnvironment: asserts this machine's C: drive resolves as SSD via
+        // MSFT_PhysicalDisk WMI. A GitHub-hosted VM's virtual disk reports an
+        // unspecified media type ("Unknown"), so this runs locally / on real
+        // hardware only and is excluded from CI. Assertions unchanged.
         [Fact]
+        [Trait("Category", "HostEnvironment")]
         public void HardwareMonitor_GetStorageMetricsWithDriveType_ResolvesReadyDrives()
         {
             var hw = new HardwareMonitorService();
@@ -236,7 +241,12 @@ https://example.com/download
             Assert.Equal("SSD", cDrive.MediaType);
         }
 
+        // HostEnvironment: asserts this machine has registry startup entries
+        // and exposes BIOS boot time / last-boot data. A GitHub-hosted VM
+        // guarantees neither, so this runs locally / on real hardware only
+        // and is excluded from CI. Assertions unchanged.
         [Fact]
+        [Trait("Category", "HostEnvironment")]
         public void HardwareMonitor_GetStartupAppsAndBootPerformance_DoesNotThrow()
         {
             var hw = new HardwareMonitorService();

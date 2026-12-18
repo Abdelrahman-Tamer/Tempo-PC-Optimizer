@@ -29,7 +29,7 @@ merge.
    (`.github/workflows/ci.yml`). Steps: checkout, `actions/setup-dotnet`,
    `dotnet restore Tempo.sln --locked-mode`,
    `dotnet build Tempo.sln -c Release --no-restore`, and
-   `dotnet test Tempo.Tests/Tempo.Tests.csproj -c Release --no-build --filter "Category!=LocalUI"`.
+   `dotnet test Tempo.Tests/Tempo.Tests.csproj -c Release --no-build --filter "Category!=LocalUI&Category!=HostEnvironment"`.
 2. **Solution file:** `Tempo.sln` contains `Tempo.csproj` and
    `Tempo.Tests/Tempo.Tests.csproj` so one restore/build covers both.
 3. **SDK pin:** `global.json` pins SDK `10.0.100` with
@@ -43,11 +43,30 @@ merge.
    the project files. Dependency changes must therefore commit the updated
    lockfile in the same PR.
 5. **LocalUI trait isolation:** `ScreenshotCaptureTests` is tagged
-   `[Trait("Category", "LocalUI")]` and excluded in CI via
-   `--filter "Category!=LocalUI"`. It stays runnable locally with
-   `dotnet test --filter "Category=LocalUI"`. CI must modify zero files in
-   `docs/assets`.
-6. **Lockfile bootstrap:** the lockfiles must be generated on Windows for
+   `[Trait("Category", "LocalUI")]` and excluded in CI. It stays runnable
+   locally with `dotnet test --filter "Category=LocalUI"`. CI must modify
+   zero files in `docs/assets`.
+6. **HostEnvironment trait isolation:** two pre-existing tests in
+   `Tempo.Tests/UiAndReleaseTests.cs` assert facts about the physical host
+   rather than product logic, so they are tagged
+   `[Trait("Category", "HostEnvironment")]` and excluded in CI (assertions
+   unchanged, never deleted or weakened):
+   - `HardwareMonitor_GetStorageMetricsWithDriveType_ResolvesReadyDrives`
+     asserts the C: drive's media type resolves as `SSD` via
+     `MSFT_PhysicalDisk` WMI. A GitHub-hosted VM's virtual disk reports an
+     unspecified media type, which the product correctly surfaces as
+     `Unknown`.
+   - `HardwareMonitor_GetStartupAppsAndBootPerformance_DoesNotThrow`
+     asserts non-empty registry startup entries and non-null BIOS boot
+     time / last-boot data. A GitHub-hosted VM guarantees neither; the
+     product's null fallback for missing firmware data is by design.
+   Evidence: CI run #2 (commit `fa7843f`) — locked restore and Release
+   build green, tests 58/60 passed with exactly these two failing for the
+   host reasons above. Local full test runs still include them
+   (`dotnet test` with no filter, or
+   `--filter "Category=HostEnvironment"` to run just these two); they are
+   the maintainer's real-hardware check.
+7. **Lockfile bootstrap:** the lockfiles must be generated on Windows for
    this `net10.0-windows` WPF solution, and `workflow_dispatch` is not
    available for a workflow that does not yet exist on `main`. So the first
    version of `ci.yml` in this PR carries temporary bootstrap steps: on
@@ -100,6 +119,10 @@ merge.
 - The screenshot showcase test no longer runs in CI; regenerating
   `docs/assets` images is an explicit local action
   (`dotnet test --filter "Category=LocalUI"`).
+- The two `HostEnvironment` tests no longer run in CI; they remain part of
+  local full runs on real hardware, where their host assertions are
+  meaningful. CI therefore verifies 58 of 60 tests; the excluded two are
+  documented above, not silently dropped.
 - Runner SDK feature-band updates are absorbed by `latestFeature`; a
   future .NET major upgrade is a deliberate `global.json` change.
 - Rollback: revert this PR. No production code or behavior changes; the
