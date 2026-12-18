@@ -419,6 +419,24 @@ https://example.com/download
             var missing = stringDynKeys.Where(k => !enKeys.Contains(k)).ToList();
             Assert.Empty(missing);
         }
+
+        [Fact]
+        public void DocsDirectory_ContainsNoBinaries()
+        {
+            // P1 #17 regression: stale installer/ZIP binaries must not
+            // return to docs/ (the published site). Downloads come from
+            // GitHub Releases only. See ADR 0003.
+            string docsDir = Path.GetFullPath(Path.Combine(
+                AppContext.BaseDirectory, "..", "..", "..", "..", "docs"));
+            Assert.True(Directory.Exists(docsDir), $"docs directory must exist at {docsDir}");
+
+            var binaries = Directory
+                .EnumerateFiles(docsDir, "*", SearchOption.AllDirectories)
+                .Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                         || f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            Assert.Empty(binaries);
+        }
     }
 }
-

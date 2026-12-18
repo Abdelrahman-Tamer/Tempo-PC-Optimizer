@@ -21,7 +21,7 @@
 
   <br />
 
-  <sub>Free code signing provided by [SignPath.io](https://signpath.io/) / [SignPath Foundation](https://signpath.org/).</sub>
+  <sub>Current builds are unsigned; code signing is planned — see [`docs/SIGNING.md`](docs/SIGNING.md) and [`docs/adr/0003-updater-trust-and-authenticode-gate.md`](docs/adr/0003-updater-trust-and-authenticode-gate.md).</sub>
 
 </div>
 
@@ -89,8 +89,8 @@
 
 | Package | Type | Version | Arch | Size | Direct Download |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Tempo-Setup-v2.2.8.exe** | 🚀 **Installer** *(Recommended)* | `2.2.7` | `x64` | **4.15 MB** | [**Download Setup (.exe)**](https://github.com/Abdelrahman-Tamer/Tempo-PC-Optimizer/releases/download/v2.2.8/Tempo-Setup-v2.2.8.exe) |
-| **Tempo-v2.2.8-win-x64.zip** | 🪶 **Portable** | `2.2.7` | `x64` | **2.85 MB** | [**Download Portable (.zip)**](https://github.com/Abdelrahman-Tamer/Tempo-PC-Optimizer/releases/download/v2.2.8/Tempo-v2.2.8-win-x64.zip) |
+| **Tempo-Setup-v2.2.8.exe** | 🚀 **Installer** *(Recommended)* | `2.2.8` | `x64` | **4.15 MB** | [**Download Setup (.exe)**](https://github.com/Abdelrahman-Tamer/Tempo-PC-Optimizer/releases/download/v2.2.8/Tempo-Setup-v2.2.8.exe) |
+| **Tempo-v2.2.8-win-x64.zip** | 🪶 **Portable** | `2.2.8` | `x64` | **2.85 MB** | [**Download Portable (.zip)**](https://github.com/Abdelrahman-Tamer/Tempo-PC-Optimizer/releases/download/v2.2.8/Tempo-v2.2.8-win-x64.zip) |
 
 ### Cryptographic Integrity (SHA256)
 
@@ -150,7 +150,7 @@ dotnet publish Tempo.csproj -c Release -r win-x64 --self-contained false -o publ
 | `HKCU\…\Run` write | "Start with Windows" checkbox | User-initiated only, HKCU scope (no admin), deleted on uncheck |
 | `HKLM\StartupApproved` toggle | Enable/disable existing startup apps | Task Manager feature parity — toggles existing entries only, never creates new ones; system-managed entries (0x06) rejected; HKLM write requires UAC consent |
 | `Process.Kill()` | Timeout watchdogs + user-initiated end-task | Child-process-only for cleanup timeouts (5–30 s); user end-task guarded by 58 protected process names |
-| Update installer launch (`runas`) | Applies downloaded update | 5-gate chain: HTTPS-only → `.exe`-only → mandatory SHA256 from GitHub release → random temp filename → post-download `CryptographicOperations.FixedTimeEquals` verify |
+| Update installer launch (`runas`) | Applies downloaded update | Pinned asset name (`Tempo-Setup-v<version>.exe`) → GitHub host allowlist on every redirect hop → version must be newer → mandatory SHA256 from GitHub release → DACL-restricted update directory → post-download verify + re-hash immediately before elevated launch → Authenticode publisher gate (WarnOnly until signing is active, ADR 0003) |
 | `AllowUnsafeBlocks: false` | Safe memory queries | Completely disabled across solution; 100% managed safe C# with zero unsafe blocks |
 
 ### Code Signing Status
