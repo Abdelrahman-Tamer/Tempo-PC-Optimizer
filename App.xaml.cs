@@ -93,13 +93,16 @@ namespace Tempo
                 Environment.Exit(10); // Distinct exit code: Not Administrator
             }
 
+            // Strict argument counts for every helper command (P1 #8):
+            // extra arguments are rejected, never ignored.
+            if (!ElevatedHelperValidation.HasValidArgumentCount(args))
+            {
+                Environment.Exit(11); // Invalid argument count
+            }
+
             string command = args[0];
             if (command.Equals("--set-approved", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Length != 4)
-                {
-                    Environment.Exit(11); // Invalid argument count
-                }
 
                 try
                 {
@@ -107,31 +110,27 @@ namespace Tempo
                     string appName = Encoding.UTF8.GetString(Convert.FromBase64String(args[2]));
                     byte[] bytes = Convert.FromBase64String(args[3]);
 
-                    if (string.IsNullOrWhiteSpace(appName) || appName.Any(char.IsControl))
+                    // P1 #8: only 0x02/0x03 markers, Run/Run32 approved
+                    // subkeys only (no StartupFolder), and the name must
+                    // already exist in the corresponding Run key. The
+                    // 0x06 system-managed marker can neither be forged
+                    // (rejected here) nor overwritten (checked below).
+                    bool NameExistsInCorrespondingRunKey(string name)
                     {
-                        Environment.Exit(12); // Control character / invalid appName rejected
+                        var view = subPath.EndsWith("Run32", StringComparison.OrdinalIgnoreCase)
+                            ? RegistryView.Registry32
+                            : RegistryView.Registry64;
+                        using var runBase = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                        using var runKey = runBase.OpenSubKey(ElevatedHelperValidation.RunSubKey, false);
+                        return runKey != null
+                            && runKey.GetValueNames().Any(n =>
+                                n.Equals(name, StringComparison.OrdinalIgnoreCase));
                     }
 
-                    if (bytes == null || bytes.Length != 12)
+                    if (!ElevatedHelperValidation.IsValidSetApprovedRequest(
+                            subPath, appName, bytes, NameExistsInCorrespondingRunKey))
                     {
-                        Environment.Exit(12); // Invalid bytes length
-                    }
-
-                    if (bytes[0] == 0x06)
-                    {
-                        Environment.Exit(12); // Cannot forge or force system-managed status
-                    }
-
-                    var allowedSubKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
-                        @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32",
-                        @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
-                    };
-
-                    if (!allowedSubKeys.Contains(subPath))
-                    {
-                        Environment.Exit(12); // SubPath not in allowlist
+                        Environment.Exit(12); // Invalid --set-approved request
                     }
 
                     using var hklm64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
@@ -172,10 +171,6 @@ namespace Tempo
             }
             else if (command.Equals("--trim", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Length != 2)
-                {
-                    Environment.Exit(11); // Invalid argument count
-                }
 
                 string letter = args[1].Trim().TrimEnd(':', '\\', '/').ToUpperInvariant();
                 if (letter.Length != 1 || letter[0] < 'A' || letter[0] > 'Z')
@@ -236,14 +231,8 @@ namespace Tempo
             {
                 try
                 {
-                    string? targetFile = null;
-                    if (args.Length >= 2)
-                    {
-                        targetFile = Encoding.UTF8.GetString(Convert.FromBase64String(args[1]));
-                    }
-
-                    bool includeSensitive = args.Length >= 3 &&
-                        args[2].Equals("include-sensitive", StringComparison.OrdinalIgnoreCase);
+                    string targetFile = Encoding.UTF8.GetString(Convert.FromBase64String(args[1]));
+                    bool includeSensitive = args.Length == 3;
                     ExecuteElevatedSystemClean(targetFile, includeSensitive);
                     Environment.Exit(0);
                 }
@@ -258,9 +247,10 @@ namespace Tempo
 
         private static void ExecuteElevatedSystemClean(string? targetFile, bool includeSensitiveSystemLocations = false)
         {
-            string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tempo");
-            if (!Directory.Exists(appDataDir)) Directory.CreateDirectory(appDataDir);
-            string safeResultFile = Path.Combine(appDataDir, "system-clean-result.json");
+            // Result channel is %ProgramData%\Tempo (P1 #14): the elevated
+            // account's %AppData% is unreachable for the interactive user
+            // when UAC was approved with a different admin account.
+            string safeResultFile = ElevatedIpcChannel.GetResultPath();
 
             // Strict Security Guard: Prevent arbitrary file overwrite or DACL tampering via argument spoofing
             if (!string.IsNullOrWhiteSpace(targetFile))
@@ -279,7 +269,6 @@ namespace Tempo
                     Environment.Exit(12);
                 }
             }
-            targetFile = safeResultFile;
 
             long freedBytes = 0;
             int deletedFiles = 0;
@@ -295,22 +284,10 @@ namespace Tempo
             CleanupService.CleanDirectoriesInternal(sysDirs, ref freedBytes, ref deletedFiles, ref skippedFiles, includeSensitiveSystemLocations);
 
             string json = $"{{\"DeletedCount\":{deletedFiles},\"FreedBytes\":{freedBytes},\"SkippedCount\":{skippedFiles}}}";
-            File.WriteAllText(targetFile, json, Encoding.UTF8);
-
-            try
-            {
-                var fileInfo = new FileInfo(targetFile);
-                var fileSecurity = fileInfo.GetAccessControl();
-                var adminSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-                var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
-
-                fileSecurity.ResetAccessRule(new FileSystemAccessRule(adminSid, FileSystemRights.FullControl, AccessControlType.Allow));
-                fileSecurity.AddAccessRule(new FileSystemAccessRule(usersSid, FileSystemRights.ReadAndExecute, AccessControlType.Allow));
-                fileInfo.SetAccessControl(fileSecurity);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-            }
+            // Reparse-validated write with restricted DACL (P1 #6). A
+            // planted junction makes this throw, and the helper exits
+            // non-zero instead of writing outside the channel.
+            ElevatedIpcChannel.WriteResult(json);
         }
 
         private static string? ExtractXmlValue(string xml, string fieldName)
@@ -489,32 +466,29 @@ namespace Tempo
 
             string json = JsonSerializer.Serialize(cacheObj, new JsonSerializerOptions { WriteIndented = true });
 
-            string progDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Tempo");
-            string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tempo");
-            string targetFile = Path.Combine(progDataDir, "boot-measure.json");
-
-            try
+            // Same ProgramData channel as the clean result (P1 #6/#14):
+            // reparse-validated directory with restricted DACL, and no
+            // fallback into the elevated account's %AppData% where the
+            // interactive user could never read it.
+            string channelDir = ElevatedIpcChannel.EnsureChannelDirectory();
+            string targetFile = Path.Combine(channelDir, "boot-measure.json");
+            if (ElevatedIpcChannel.HasReparsePointInPath(targetFile))
             {
-                if (!Directory.Exists(progDataDir)) Directory.CreateDirectory(progDataDir);
-                File.WriteAllText(targetFile, json, Encoding.UTF8);
-
-                var fileInfo = new FileInfo(targetFile);
-                var fileSecurity = fileInfo.GetAccessControl();
-                fileSecurity.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-
-                var adminSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-                var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
-
-                fileSecurity.ResetAccessRule(new FileSystemAccessRule(adminSid, FileSystemRights.FullControl, AccessControlType.Allow));
-                fileSecurity.AddAccessRule(new FileSystemAccessRule(usersSid, FileSystemRights.ReadAndExecute, AccessControlType.Allow));
-                fileInfo.SetAccessControl(fileSecurity);
+                throw new InvalidOperationException(
+                    "Refusing boot-measure write: reparse point in path " + targetFile);
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                if (!Directory.Exists(appDataDir)) Directory.CreateDirectory(appDataDir);
-                targetFile = Path.Combine(appDataDir, "boot-measure.json");
-                File.WriteAllText(targetFile, json, Encoding.UTF8);
-            }
+            File.WriteAllText(targetFile, json, Encoding.UTF8);
+
+            var fileInfo = new FileInfo(targetFile);
+            var fileSecurity = fileInfo.GetAccessControl();
+            fileSecurity.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+
+            var adminSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+
+            fileSecurity.ResetAccessRule(new FileSystemAccessRule(adminSid, FileSystemRights.FullControl, AccessControlType.Allow));
+            fileSecurity.AddAccessRule(new FileSystemAccessRule(usersSid, FileSystemRights.ReadAndExecute, AccessControlType.Allow));
+            fileInfo.SetAccessControl(fileSecurity);
         }
 
         protected override void OnStartup(StartupEventArgs e)

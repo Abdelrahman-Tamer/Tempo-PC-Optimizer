@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Win32;
 using Tempo.Services;
 using Xunit;
 
@@ -147,6 +149,97 @@ namespace Tempo.Tests
 
                 Assert.Equal("System (Protected)", item.StatusLabel);
                 Assert.NotNull(item.StatusDotBrush);
+            }
+            finally
+            {
+                LocalizationManager.Initialize(previousLanguage);
+            }
+        }
+
+        // P1 #15: identity is (hive, view, name). Same name in HKCU and
+        // HKLM are distinct entries with independent state; only an exact
+        // identity duplicate collapses.
+        [Fact]
+        public void StartupScope_SameNameInHkcuAndHklm_AreDistinctEntries()
+        {
+            var disabled = new byte[12]; disabled[0] = 0x03;
+            var apps = HardwareMonitorService.BuildStartupEntries(new[]
+            {
+                new StartupEntrySnapshot(RegistryHive.CurrentUser, RegistryView.Default,
+                    "SameApp", @"C:\Users\x\SameApp.exe", null, true),
+                new StartupEntrySnapshot(RegistryHive.LocalMachine, RegistryView.Registry64,
+                    "SameApp", @"C:\Program Files\SameApp.exe", disabled, true),
+                new StartupEntrySnapshot(RegistryHive.LocalMachine, RegistryView.Registry32,
+                    "SameApp", @"C:\Program Files (x86)\SameApp.exe", null, true),
+                // Exact identity duplicate collapses.
+                new StartupEntrySnapshot(RegistryHive.CurrentUser, RegistryView.Default,
+                    "sameapp", @"C:\Users\x\SameApp.exe", disabled, true),
+            });
+
+            Assert.Equal(3, apps.Count);
+            var hkcu = apps.Single(a => a.Hive == RegistryHive.CurrentUser);
+            var hklm64 = apps.Single(a => a.Hive == RegistryHive.LocalMachine
+                && a.View == RegistryView.Registry64);
+            var hklm32 = apps.Single(a => a.Hive == RegistryHive.LocalMachine
+                && a.View == RegistryView.Registry32);
+            Assert.True(hkcu.IsUserScope);
+            Assert.False(hklm64.IsUserScope);
+            Assert.True(hkcu.IsEnabled);
+            Assert.False(hklm64.IsEnabled);
+            Assert.True(hklm32.IsEnabled);
+        }
+
+        // P1 #15: a toggle changes only the marker byte; the original
+        // StartupApproved bytes (incl. disable timestamp) are preserved.
+        [Fact]
+        public void StartupToggle_PreservesOriginalApprovedBytes()
+        {
+            var original = new byte[]
+                { 0x03, 0x00, 0x00, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88 };
+            var enabled = HardwareMonitorService.BuildApprovedBytes(original, enable: true);
+            Assert.Equal(0x02, enabled[0]);
+            Assert.Equal(original.Skip(1), enabled.Skip(1));
+            // Original array is not mutated.
+            Assert.Equal(0x03, original[0]);
+
+            var disabledAgain = HardwareMonitorService.BuildApprovedBytes(enabled, enable: false);
+            Assert.Equal(original, disabledAgain);
+
+            // No prior value: fresh 12-byte value with only the marker set.
+            var fresh = HardwareMonitorService.BuildApprovedBytes(null, enable: false);
+            Assert.Equal(12, fresh.Length);
+            Assert.Equal(0x03, fresh[0]);
+            Assert.All(fresh.Skip(1), b => Assert.Equal(0, b));
+        }
+
+        // P1 #15: a missing executable is Missing, not Disabled, and its
+        // approved state is still reported honestly.
+        [Fact]
+        public void StartupEntry_MissingExecutable_IsNotReportedDisabled()
+        {
+            string previousLanguage = LocalizationManager.CurrentLanguage;
+            try
+            {
+                LocalizationManager.Initialize("en");
+                var apps = HardwareMonitorService.BuildStartupEntries(new[]
+                {
+                    new StartupEntrySnapshot(RegistryHive.CurrentUser, RegistryView.Default,
+                        "GoneApp", @"C:\Gone\GoneApp.exe", null, false),
+                    new StartupEntrySnapshot(RegistryHive.CurrentUser, RegistryView.Default,
+                        "OffApp", @"C:\Apps\OffApp.exe",
+                        new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, true),
+                });
+
+                var gone = apps.Single(a => a.Name == "GoneApp");
+                Assert.True(gone.IsMissing);
+                Assert.True(gone.IsEnabled);
+                Assert.Equal("Missing", gone.StatusLabel);
+                Assert.NotEqual(StartupImpactLevel.Disabled, gone.Impact);
+
+                var off = apps.Single(a => a.Name == "OffApp");
+                Assert.False(off.IsMissing);
+                Assert.False(off.IsEnabled);
+                Assert.Equal("Disabled", off.StatusLabel);
             }
             finally
             {
