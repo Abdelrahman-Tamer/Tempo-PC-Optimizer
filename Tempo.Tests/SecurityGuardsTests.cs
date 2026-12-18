@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Tempo.Services;
 using Xunit;
@@ -264,13 +265,113 @@ namespace Tempo.Tests
         }
 
         [Fact]
+        public void ResolveSignedDotnet_RejectsSelfSignedSpoof()
+        {
+            // A self-signed certificate can claim CN=Microsoft
+            // Corporation; subject text alone must never be accepted
+            // (P2 #27). The signer gate requires WinVerifyTrust
+            // success (valid chain) plus the Code Signing EKU.
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest(
+                "CN=Microsoft Corporation, O=Microsoft Corporation",
+                rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(
+                new X509EnhancedKeyUsageExtension(
+                    new OidCollection { new Oid(CleanupService.CodeSigningEkuOid) },
+                    critical: false));
+            using var spoof = request.CreateSelfSigned(
+                DateTimeOffset.UtcNow.AddDays(-1),
+                DateTimeOffset.UtcNow.AddDays(1));
+
+            // Self-signed: WinVerifyTrust fails, so even a perfect
+            // subject + EKU is rejected.
+            Assert.False(CleanupService.IsAcceptableDotnetSigner(
+                winVerifyTrustSucceeded: false, spoof.Subject,
+                new[] { CleanupService.CodeSigningEkuOid }));
+            // Wrong publisher or missing EKU is rejected even with a
+            // valid chain.
+            Assert.False(CleanupService.IsAcceptableDotnetSigner(
+                winVerifyTrustSucceeded: true,
+                "CN=Microsoft Corporation, O=Evil Corp",
+                new[] { CleanupService.CodeSigningEkuOid }));
+            Assert.False(CleanupService.IsAcceptableDotnetSigner(
+                winVerifyTrustSucceeded: true, spoof.Subject,
+                Array.Empty<string>()));
+            // The genuine shape passes the pure gate.
+            Assert.True(CleanupService.IsAcceptableDotnetSigner(
+                winVerifyTrustSucceeded: true, spoof.Subject,
+                new[] { CleanupService.CodeSigningEkuOid }));
+
+            // And an unsigned file planted at a Program Files-shaped
+            // path is rejected by full candidate validation.
+            string fakePf = Path.Combine(Path.GetTempPath(),
+                "tempo-fake-pf-" + Guid.NewGuid().ToString("N"));
+            string dotnetDir = Path.Combine(fakePf, "dotnet");
+            Directory.CreateDirectory(dotnetDir);
+            try
+            {
+                string planted = Path.Combine(dotnetDir, "dotnet.exe");
+                File.WriteAllBytes(planted, new byte[] { 0x4D, 0x5A });
+                Assert.Null(CleanupService.ValidateSignedDotnetCandidate(
+                    planted, fakePf, ""));
+            }
+            finally
+            {
+                try { Directory.Delete(fakePf, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ResolveSignedDotnet_RejectsCandidateInUserWritableFolder()
+        {
+            // Only %ProgramFiles%\dotnet\dotnet.exe and the (x86)
+            // equivalent are candidates (P2 #27): PATH, DOTNET_ROOT and
+            // user-writable folders are never considered, even when a
+            // file exists there.
+            string pf = Environment.GetFolderPath(
+                Environment.SpecialFolder.ProgramFiles);
+            string pfx86 = Environment.GetFolderPath(
+                Environment.SpecialFolder.ProgramFilesX86);
+            string localAppData = Environment.GetFolderPath(
+                Environment.SpecialFolder.LocalApplicationData);
+            string userProfile = Environment.GetFolderPath(
+                Environment.SpecialFolder.UserProfile);
+
+            foreach (string writable in new[]
+            {
+                Path.Combine(localAppData, "Microsoft", "dotnet", "dotnet.exe"),
+                Path.Combine(userProfile, "dotnet", "dotnet.exe"),
+                Path.Combine(Path.GetTempPath(), "dotnet", "dotnet.exe"),
+                Path.Combine(pf, "dotnet", "evil.exe"),
+                Path.Combine(pf, "other", "dotnet.exe"),
+            })
+            {
+                Assert.False(CleanupService.IsAllowedDotnetCandidatePath(
+                    writable, pf, pfx86), writable);
+                Assert.Null(CleanupService.ValidateSignedDotnetCandidate(
+                    writable, pf, pfx86));
+            }
+
+            Assert.True(CleanupService.IsAllowedDotnetCandidatePath(
+                Path.Combine(pf, "dotnet", "dotnet.exe"), pf, pfx86));
+            if (!string.IsNullOrEmpty(pfx86))
+            {
+                Assert.True(CleanupService.IsAllowedDotnetCandidatePath(
+                    Path.Combine(pfx86, "dotnet", "dotnet.exe"), pf, pfx86));
+            }
+        }
+
+        [Fact]
         public void App_ElevatedClean_RequiresStrictPathValidation()
         {
-            // Verify that App.xaml.cs strictly checks --clean-system-temp targetFile against expected AppData path
+            // Verify that App.xaml.cs accepts only a GUID correlation ID for --clean-system-temp
             string appCode = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "App.xaml.cs"));
             Assert.Contains("--clean-system-temp", appCode);
             Assert.Contains("Environment.Exit(12);", appCode);
-            Assert.Contains("safeResultFile", appCode);
+            // No caller-supplied path: only a GUID correlation ID
+            // names the result file.
+            Assert.Contains("TryParseCorrelationId", appCode);
+            Assert.Contains("correlationId", appCode);
         }
     }
 }

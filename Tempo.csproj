@@ -43,7 +43,16 @@
           DestinationFolder="$(PublishDir)" 
           Condition="Exists('$(PublishDir)runtimes\win\lib\net10.0\System.Management.dll')" 
           OverwriteReadOnlyFiles="true" />
-    <Exec Command="powershell -NoProfile -Command &quot;if (Test-Path '$(PublishDir)runtimes') { Get-ChildItem '$(PublishDir)runtimes' -Directory | Where-Object { $_.Name -notmatch '^win' } | Remove-Item -Recurse -Force }&quot;" />
+    <!-- Remove non-Windows runtime folders with MSBuild tasks only
+         (P2 #29): no PowerShell/shell quoting, so publish paths with
+         spaces work. Keeps runtimes\win and runtimes\win-x64. -->
+    <ItemGroup Condition="Exists('$(PublishDir)runtimes')">
+      <_AllRuntimeDirs Include="$([System.IO.Directory]::GetDirectories('$(PublishDir)runtimes'))" />
+      <_NonWindowsRuntimeDirs Include="@(_AllRuntimeDirs)"
+                              Exclude="$(PublishDir)runtimes\win;$(PublishDir)runtimes\win-x64" />
+    </ItemGroup>
+    <RemoveDir Directories="@(_NonWindowsRuntimeDirs)"
+               Condition="'@(_NonWindowsRuntimeDirs)' != ''" />
   </Target>
 
   <ItemGroup>

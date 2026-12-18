@@ -88,6 +88,8 @@
     <system:String x:Key="TxtUptimeLabel">System Uptime:</system:String>
     <system:String x:Key="TxtPowerBatteryLabel">Power &amp; Battery:</system:String>
     <system:String x:Key="TxtStorageDrivesTitle">Drives &amp; SSD Speed</system:String>
+    <system:String x:Key="TxtDriveDefrag">Defrag</system:String>
+    <system:String x:Key="TxtDriveRetrim">Retrim</system:String>
     <system:String x:Key="NativeToolsTitle">Windows Tools</system:String>
     <system:String x:Key="ToolTaskMgr">Task Manager</system:String>
     <system:String x:Key="ToolDiskMgmt">Disk Management</system:String>

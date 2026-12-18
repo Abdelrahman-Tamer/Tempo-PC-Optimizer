@@ -178,6 +178,16 @@ namespace Tempo
                     Environment.Exit(12); // Invalid drive letter
                 }
 
+                // Media type is validated by HasValidArgumentCount
+                // (SSD/HDD only); the executed command matches the
+                // label the user saw: HDD /D, SSD /L (P2 #22).
+                string mediaType = args[2].ToUpperInvariant();
+                var (_, defragArgument) = CleanupService.DriveActionFor(mediaType);
+                if (defragArgument.Length == 0)
+                {
+                    Environment.Exit(12); // Unknown media type rejected
+                }
+
                 try
                 {
                     var dInfo = new DriveInfo(letter);
@@ -202,7 +212,7 @@ namespace Tempo
                     var defragPsi = new ProcessStartInfo
                     {
                         FileName = defragExe,
-                        Arguments = $"{letter}: /L",
+                        Arguments = $"{letter}: {defragArgument}",
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
                         UseShellExecute = false,
@@ -214,10 +224,11 @@ namespace Tempo
                     // on a full pipe buffer (P1 #13). This elevated
                     // helper owns the defrag child, so killing it on
                     // timeout is both possible and intended.
-                    var defragRun = ProcessRunner.Run(defragPsi, timeoutMs: 30000, killOnTimeout: true);
+                    var defragRun = ProcessRunner.Run(defragPsi,
+                        CleanupService.DriveActionTimeoutMs(mediaType), killOnTimeout: true);
                     if (defragRun.TimedOut)
                     {
-                        Environment.Exit(14); // 30s timeout watchdog triggered
+                        Environment.Exit(14); // Timeout watchdog triggered
                     }
 
                     Environment.Exit(defragRun.ExitCode == 0 ? 0 : (defragRun.ExitCode ?? 13));
@@ -231,9 +242,15 @@ namespace Tempo
             {
                 try
                 {
-                    string targetFile = Encoding.UTF8.GetString(Convert.FromBase64String(args[1]));
+                    // Correlation ID only (GUID "N", validated in
+                    // HasValidArgumentCount): no caller-supplied path
+                    // is accepted, so there is no target to spoof.
+                    if (!ElevatedIpcChannel.TryParseCorrelationId(args[1], out Guid correlationId))
+                    {
+                        Environment.Exit(12); // Invalid correlation ID
+                    }
                     bool includeSensitive = args.Length == 3;
-                    ExecuteElevatedSystemClean(targetFile, includeSensitive);
+                    ExecuteElevatedSystemClean(correlationId, includeSensitive);
                     Environment.Exit(0);
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -245,30 +262,13 @@ namespace Tempo
             Environment.Exit(1);
         }
 
-        private static void ExecuteElevatedSystemClean(string? targetFile, bool includeSensitiveSystemLocations = false)
+        private static void ExecuteElevatedSystemClean(Guid correlationId, bool includeSensitiveSystemLocations = false)
         {
             // Result channel is %ProgramData%\Tempo (P1 #14): the elevated
             // account's %AppData% is unreachable for the interactive user
-            // when UAC was approved with a different admin account.
-            string safeResultFile = ElevatedIpcChannel.GetResultPath();
-
-            // Strict Security Guard: Prevent arbitrary file overwrite or DACL tampering via argument spoofing
-            if (!string.IsNullOrWhiteSpace(targetFile))
-            {
-                try
-                {
-                    string fullTarget = Path.GetFullPath(targetFile);
-                    string expectedFull = Path.GetFullPath(safeResultFile);
-                    if (!string.Equals(fullTarget, expectedFull, StringComparison.OrdinalIgnoreCase))
-                    {
-                        Environment.Exit(12); // Unauthorized target path rejected
-                    }
-                }
-                catch
-                {
-                    Environment.Exit(12);
-                }
-            }
+            // when UAC was approved with a different admin account. The
+            // result filename derives from the run's correlation ID, so
+            // no caller-supplied path can redirect the write.
 
             long freedBytes = 0;
             int deletedFiles = 0;
@@ -287,7 +287,7 @@ namespace Tempo
             // Reparse-validated write with restricted DACL (P1 #6). A
             // planted junction makes this throw, and the helper exits
             // non-zero instead of writing outside the channel.
-            ElevatedIpcChannel.WriteResult(json);
+            ElevatedIpcChannel.WriteResult(json, correlationId);
         }
 
         private static string? ExtractXmlValue(string xml, string fieldName)
