@@ -23,6 +23,7 @@ namespace Tempo
     {
         private static readonly object _logLock = new();
         private const long MaxLogSizeBytes = 5 * 1024 * 1024; // 5 MB rotation threshold
+        private static DateTime _lastUnhandledUiNoticeUtc = DateTime.MinValue;
 
         public static string GetOwnExePath()
         {
@@ -213,20 +214,18 @@ namespace Tempo
                         CreateNoWindow = true
                     };
 
-                    using var proc = Process.Start(defragPsi);
-                    if (proc == null)
+                    // Drain stdout/stderr asynchronously while waiting:
+                    // redirected-but-unread streams can deadlock defrag
+                    // on a full pipe buffer (P1 #13). This elevated
+                    // helper owns the defrag child, so killing it on
+                    // timeout is both possible and intended.
+                    var defragRun = ProcessRunner.Run(defragPsi, timeoutMs: 30000, killOnTimeout: true);
+                    if (defragRun.TimedOut)
                     {
-                        Environment.Exit(13);
-                    }
-
-                    bool exited = proc.WaitForExit(30000);
-                    if (!exited)
-                    {
-                        try { proc.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
                         Environment.Exit(14); // 30s timeout watchdog triggered
                     }
 
-                    Environment.Exit(proc.ExitCode == 0 ? 0 : proc.ExitCode);
+                    Environment.Exit(defragRun.ExitCode == 0 ? 0 : (defragRun.ExitCode ?? 13));
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -541,13 +540,45 @@ namespace Tempo
                     return; // Fatal: let runtime terminate cleanly
                 }
 
+                // Log AND tell the user, instead of silently swallowing
+                // (P1 #10): the app recovers, but the failure is visible
+                // and understandable. Throttled so a repeating fault
+                // cannot spam modal dialogs.
                 LogError("ERROR", $"UI Exception ({ex.GetType().Name}): {ex.Message}\n{ex.StackTrace}");
                 args.Handled = true;
+
+                var now = DateTime.UtcNow;
+                if (!this.Dispatcher.HasShutdownStarted &&
+                    now - _lastUnhandledUiNoticeUtc >= TimeSpan.FromSeconds(30))
+                {
+                    _lastUnhandledUiNoticeUtc = now;
+                    try
+                    {
+                        bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                        MessageBox.Show(
+                            isAr
+                                ? $"حدث خطأ غير متوقع وتمت استعادة التطبيق.\n{ex.Message}\nتم تسجيل التفاصيل في سجل الأخطاء."
+                                : $"Tempo hit an unexpected error and recovered.\n{ex.Message}\nDetails were written to the error log.",
+                            "Tempo",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    }
+                    catch (Exception noticeEx) when (noticeEx is not OutOfMemoryException)
+                    {
+                        LogError("ERROR", $"Failed to show unhandled-exception notice: {noticeEx.Message}");
+                    }
+                }
             };
 
             AppDomain.CurrentDomain.UnhandledException += (s, args) =>
             {
                 LogError("FATAL", $"Domain Exception: {args.ExceptionObject}");
+            };
+
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, args) =>
+            {
+                LogError("ERROR", $"Unobserved task exception: {args.Exception.GetType().Name}: {args.Exception.Message}");
+                args.SetObserved();
             };
 
             base.OnStartup(e);

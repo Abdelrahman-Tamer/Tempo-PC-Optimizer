@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -155,7 +156,10 @@ namespace Tempo
         public string _selectedLanguage { get; set; } = "en";
         public bool IsShowcaseMode { get; set; } = false;
         private bool _isPeeked = false;
-        private bool _isFetching = false;
+        // Single-flight telemetry gate: flag resets in finally, so an
+        // exception in collection or UI update cannot freeze counters.
+        private readonly SingleFlightGate _telemetryGate = new();
+        private CancellationTokenSource? _trayOptimizeCts;
         private bool _isPinned = false;
         private int _telemetryTickCount = 0;
 
@@ -548,9 +552,14 @@ namespace Tempo
             _autoHideTimer?.Stop();
             _toastTimer?.Stop();
 
+            try { _trayOptimizeCts?.Cancel(); } catch (Exception ex) when (ex is not OutOfMemoryException) { LogError("CancelTrayOptimize", ex); }
+
             if (_trayIcon != null)
             {
                 _trayIcon.Visible = false;
+                var trayMenu = _trayIcon.ContextMenuStrip;
+                _trayIcon.ContextMenuStrip = null;
+                trayMenu?.Dispose();
                 _trayIcon.Dispose();
                 _trayIcon = null;
             }
@@ -755,33 +764,38 @@ namespace Tempo
 
         #region Background Telemetry
 
-        private void FetchTelemetryAsync()
+        private async void FetchTelemetryAsync()
         {
-            if (_isFetching) return;
-            _isFetching = true;
-
-            Task.Run(() =>
+            // The gate catches and logs failures and always resets its
+            // flag in finally (P1 #11); this async void cannot throw
+            // for non-fatal exceptions.
+            await _telemetryGate.TryRunAsync(async () =>
             {
-                try
+                // All data collection, including first-tick WMI queries
+                // (device model, RAM specs), runs off the UI thread.
+                var data = await Task.Run(() =>
                 {
                     var (cpuPercent, cpuTemp, cpuClock) = _hardwareMonitor.GetCpuMetrics();
                     var (totalRam, usedRam, freeRam, ramPercent) = _hardwareMonitor.GetRamMetrics();
                     var (gpuName, gpuTemp, gpuLoad, vramUsed, vramTotal) = _hardwareMonitor.GetGpuMetrics();
                     var (downKb, upKb, downStr, upStr) = _hardwareMonitor.GetNetworkMetrics();
                     var topProcs = (_telemetryTickCount++ % 3 == 0) ? _hardwareMonitor.GetTop5RamProcesses() : Array.Empty<(string, double)>();
+                    string deviceModel = _hardwareMonitor.GetDeviceModel();
+                    string cpuName = _hardwareMonitor.GetCpuName();
+                    string ramSpecs = _hardwareMonitor.GetRamHardwareSpecs();
+                    long pingMs = _hardwareMonitor.GetNetworkPingMs();
+                    string uptime = _hardwareMonitor.GetSystemUptimeFormatted();
+                    var (_, powerStr) = _hardwareMonitor.GetPowerAndBatteryStatus();
+                    return (cpuPercent, cpuTemp, cpuClock, totalRam, usedRam, freeRam, ramPercent,
+                        gpuName, gpuTemp, gpuLoad, vramUsed, vramTotal, downStr, upStr, topProcs,
+                        deviceModel, cpuName, ramSpecs, pingMs, uptime, powerStr);
+                });
 
-                    Dispatcher.InvokeAsync(() =>
-                    {
-                        UpdateTelemetryUI(cpuPercent, cpuClock, cpuTemp, totalRam, usedRam, freeRam, ramPercent, gpuName, gpuTemp, gpuLoad, vramUsed, vramTotal, downStr, upStr, topProcs);
-                        _isFetching = false;
-                    }, DispatcherPriority.Render);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
+                await Dispatcher.InvokeAsync(() =>
                 {
-                    LogError("TelemetryFetch", ex);
-                    _isFetching = false;
-                }
-            });
+                    UpdateTelemetryUI(data.cpuPercent, data.cpuClock, data.cpuTemp, data.totalRam, data.usedRam, data.freeRam, data.ramPercent, data.gpuName, data.gpuTemp, data.gpuLoad, data.vramUsed, data.vramTotal, data.downStr, data.upStr, data.topProcs, data.deviceModel, data.cpuName, data.ramSpecs, data.pingMs, data.uptime, data.powerStr);
+                }, DispatcherPriority.Render);
+            }, ex => LogError("TelemetryFetch", ex));
         }
 
         private void UpdateTelemetryUI(
@@ -789,7 +803,9 @@ namespace Tempo
             double totalRam, double usedRam, double freeRam, double ramPercent,
             string gpuName, float? gpuTemp, float? gpuLoad, float vramUsed, float vramTotal,
             string downStr, string upStr,
-            (string processName, double ramMb)[] topProcs)
+            (string processName, double ramMb)[] topProcs,
+            string deviceModel, string cpuName, string ramSpecs,
+            long pingMs, string uptime, string powerStr)
         {
             // Status-based dynamic coloring: Green < 60%, Amber 60-85%, Red > 85%
             SolidColorBrush GetLoadBrush(double percent)
@@ -874,12 +890,11 @@ namespace Tempo
             // Diagnostic Tab - Extended Hardware & System Stats
             if (TxtDeviceModel != null && (string.IsNullOrEmpty(TxtDeviceModel.Text) || TxtDeviceModel.Text == "Windows PC"))
             {
-                TxtDeviceModel.Text = _hardwareMonitor.GetDeviceModel();
+                TxtDeviceModel.Text = deviceModel;
             }
 
             if (PerfCpuInfo != null)
             {
-                string cpuName = _hardwareMonitor.GetCpuName();
                 string cpuTempStr = cpuTemp.HasValue ? $"{cpuTemp.Value:F0}°C • " : "";
                 PerfCpuInfo.Text = $"{cpuName} ({cpuTempStr}{cpuClock:F2} GHz • {cpuPercent:F0}%)";
             }
@@ -909,7 +924,7 @@ namespace Tempo
 
             if (PerfRamSpecs != null && (string.IsNullOrEmpty(PerfRamSpecs.Text) || PerfRamSpecs.Text == "RAM"))
             {
-                PerfRamSpecs.Text = _hardwareMonitor.GetRamHardwareSpecs();
+                PerfRamSpecs.Text = ramSpecs;
             }
 
             if (PerfNetDown != null) PerfNetDown.Text = $"↓ {downStr.Replace(" ", "")}";
@@ -917,18 +932,16 @@ namespace Tempo
 
             if (PerfPingInfo != null)
             {
-                long pingMs = _hardwareMonitor.GetNetworkPingMs();
                 PerfPingInfo.Text = pingMs >= 0 ? $"• {pingMs} ms" : "";
             }
 
             if (PerfUptimeInfo != null)
             {
-                PerfUptimeInfo.Text = _hardwareMonitor.GetSystemUptimeFormatted();
+                PerfUptimeInfo.Text = uptime;
             }
 
             if (PerfPowerInfo != null && RowPowerBattery != null)
             {
-                var (_, powerStr) = _hardwareMonitor.GetPowerAndBatteryStatus();
                 PerfPowerInfo.Text = powerStr;
             }
 
@@ -1056,30 +1069,35 @@ namespace Tempo
 
         #region Real Features: Fast Storage, Recycle Bin, Startup, Tools
 
-        private void LoadRecycleBinInfo()
+        private async void LoadRecycleBinInfo()
         {
-            Task.Run(() =>
+            try
             {
-                var info = _cleanupService.QueryRecycleBin();
-                Dispatcher.InvokeAsync(() =>
+                var info = await Task.Run(() => _cleanupService.QueryRecycleBin());
+                await Dispatcher.InvokeAsync(() =>
                 {
                     TxtRecycleBinDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{info.ItemCount} عنصر (\u200E{info.TotalSizeMb:F1} MB\u200E)" : $"{info.ItemCount} items (\u200E{info.TotalSizeMb:F1} MB\u200E)";
                     TxtRecRecycleBinSize.Text = $"{info.TotalSizeMb:F1} MB";
                 });
-            });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("LoadRecycleBinInfo", ex);
+            }
         }
 
-        private void LoadStartupApps()
+        private async void LoadStartupApps()
         {
-            Task.Run(() =>
+            try
             {
-                try
+                var (apps, boot) = await Task.Run(() =>
                 {
-                    var apps = _hardwareMonitor.GetStartupApps();
-                    var boot = _hardwareMonitor.GetBootPerformanceInfo(apps);
+                    var startupApps = _hardwareMonitor.GetStartupApps();
+                    return (startupApps, _hardwareMonitor.GetBootPerformanceInfo(startupApps));
+                });
 
-                    Dispatcher.InvokeAsync(() =>
-                    {
+                await Dispatcher.InvokeAsync(() =>
+                {
                         var securityApps = apps.Where(a => a.IsSecurityApp)
                             .OrderByDescending(a => a.IsEnabled)
                             .ThenByDescending(a => a.Impact)
@@ -1182,21 +1200,20 @@ namespace Tempo
                         {
                             ChkStartWithWindows.IsChecked = HardwareMonitorService.IsRunAtStartupEnabled();
                         }
-                    });
-                }
-                catch (Exception ex)
-                {
-                    LogError("LoadStartupApps", ex);
-                }
-            });
+                });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("LoadStartupApps", ex);
+            }
         }
 
-        private void LoadStorageDrivesFast()
+        private async void LoadStorageDrivesFast()
         {
-            Task.Run(() =>
+            try
             {
-                var drives = _hardwareMonitor.GetStorageMetricsWithDriveType();
-                Dispatcher.InvokeAsync(() =>
+                var drives = await Task.Run(() => _hardwareMonitor.GetStorageMetricsWithDriveType());
+                await Dispatcher.InvokeAsync(() =>
                 {
                     ListStorageDrives.ItemsSource = drives.Select(d => new StorageDriveViewModel
                     {
@@ -1217,7 +1234,11 @@ namespace Tempo
                         ProgStorageUsed.Value = cDrive.UsedPercent;
                     }
                 });
-            });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("LoadStorageDrivesFast", ex);
+            }
         }
 
         private static string GetSystemTool(string toolName)
@@ -1327,6 +1348,11 @@ namespace Tempo
                     ShowToast(isAr ? "تعذر قياس أثر الإقلاع من سجلات النظام" : "Failed to measure boot impact from system logs", true);
                 }
             }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnMeasureBoot", ex);
+                ShowToast(isAr ? "تعذر قياس أثر الإقلاع من سجلات النظام" : "Failed to measure boot impact from system logs", true);
+            }
             finally
             {
                 if (btn != null) btn.IsEnabled = true;
@@ -1351,8 +1377,20 @@ namespace Tempo
                 if (!app.IsEnabled)
                 {
                     btn.IsEnabled = false;
-                    bool okEnable = await Task.Run(() => _hardwareMonitor.ToggleStartupApp(app));
-                    btn.IsEnabled = true;
+                    bool okEnable;
+                    try
+                    {
+                        okEnable = await Task.Run(() => _hardwareMonitor.ToggleStartupApp(app));
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        LogError("BtnDisableStartupApp.Enable", ex);
+                        okEnable = false;
+                    }
+                    finally
+                    {
+                        btn.IsEnabled = true;
+                    }
 
                     if (okEnable)
                     {
@@ -1389,8 +1427,20 @@ namespace Tempo
                 if (confirm != MessageBoxResult.Yes) return;
 
                 btn.IsEnabled = false;
-                bool ok = await Task.Run(() => _hardwareMonitor.ToggleStartupApp(app));
-                btn.IsEnabled = true;
+                bool ok;
+                try
+                {
+                    ok = await Task.Run(() => _hardwareMonitor.ToggleStartupApp(app));
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    LogError("BtnDisableStartupApp.Disable", ex);
+                    ok = false;
+                }
+                finally
+                {
+                    btn.IsEnabled = true;
+                }
 
                 if (ok)
                 {
@@ -1408,33 +1458,42 @@ namespace Tempo
 
         #region Cleanup Handlers & Recommendations
 
-        public void BtnHeroOptimize_Click(object sender, RoutedEventArgs e)
+        public async void BtnHeroOptimize_Click(object sender, RoutedEventArgs e)
         {
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
             ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "جاري تنظيف وتسريع الجهاز..." : "Cleaning PC & boosting RAM...", false);
 
-            Task.Run(async () =>
+            try
             {
-                var ramRes = _cleanupService.TurboRamBoost();
-                var tempRes = _cleanupService.QuickCleanTemp();
-
-                // Allow 350ms for Windows Memory Manager and filesystem to stabilize
-                await Task.Delay(350);
-
-                await Dispatcher.InvokeAsync(() =>
+                var (ramRes, tempRes) = await Task.Run(async () =>
                 {
-                    if (btn != null) btn.IsEnabled = true;
-                    ShowToast((LocalizationManager.CurrentLanguage == "ar") 
-                        ? $"تم التسريع: تحرير \u200E{ramRes.ReclaimedMb:F1} MB\u200E رام و \u200E{tempRes.ReclaimedMb:F1} MB\u200E مؤقت" 
-                        : $"Boosted: \u200E{ramRes.ReclaimedMb:F1} MB\u200E RAM & \u200E{tempRes.ReclaimedMb:F1} MB\u200E temp freed", false);
+                    var ram = _cleanupService.TurboRamBoost();
+                    var temp = _cleanupService.QuickCleanTemp();
 
-                    FetchTelemetryAsync();
-                    LoadStorageDrivesFast();
-                    LoadRecycleBinInfo();
-                    TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
+                    // Allow 350ms for Windows Memory Manager and filesystem to stabilize
+                    await Task.Delay(350);
+                    return (ram, temp);
                 });
-            });
+
+                ShowToast((LocalizationManager.CurrentLanguage == "ar")
+                    ? $"تم التسريع: تحرير \u200E{ramRes.ReclaimedMb:F1} MB\u200E رام و \u200E{tempRes.ReclaimedMb:F1} MB\u200E مؤقت"
+                    : $"Boosted: \u200E{ramRes.ReclaimedMb:F1} MB\u200E RAM & \u200E{tempRes.ReclaimedMb:F1} MB\u200E temp freed", false);
+
+                FetchTelemetryAsync();
+                LoadStorageDrivesFast();
+                LoadRecycleBinInfo();
+                TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnHeroOptimize", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر إكمال التسريع. تم تسجيل الخطأ." : "Optimization failed. The error was logged.", true);
+            }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
         }
 
         private void BtnApplyTempClean_Click(object sender, RoutedEventArgs e)
@@ -1452,17 +1511,16 @@ namespace Tempo
             BtnEmptyRecycleBin_Click(sender, e);
         }
 
-        private void BtnScanAll_Click(object sender, RoutedEventArgs e)
+        private async void BtnScanAll_Click(object sender, RoutedEventArgs e)
         {
             BtnScanAll.IsEnabled = false;
             TxtScanSummary.Text = (LocalizationManager.CurrentLanguage == "ar") ? "جاري فحص الجهاز..." : "Scanning PC...";
 
-            Task.Run(() =>
+            try
             {
-                var summary = _cleanupService.ScanAllCaches();
-                Dispatcher.InvokeAsync(() =>
+                var summary = await Task.Run(() => _cleanupService.ScanAllCaches());
+                await Dispatcher.InvokeAsync(() =>
                 {
-                    BtnScanAll.IsEnabled = true;
                     TxtTempDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{summary.TempFiles} ملف مؤقت (\u200E{summary.TempMb:F1} MB\u200E)" : $"{summary.TempFiles} temp files (\u200E{summary.TempMb:F1} MB\u200E)";
                     TxtRecycleBinDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{summary.RecycleBinItems} عنصر (\u200E{summary.RecycleBinMb:F1} MB\u200E)" : $"{summary.RecycleBinItems} items (\u200E{summary.RecycleBinMb:F1} MB\u200E)";
                     TxtBrowserDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"Chrome & Edge ({summary.BrowserCacheFiles} ملف، \u200E{summary.BrowserCacheMb:F1} MB\u200E)" : $"Chrome & Edge ({summary.BrowserCacheFiles} files, \u200E{summary.BrowserCacheMb:F1} MB\u200E)";
@@ -1473,7 +1531,17 @@ namespace Tempo
                     TxtRecRecycleBinSize.Text = $"{summary.RecycleBinMb:F1} MB";
                     ShowToast((LocalizationManager.CurrentLanguage == "ar") ? $"اكتمل الفحص: \u200E{summary.TotalMb:F1} MB\u200E جاهزة للتنظيف" : $"Scan complete: \u200E{summary.TotalMb:F1} MB\u200E to clean", false);
                 });
-            });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnScanAll", ex);
+                TxtScanSummary.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تعذر إكمال الفحص" : "Scan failed";
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر إكمال الفحص. تم تسجيل الخطأ." : "Scan failed. The error was logged.", true);
+            }
+            finally
+            {
+                BtnScanAll.IsEnabled = true;
+            }
         }
 
         private async void BtnQuickClean_Click(object sender, RoutedEventArgs e)
@@ -1507,6 +1575,11 @@ namespace Tempo
                         LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف الملفات المؤقتة" : "Temporary files cleaned");
                 }
             }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnQuickClean", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر إكمال التنظيف. تم تسجيل الخطأ." : "Quick clean failed. The error was logged.", true);
+            }
             finally
             {
                 if (btn != null) btn.IsEnabled = true;
@@ -1515,7 +1588,17 @@ namespace Tempo
 
         private async void BtnEmptyRecycleBin_Click(object sender, RoutedEventArgs e)
         {
-            var before = await Task.Run(() => _cleanupService.QueryRecycleBin());
+            RecycleBinInfo before;
+            try
+            {
+                before = await Task.Run(() => _cleanupService.QueryRecycleBin());
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnEmptyRecycleBin.Query", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر قراءة سلة المحذوفات. تم تسجيل الخطأ." : "Reading the Recycle Bin failed. The error was logged.", true);
+                return;
+            }
             if (before.ItemCount == 0)
             {
                 ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "سلة المحذوفات فارغة بالفعل (0 عنصر)." : "Recycle Bin is already empty (0 items).", false);
@@ -1544,6 +1627,11 @@ namespace Tempo
                 ShowToast(res.Message, !res.Success);
                 LoadRecycleBinInfo();
             }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnEmptyRecycleBin", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تفريغ سلة المحذوفات. تم تسجيل الخطأ." : "Emptying the Recycle Bin failed. The error was logged.", true);
+            }
             finally
             {
                 if (btn != null) btn.IsEnabled = true;
@@ -1564,6 +1652,11 @@ namespace Tempo
                         "TxtBrowserDetailsCleaned",
                         LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف كاش المتصفح" : "Browser cache cleaned");
                 }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnBrowserClean", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تنظيف كاش المتصفح. تم تسجيل الخطأ." : "Browser cache clean failed. The error was logged.", true);
             }
             finally
             {
@@ -1599,6 +1692,11 @@ namespace Tempo
                             LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف كاش المطورين" : "Developer cache cleaned");
                     }
                 }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    LogError("BtnDevClean", ex);
+                    ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تنظيف كاش المطورين. تم تسجيل الخطأ." : "Developer cache clean failed. The error was logged.", true);
+                }
                 finally
                 {
                     if (btn != null) btn.IsEnabled = true;
@@ -1606,7 +1704,7 @@ namespace Tempo
             }
         }
 
-        private void BtnSsdTrim_Click(object sender, RoutedEventArgs e)
+        private async void BtnSsdTrim_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.DataContext is StorageDriveViewModel vm)
             {
@@ -1628,35 +1726,45 @@ namespace Tempo
                 ShowToast(actionMsg, false);
                 btn.IsEnabled = false;
 
-                Task.Run(() =>
+                try
                 {
-                    var res = _cleanupService.SsdReTrim(letter);
-                    if (!res.Success && (res.Message.Contains("Administrator") || res.Message.Contains("مسؤول") || res.Message.Contains("40001") || res.Message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)))
+                    var res = await Task.Run(() =>
+                    {
+                    var trimRes = _cleanupService.SsdReTrim(letter);
+                    if (!trimRes.Success && (trimRes.Message.Contains("Administrator") || trimRes.Message.Contains("مسؤول") || trimRes.Message.Contains("40001") || trimRes.Message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)))
                     {
                         var (elevatedOk, userCancelled, elevatedMsg) = CleanupService.ExecuteTrimElevated(letter);
                         if (elevatedOk)
                         {
-                            res.Success = true;
-                            res.Message = isArMsg ? $"تم تنشيط الـ SSD للقرص {letter}: بنجاح (بصلاحيات المسؤول)" : $"SSD {letter}: TRIM complete (Administrator)";
+                            trimRes.Success = true;
+                            trimRes.Message = isArMsg ? $"تم تنشيط الـ SSD للقرص {letter}: بنجاح (بصلاحيات المسؤول)" : $"SSD {letter}: TRIM complete (Administrator)";
                         }
                         else if (userCancelled)
                         {
-                            res.Success = false;
-                            res.Message = elevatedMsg;
+                            trimRes.Success = false;
+                            trimRes.Message = elevatedMsg;
                         }
                         else if (!string.IsNullOrEmpty(elevatedMsg))
                         {
-                            res.Success = false;
-                            res.Message = elevatedMsg;
+                            trimRes.Success = false;
+                            trimRes.Message = elevatedMsg;
                         }
                     }
 
-                    Dispatcher.InvokeAsync(() =>
-                    {
-                        btn.IsEnabled = vm.IsTrimEnabled;
-                        ShowToast(res.Message, !res.Success);
+                    return trimRes;
                     });
-                });
+
+                    ShowToast(res.Message, !res.Success);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    LogError("BtnSsdTrim", ex);
+                    ShowToast(isArMsg ? "تعذر إكمال TRIM. تم تسجيل الخطأ." : "TRIM failed. The error was logged.", true);
+                }
+                finally
+                {
+                    btn.IsEnabled = vm.IsTrimEnabled;
+                }
             }
         }
 
@@ -1909,7 +2017,7 @@ namespace Tempo
             // Retained as empty no-op for backward compatibility
         }
 
-        public void BtnToolbarBoost_Click(object sender, RoutedEventArgs e)
+        public async void BtnToolbarBoost_Click(object sender, RoutedEventArgs e)
         {
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
@@ -1928,28 +2036,34 @@ namespace Tempo
             // Trigger smooth, rich in-bar motions (no notification popups/banners)
             TriggerToolbarBoostMotions();
 
-            Task.Run(async () =>
+            try
             {
-                var ramRes = _cleanupService.TurboRamBoost();
-                var tempRes = _cleanupService.QuickCleanTemp();
-
-                // Allow 350ms for Windows Memory Manager and filesystem to stabilize
-                await Task.Delay(350);
-
-                await Dispatcher.InvokeAsync(() =>
+                await Task.Run(async () =>
                 {
-                    if (btn != null) btn.IsEnabled = true;
+                    _cleanupService.TurboRamBoost();
+                    _cleanupService.QuickCleanTemp();
 
-                    // Live update telemetry & counters without toast banners
-                    FetchTelemetryAsync();
-                    LoadStorageDrivesFast();
-                    LoadRecycleBinInfo();
-                    TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
-
-                    // Trigger completion ripple motion
-                    TriggerToolbarCompletionMotions();
+                    // Allow 350ms for Windows Memory Manager and filesystem to stabilize
+                    await Task.Delay(350);
                 });
-            });
+
+                // Live update telemetry & counters without toast banners
+                FetchTelemetryAsync();
+                LoadStorageDrivesFast();
+                LoadRecycleBinInfo();
+                TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
+
+                // Trigger completion ripple motion
+                TriggerToolbarCompletionMotions();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnToolbarBoost", ex);
+            }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
         }
 
         public void BtnToolbarPin_Click(object sender, RoutedEventArgs e)
@@ -2129,16 +2243,73 @@ namespace Tempo
                 }
             });
             menu.Items.Add(new TrayToolStripSeparator());
-            menu.Items.Add(isAr ? "تحسين الذاكرة الخاملة (Optimize RAM)" : "Optimize RAM Now", null, (s, e) => {
-                var res = _cleanupService.TurboRamBoost();
-                _cleanupService.QuickCleanTemp();
-                ShowToast(res.Message, false);
-            });
+            bool optimizing = _trayOptimizeCts != null;
+            var optimizeItem = menu.Items.Add(
+                optimizing
+                    ? (isAr ? "جارٍ تحسين الذاكرة..." : "Optimizing RAM...")
+                    : (isAr ? "تحسين الذاكرة الخاملة (Optimize RAM)" : "Optimize RAM Now"),
+                null,
+                async (s, e) => await OptimizeRamFromTrayAsync());
+            optimizeItem.Enabled = !optimizing;
             menu.Items.Add(new TrayToolStripSeparator());
             menu.Items.Add(isAr ? "إغلاق التطبيق نهائياً" : "Exit Tempo", null, (s, e) => ExitApp());
 
-            _trayIcon.Text = isAr ? "Tempo - تنظيف وتسريع الجهاز" : "Tempo Diagnostic & Optimizer";
+            _trayIcon.Text = optimizing
+                ? (isAr ? "Tempo - جارٍ تحسين الذاكرة..." : "Tempo - Optimizing RAM...")
+                : (isAr ? "Tempo - تنظيف وتسريع الجهاز" : "Tempo Diagnostic & Optimizer");
+
+            // Dispose the replaced menu instead of leaking a
+            // ContextMenuStrip on every language/progress update.
+            var oldMenu = _trayIcon.ContextMenuStrip;
             _trayIcon.ContextMenuStrip = menu;
+            oldMenu?.Dispose();
+        }
+
+        private async Task OptimizeRamFromTrayAsync()
+        {
+            // Heavy work off the UI thread with progress state in the
+            // tray menu/tooltip (P1 #9). Cancellation is honored
+            // between stages (TurboRamBoost/QuickCleanTemp themselves
+            // are not cancellable) and is triggered on app exit.
+            if (_trayOptimizeCts != null)
+            {
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تحسين الذاكرة جارٍ بالفعل..." : "RAM optimization is already running...", false);
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+            _trayOptimizeCts = cts;
+            UpdateTrayMenu();
+
+            try
+            {
+                var res = await Task.Run(() =>
+                {
+                    cts.Token.ThrowIfCancellationRequested();
+                    var ramRes = _cleanupService.TurboRamBoost();
+                    cts.Token.ThrowIfCancellationRequested();
+                    _cleanupService.QuickCleanTemp();
+                    return ramRes;
+                }, cts.Token);
+
+                ShowToast(res.Message, false);
+                FetchTelemetryAsync();
+            }
+            catch (OperationCanceledException)
+            {
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تم إلغاء تحسين الذاكرة." : "RAM optimization cancelled.", true);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("TrayOptimizeRam", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تحسين الذاكرة. تم تسجيل الخطأ." : "RAM optimization failed. The error was logged.", true);
+            }
+            finally
+            {
+                _trayOptimizeCts = null;
+                cts.Dispose();
+                UpdateTrayMenu();
+            }
         }
 
         private void InitSystemTray()
@@ -2780,20 +2951,16 @@ namespace Tempo
         private string _processSearchFilter = "";
         private bool _isLoadingProcesses = false;
 
-        public void LoadRunningProcessesFast()
+        public async void LoadRunningProcessesFast()
         {
             if (_isLoadingProcesses) return;
             _isLoadingProcesses = true;
 
-            Task.Run(() =>
+            try
             {
-                try
+                var procs = await Task.Run(() => _hardwareMonitor.GetAllRunningProcesses());
+                await Dispatcher.InvokeAsync(() =>
                 {
-                    var procs = _hardwareMonitor.GetAllRunningProcesses();
-                    Dispatcher.InvokeAsync(() =>
-                    {
-                        try
-                        {
                             _allProcesses = procs;
                             bool isAr = LocalizationManager.CurrentLanguage == "ar";
                             double totalRamConsumed = procs.Sum(p => p.RamMb);
@@ -2806,19 +2973,16 @@ namespace Tempo
                                 : $"Running Applications: {procs.Count} apps • Total RAM: {ramSummary}";
 
                             ApplyProcessFilter();
-                        }
-                        finally
-                        {
-                            _isLoadingProcesses = false;
-                        }
-                    });
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    LogError("LoadProcessesAsync", ex);
-                    _isLoadingProcesses = false;
-                }
-            });
+                });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("LoadProcessesAsync", ex);
+            }
+            finally
+            {
+                _isLoadingProcesses = false;
+            }
         }
 
         private void ApplyProcessFilter()
@@ -2853,7 +3017,7 @@ namespace Tempo
             LoadRunningProcessesFast();
         }
 
-        private void BtnEndTask_Click(object sender, RoutedEventArgs e)
+        private async void BtnEndTask_Click(object sender, RoutedEventArgs e)
         {
             var btn = sender as Button;
 
@@ -2892,27 +3056,32 @@ namespace Tempo
 
             if (btn != null) btn.IsEnabled = false;
             var captured = appItem.Instances.ToList();
-            Task.Run(() =>
+            try
             {
-                var (success, freedMb, message) = _hardwareMonitor.TerminateProcesses(captured);
-                Dispatcher.InvokeAsync(() =>
+                var (success, freedMb, message) = await Task.Run(() => _hardwareMonitor.TerminateProcesses(captured));
+                if (success)
                 {
-                    if (success)
-                    {
-                        string toast = isAr
-                            ? $"تم إغلاق {appDisplay} • تم توفير {freedMb:F1} ميجابايت"
-                            : $"Closed {appDisplay} • Freed {freedMb:F1} MB";
-                        ShowToast(toast, false);
-                        LoadRunningProcessesFast();
-                        FetchTelemetryAsync();
-                    }
-                    else
-                    {
-                        ShowToast(message, true);
-                        if (btn != null) btn.IsEnabled = true;
-                    }
-                });
-            });
+                    string toast = isAr
+                        ? $"تم إغلاق {appDisplay} • تم توفير {freedMb:F1} ميجابايت"
+                        : $"Closed {appDisplay} • Freed {freedMb:F1} MB";
+                    ShowToast(toast, false);
+                    LoadRunningProcessesFast();
+                    FetchTelemetryAsync();
+                }
+                else
+                {
+                    ShowToast(message, true);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnEndTask", ex);
+                ShowToast(isAr ? "تعذر إنهاء المهمة. تم تسجيل الخطأ." : "End Task failed. The error was logged.", true);
+            }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
         }
 
         #endregion
