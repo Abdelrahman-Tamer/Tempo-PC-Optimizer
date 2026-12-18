@@ -88,6 +88,8 @@
     <system:String x:Key="TxtUptimeLabel">مدة تشغيل النظام:</system:String>
     <system:String x:Key="TxtPowerBatteryLabel">الطاقة والبطارية:</system:String>
     <system:String x:Key="TxtStorageDrivesTitle">الأقراص وسرعة SSD</system:String>
+    <system:String x:Key="TxtDriveDefrag">إلغاء التجزئة</system:String>
+    <system:String x:Key="TxtDriveRetrim">تنشيط TRIM</system:String>
     <system:String x:Key="NativeToolsTitle">أدوات ويندوز</system:String>
     <system:String x:Key="ToolTaskMgr">مدير المهام</system:String>
     <system:String x:Key="ToolDiskMgmt">إدارة الأقراص</system:String>

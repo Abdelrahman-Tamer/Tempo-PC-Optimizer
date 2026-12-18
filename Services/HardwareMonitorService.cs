@@ -337,6 +337,12 @@ namespace Tempo.Services
         }
     }
 
+    /// <summary>One NIC's counters, injected into the pure throughput
+    /// selection seam (P2 #20) so VPN double-counting is unit-testable.</summary>
+    internal readonly record struct NicSample(
+        string Name, string Description, NetworkInterfaceType Type,
+        bool IsUp, long BytesReceived, long BytesSent);
+
     public class HardwareMonitorService : IDisposable
     {
         private readonly Computer _computer;
@@ -346,6 +352,8 @@ namespace Tempo.Services
         private DateTime _lastNetTime = DateTime.MinValue;
         private readonly object _netLock = new();
         private NetworkInterface[]? _cachedNics = null; // Cached network interfaces (Fix 4)
+        private DateTime _cachedNicsAt = DateTime.MinValue;
+        private string _lastNicSignature = "";
 
         private static readonly object _logLock = new();
         private const long MaxLogSizeBytes = 5 * 1024 * 1024; // 5 MB rotation threshold
@@ -697,44 +705,116 @@ namespace Tempo.Services
             return (unavailable, null, null, 0, 0);
         }
 
+
+        /// <summary>
+        /// Process RAM as a percentage of TOTAL physical RAM (P2 #19).
+        /// The denominator is total, never currently-used RAM. Note the
+        /// numerator is summed WorkingSet, which counts shared pages in
+        /// every process that maps them, so percentages across apps can
+        /// add up past the used share; per-app values stay comparable
+        /// to Task Manager's per-process figures.
+        /// </summary>
+        internal static double RamPercentOfTotal(double processMb, double totalMb)
+            => totalMb > 0 ? Math.Round((processMb / totalMb) * 100.0, 1) : 0;
+
+        // Virtual/tunnel adapters whose counters mirror traffic that
+        // also crosses the physical NIC (P2 #20). Summing both counts
+        // every VPN byte twice.
+        private static readonly string[] VirtualNicMarkers =
+        {
+            "wintun", "wireguard", "tap-windows", "tap windows",
+            "tailscale", "vethernet", "hyper-v", "openvpn", "vpn",
+            "tunnel", "virtual"
+        };
+
+        internal static bool IsVirtualOrTunnelNic(NicSample nic)
+        {
+            if (nic.Type is NetworkInterfaceType.Loopback
+                or NetworkInterfaceType.Tunnel)
+                return true;
+            string haystack = nic.Name + " " + nic.Description;
+            return VirtualNicMarkers.Any(m =>
+                haystack.Contains(m, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Throughput totals counting each byte once (P2 #20): sum the
+        /// up physical adapters, exclude virtual/tunnel adapters that
+        /// mirror the same traffic. If only virtual adapters are up
+        /// (no physical link), count those instead of reporting zero.
+        /// </summary>
+        internal static (long Received, long Sent) SelectThroughputTotals(
+            IEnumerable<NicSample> samples)
+        {
+            var up = samples.Where(n =>
+                n.IsUp && n.Type != NetworkInterfaceType.Loopback).ToList();
+            var physical = up.Where(n => !IsVirtualOrTunnelNic(n)).ToList();
+            var selected = physical.Count > 0 ? physical : up;
+            return (selected.Sum(n => n.BytesReceived),
+                    selected.Sum(n => n.BytesSent));
+        }
+
         public (double downKbSec, double upKbSec, string downFormatted, string upFormatted) GetNetworkMetrics()
         {
             try
             {
-                long currentRecv = 0;
-                long currentSent = 0;
                 DateTime now = DateTime.UtcNow;
                 bool needRefresh = false;
 
-                // Use cached NICs to avoid the heavy OS call every 1.5s (Fix 4)
-                if (_cachedNics == null)
+                // Refresh the NIC list periodically, not only after an
+                // error (P2 #20): adapters appear/disappear when a VPN
+                // connects or a dock is plugged in, and a stale list
+                // would keep summing a dead adapter set forever.
+                if (_cachedNics == null
+                    || (now - _cachedNicsAt) > TimeSpan.FromSeconds(30))
                 {
                     _cachedNics = NetworkInterface.GetAllNetworkInterfaces();
+                    _cachedNicsAt = now;
                 }
 
+                var samples = new List<NicSample>();
                 foreach (var nic in _cachedNics)
                 {
-                    if (nic.OperationalStatus == OperationalStatus.Up &&
-                        nic.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                    if (nic.OperationalStatus != OperationalStatus.Up)
+                        continue;
+                    try
                     {
-                        try
-                        {
-                            var stats = nic.GetIPStatistics();
-                            currentRecv += stats.BytesReceived;
-                            currentSent += stats.BytesSent;
-                        }
-                        catch (Exception ex) when (ex is not OutOfMemoryException)
-                        {
-                            // Adapter may have gone away — force a refresh next tick
-                            needRefresh = true;
-                            Log($"Network interface stats query failed: {ex.Message}", "DEBUG");
-                        }
+                        var stats = nic.GetIPStatistics();
+                        samples.Add(new NicSample(
+                            nic.Name, nic.Description, nic.NetworkInterfaceType,
+                            true, stats.BytesReceived, stats.BytesSent));
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        // Adapter may have gone away — force a refresh next tick
+                        needRefresh = true;
+                        Log($"Network interface stats query failed: {ex.Message}", "DEBUG");
                     }
                 }
 
                 if (needRefresh)
                 {
                     _cachedNics = null;
+                }
+
+                var (currentRecv, currentSent) = SelectThroughputTotals(samples);
+
+                // If the selected adapter set changed (VPN up/down),
+                // totals jump for reasons unrelated to traffic; reset
+                // the baseline instead of reporting a phantom spike.
+                string signature = string.Join("|", samples
+                    .Where(n => !IsVirtualOrTunnelNic(n))
+                    .Select(n => n.Name)
+                    .OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+                if (!string.Equals(signature, _lastNicSignature, StringComparison.Ordinal))
+                {
+                    _lastNicSignature = signature;
+                    lock (_netLock)
+                    {
+                        _lastNetRecvBytes = -1;
+                        _lastNetSentBytes = -1;
+                        _lastNetTime = DateTime.MinValue;
+                    }
                 }
 
                 double downKb = 0;
@@ -1984,8 +2064,11 @@ namespace Tempo.Services
         {
             if (totalRamMb <= 0)
             {
-                var (_, total, _, _) = GetRamMetrics();
-                totalRamMb = total * 1024.0;
+                // GetRamMetrics returns (totalGb, usedGb, ...): the
+                // denominator is TOTAL RAM (P2 #19). Destructuring the
+                // second element here divided by used RAM instead.
+                var (totalGb, _, _, _) = GetRamMetrics();
+                totalRamMb = totalGb * 1024.0;
             }
 
             int currentSessionId = 1;
@@ -2088,7 +2171,7 @@ namespace Tempo.Services
                 foreach (var kvp in appMap.Values)
                 {
                     double ramMb = Math.Round(kvp.totalRam, 1);
-                    double ramPct = totalRamMb > 0 ? Math.Round((ramMb / totalRamMb) * 100.0, 1) : 0;
+                    double ramPct = RamPercentOfTotal(ramMb, totalRamMb);
                     string ramFormatted = ramMb >= 1024.0
                         ? $"{(ramMb / 1024.0):F2} GB"
                         : $"{ramMb:F1} MB";
@@ -2271,9 +2354,10 @@ namespace Tempo.Services
                     ? ElevatedHelperValidation.ApprovedRun32SubKey
                     : ElevatedHelperValidation.ApprovedRunSubKey;
                 // HKLM approved values for both views live in the 64-bit
-                // view (Run / Run32 subkeys); HKCU uses the default view.
+                // view (Run / Run32 subkeys); HKCU is read in the explicit
+                // 64-bit view too (the app is win-x64; no implicit views).
                 using var baseKey = hive == RegistryHive.CurrentUser
-                    ? RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default)
+                    ? RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64)
                     : RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
                 using var key = baseKey.OpenSubKey(subPath);
                 if (key?.GetValue(appName) is byte[] bytes && bytes.Length > 0)
@@ -2396,7 +2480,7 @@ namespace Tempo.Services
                 }
             }
 
-            ReadKey(RegistryHive.CurrentUser, RegistryView.Default);
+            ReadKey(RegistryHive.CurrentUser, RegistryView.Registry64);
             ReadKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             ReadKey(RegistryHive.LocalMachine, RegistryView.Registry32);
 
@@ -2434,7 +2518,8 @@ namespace Tempo.Services
                 if (app.IsUserScope)
                 {
                     const string approvedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-                    using (var readKey = Registry.CurrentUser.OpenSubKey(approvedPath, false))
+                    using var hkcu64Read = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+                    using (var readKey = hkcu64Read.OpenSubKey(approvedPath, false))
                     {
                         if (readKey != null)
                         {
@@ -2447,7 +2532,8 @@ namespace Tempo.Services
                         }
                     }
 
-                    using var approvedKey = Registry.CurrentUser.CreateSubKey(approvedPath, true);
+                    using var hkcu64 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+                    using var approvedKey = hkcu64.CreateSubKey(approvedPath, true);
                     if (approvedKey != null)
                     {
                         approvedKey.SetValue(app.Name, newBytes, RegistryValueKind.Binary);
@@ -2937,7 +3023,8 @@ namespace Tempo.Services
         {
             try
             {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false);
+                using var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+                using var key = hkcu.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false);
                 return key?.GetValue("Tempo") != null;
             }
             catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
@@ -2951,7 +3038,8 @@ namespace Tempo.Services
         {
             try
             {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
+                using var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+                using var key = hkcu.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
                 if (key == null) return false;
 
                 if (enable)
@@ -2994,6 +3082,11 @@ namespace Tempo.Services
             // Init already inside Open() re-checks _disposed afterwards
             // and closes what it opened, so no handle leaks either way.
             try { _initCts.Cancel(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            // Dispose the CTS itself (PR #4 follow-up): Cancel alone
+            // leaks its wait handle until GC. Init only reads the token
+            // before its blocking opens and re-checks _disposed after,
+            // so disposing here cannot fault a running init.
+            try { _initCts.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
 
             try { counter?.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
             if (closeComputer)

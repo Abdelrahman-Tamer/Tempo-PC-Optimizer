@@ -61,9 +61,13 @@ namespace Tempo
             : "";
 
         public Visibility TrimVisibility => Visibility.Visible;
+        // Label matches the executed command (P2 #22): HDD runs
+        // defrag /D, SSD runs retrim /L. Text comes from Strings.
         public string ActionButtonText => MediaType.Equals("HDD", StringComparison.OrdinalIgnoreCase)
-            ? (LocalizationManager.CurrentLanguage == "ar" ? "إلغاء التجزئة" : "Defrag")
-            : (LocalizationManager.CurrentLanguage == "ar" ? "تنشيط TRIM" : "Run TRIM");
+            ? LocalizationManager.GetString("TxtDriveDefrag",
+                LocalizationManager.CurrentLanguage == "ar" ? "إلغاء التجزئة" : "Defrag")
+            : LocalizationManager.GetString("TxtDriveRetrim",
+                LocalizationManager.CurrentLanguage == "ar" ? "تنشيط TRIM" : "Retrim");
 
         public Brush BadgeBg => MediaType switch
         {
@@ -160,6 +164,9 @@ namespace Tempo
         // exception in collection or UI update cannot freeze counters.
         private readonly SingleFlightGate _telemetryGate = new();
         private CancellationTokenSource? _trayOptimizeCts;
+        // Set on Closed: in-flight telemetry/tray work must no-op
+        // instead of touching a closed window (PR #4 follow-up).
+        private volatile bool _isClosed;
         private bool _isPinned = false;
         private int _telemetryTickCount = 0;
 
@@ -546,6 +553,7 @@ namespace Tempo
 
         private void Window_Closed(object? sender, EventArgs e)
         {
+            _isClosed = true;
             LocalizationManager.LanguageChanged -= OnLanguageChanged;
             _telemetryTimer?.Stop();
             _processesRefreshTimer?.Stop();
@@ -766,6 +774,8 @@ namespace Tempo
 
         private async void FetchTelemetryAsync()
         {
+            if (_isClosed)
+                return;
             // The gate catches and logs failures and always resets its
             // flag in finally (P1 #11); this async void cannot throw
             // for non-fatal exceptions.
@@ -791,8 +801,12 @@ namespace Tempo
                         deviceModel, cpuName, ramSpecs, pingMs, uptime, powerStr);
                 });
 
+                if (_isClosed)
+                    return;
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    if (_isClosed)
+                        return;
                     UpdateTelemetryUI(data.cpuPercent, data.cpuClock, data.cpuTemp, data.totalRam, data.usedRam, data.freeRam, data.ramPercent, data.gpuName, data.gpuTemp, data.gpuLoad, data.vramUsed, data.vramTotal, data.downStr, data.upStr, data.topProcs, data.deviceModel, data.cpuName, data.ramSpecs, data.pingMs, data.uptime, data.powerStr);
                 }, DispatcherPriority.Render);
             }, ex => LogError("TelemetryFetch", ex));
@@ -1720,8 +1734,8 @@ namespace Tempo
 
                 bool isArMsg = (LocalizationManager.CurrentLanguage == "ar");
                 string actionMsg = isSsd
-                    ? (isArMsg ? $"جاري تنشيط خلايا SSD عبر TRIM للقرص {letter}:... يرجى الانتظار." : $"Optimizing SSD via TRIM on drive {letter}:... please wait.")
-                    : (isArMsg ? $"جاري تحسين وإلغاء تجزئة القرص {letter}:... يرجى الانتظار." : $"Optimizing and defragmenting drive {letter}:... please wait.");
+                    ? (isArMsg ? $"جاري تنشيط TRIM (Retrim) للقرص {letter}:... يرجى الانتظار." : $"Running Retrim on SSD drive {letter}:... please wait.")
+                    : (isArMsg ? $"جاري إلغاء تجزئة القرص {letter}:... قد يستغرق وقتاً، يرجى الانتظار." : $"Running Defrag on HDD drive {letter}:... this can take a while, please wait.");
 
                 ShowToast(actionMsg, false);
                 btn.IsEnabled = false;
@@ -1730,14 +1744,16 @@ namespace Tempo
                 {
                     var res = await Task.Run(() =>
                     {
-                    var trimRes = _cleanupService.SsdReTrim(letter);
+                    var trimRes = _cleanupService.OptimizeDrive(letter, vm.MediaType);
                     if (!trimRes.Success && (trimRes.Message.Contains("Administrator") || trimRes.Message.Contains("مسؤول") || trimRes.Message.Contains("40001") || trimRes.Message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)))
                     {
-                        var (elevatedOk, userCancelled, elevatedMsg) = CleanupService.ExecuteTrimElevated(letter);
+                        var (elevatedOk, userCancelled, elevatedMsg) = CleanupService.ExecuteTrimElevated(letter, vm.MediaType);
                         if (elevatedOk)
                         {
                             trimRes.Success = true;
-                            trimRes.Message = isArMsg ? $"تم تنشيط الـ SSD للقرص {letter}: بنجاح (بصلاحيات المسؤول)" : $"SSD {letter}: TRIM complete (Administrator)";
+                            trimRes.Message = isArMsg
+                                ? (isSsd ? $"اكتمل تنشيط TRIM للقرص {letter}: بنجاح (بصلاحيات المسؤول)" : $"اكتمل إلغاء تجزئة القرص {letter}: بنجاح (بصلاحيات المسؤول)")
+                                : (isSsd ? $"Retrim on drive {letter}: complete (Administrator)" : $"Defrag on drive {letter}: complete (Administrator)");
                         }
                         else if (userCancelled)
                         {
@@ -2297,7 +2313,10 @@ namespace Tempo
             }
             catch (OperationCanceledException)
             {
-                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تم إلغاء تحسين الذاكرة." : "RAM optimization cancelled.", true);
+                // Fast close cancels the tray work; do not toast or
+                // touch the tray menu of a closed window.
+                if (!_isClosed)
+                    ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تم إلغاء تحسين الذاكرة." : "RAM optimization cancelled.", true);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -2308,7 +2327,8 @@ namespace Tempo
             {
                 _trayOptimizeCts = null;
                 cts.Dispose();
-                UpdateTrayMenu();
+                if (!_isClosed)
+                    UpdateTrayMenu();
             }
         }
 

@@ -46,12 +46,12 @@ namespace Tempo.Tests
                 Assert.Throws<InvalidOperationException>(() =>
                     ElevatedIpcChannel.WriteResult(
                         "{\"DeletedCount\":1,\"FreedBytes\":2,\"SkippedCount\":0}",
-                        rootOverride: rootDir, applyAcl: false));
+                        null, rootOverride: rootDir, applyAcl: false));
                 Assert.False(File.Exists(Path.Combine(outsideDir,
                     ElevatedIpcChannel.ResultFileName)),
                     "result was written through the junction");
                 Assert.False(ElevatedIpcChannel.TryReadResult(
-                    out _, rootOverride: rootDir));
+                    out _, null, rootOverride: rootDir));
             }
             finally
             {
@@ -80,10 +80,10 @@ namespace Tempo.Tests
             {
                 ElevatedIpcChannel.WriteResult(
                     "{\"DeletedCount\":7,\"FreedBytes\":12345,\"SkippedCount\":2}",
-                    rootOverride: rootDir, applyAcl: false);
+                    null, rootOverride: rootDir, applyAcl: false);
 
                 Assert.True(ElevatedIpcChannel.TryReadResult(
-                    out string? json, rootOverride: rootDir));
+                    out string? json, null, rootOverride: rootDir));
                 Assert.NotNull(json);
                 using var doc = JsonDocument.Parse(json!);
                 Assert.Equal(7, doc.RootElement.GetProperty("DeletedCount").GetInt32());
@@ -92,7 +92,64 @@ namespace Tempo.Tests
 
                 ElevatedIpcChannel.DeleteStaleResult(rootOverride: rootDir);
                 Assert.False(ElevatedIpcChannel.TryReadResult(
-                    out _, rootOverride: rootDir));
+                    out _, null, rootOverride: rootDir));
+            }
+            finally
+            {
+                try { Directory.Delete(rootDir, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void CorrelationId_NamesResultFile_AndRejectsNonGuid()
+        {
+            Guid id = Guid.NewGuid();
+            Assert.True(ElevatedIpcChannel.TryParseCorrelationId(
+                id.ToString("N"), out Guid parsed));
+            Assert.Equal(id, parsed);
+            Assert.Equal($"system-clean-result-{id:N}.json",
+                ElevatedIpcChannel.ResultFileNameFor(id));
+
+            foreach (string bad in new[]
+            {
+                "", "not-a-guid", id.ToString("D"), id.ToString("B"),
+                @"..\system-clean-result.json", Guid.Empty.ToString("N")
+            })
+            {
+                Assert.False(ElevatedIpcChannel.TryParseCorrelationId(bad, out _), bad);
+            }
+        }
+
+        [Fact]
+        public void WriteResult_WithCorrelationId_CleansStaleResults()
+        {
+            string rootDir = Path.Combine(Path.GetTempPath(),
+                "tempo-ipc-guid-test-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Guid first = Guid.NewGuid();
+                Guid second = Guid.NewGuid();
+                // Legacy fixed-name result from an older version.
+                ElevatedIpcChannel.WriteResult(
+                    "{\"DeletedCount\":9,\"FreedBytes\":9,\"SkippedCount\":9}",
+                    null, rootOverride: rootDir, applyAcl: false);
+                ElevatedIpcChannel.WriteResult(
+                    "{\"DeletedCount\":1,\"FreedBytes\":2,\"SkippedCount\":0}",
+                    first, rootOverride: rootDir, applyAcl: false);
+
+                ElevatedIpcChannel.WriteResult(
+                    "{\"DeletedCount\":3,\"FreedBytes\":4,\"SkippedCount\":0}",
+                    second, rootOverride: rootDir, applyAcl: false);
+
+                // Only this run's result survives and is readable;
+                // the stale GUID and legacy results were cleared.
+                Assert.True(ElevatedIpcChannel.TryReadResult(
+                    out string? json, second, rootOverride: rootDir));
+                Assert.Contains("\"DeletedCount\":3", json);
+                Assert.False(ElevatedIpcChannel.TryReadResult(
+                    out _, first, rootOverride: rootDir));
+                Assert.False(ElevatedIpcChannel.TryReadResult(
+                    out _, null, rootOverride: rootDir));
             }
             finally
             {
@@ -154,11 +211,14 @@ namespace Tempo.Tests
             Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--measure-boot" }));
             Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--trim", "C" }));
+                new[] { "--trim", "C", "SSD" }));
             Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--clean-system-temp", "cGF0aA==" }));
+                new[] { "--trim", "D", "HDD" }));
+            string correlation = Guid.NewGuid().ToString("N");
             Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--clean-system-temp", "cGF0aA==", "include-sensitive" }));
+                new[] { "--clean-system-temp", correlation }));
+            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
+                new[] { "--clean-system-temp", correlation, "include-sensitive" }));
 
             // One extra argument anywhere is rejected, never ignored.
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
@@ -166,11 +226,21 @@ namespace Tempo.Tests
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--measure-boot", "extra" }));
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--trim", "C", "extra" }));
+                new[] { "--trim", "C", "SSD", "extra" }));
+            // Media type is mandatory and allowlisted.
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--clean-system-temp", "cGF0aA==", "include-sensitive", "extra" }));
+                new[] { "--trim", "C" }));
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--clean-system-temp", "cGF0aA==", "bogus-flag" }));
+                new[] { "--trim", "C", "NVME" }));
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
+                new[] { "--clean-system-temp", correlation, "include-sensitive", "extra" }));
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
+                new[] { "--clean-system-temp", correlation, "bogus-flag" }));
+            // A path (or any non-GUID) is not a correlation ID.
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
+                new[] { "--clean-system-temp", @"C:\Temp\result.json" }));
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
+                new[] { "--clean-system-temp", Guid.NewGuid().ToString("D") }));
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--unknown-command" }));
         }

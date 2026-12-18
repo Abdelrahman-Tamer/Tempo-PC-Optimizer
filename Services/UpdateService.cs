@@ -545,21 +545,45 @@ namespace Tempo.Services
                 fileInfoPtr = Marshal.AllocCoTaskMem(Marshal.SizeOf<WinTrustFileInfo>());
                 Marshal.StructureToPtr(fileInfo, fileInfoPtr, fDeleteOld: false);
 
-                var data = new WinTrustData
+                // Strict verification (P2 #27): whole-chain revocation
+                // checking with cache-only URL retrieval, so no network
+                // fetch is triggered. Only when revocation status is
+                // genuinely unavailable offline do we retry without the
+                // revocation check; a revoked certificate
+                // (CRYPT_E_REVOKED) never falls back.
+                int Verify(uint revocationChecks, uint provFlags)
                 {
-                    cbStruct = (uint)Marshal.SizeOf<WinTrustData>(),
-                    dwUIChoice = 2,           // WTD_UI_NONE
-                    fdwRevocationChecks = 0,  // WTD_REVOKE_NONE
-                    dwUnionChoice = 1,        // WTD_CHOICE_FILE
-                    pFile = fileInfoPtr,
-                    dwStateAction = 1,        // WTD_STATEACTION_VERIFY
-                    dwProvFlags = 0x00000010  // WTD_REVOCATION_CHECK_NONE
-                };
+                    var data = new WinTrustData
+                    {
+                        cbStruct = (uint)Marshal.SizeOf<WinTrustData>(),
+                        dwUIChoice = 2,           // WTD_UI_NONE
+                        fdwRevocationChecks = revocationChecks,
+                        dwUnionChoice = 1,        // WTD_CHOICE_FILE
+                        pFile = fileInfoPtr,
+                        dwStateAction = 1,        // WTD_STATEACTION_VERIFY
+                        dwProvFlags = provFlags
+                    };
 
-                int result = WinVerifyTrust(IntPtr.Zero, ref actionId, ref data);
+                    int result = WinVerifyTrust(IntPtr.Zero, ref actionId, ref data);
 
-                data.dwStateAction = 2;       // WTD_STATEACTION_CLOSE
-                WinVerifyTrust(IntPtr.Zero, ref actionId, ref data);
+                    data.dwStateAction = 2;       // WTD_STATEACTION_CLOSE
+                    WinVerifyTrust(IntPtr.Zero, ref actionId, ref data);
+
+                    return result;
+                }
+
+                const uint WtdRevokeWholeChain = 1;
+                const uint WtdRevokeNone = 0;
+                const uint WtdCacheOnlyUrlRetrieval = 0x00001000;
+                const uint WtdRevocationCheckNone = 0x00000010;
+
+                int result = Verify(WtdRevokeWholeChain, WtdCacheOnlyUrlRetrieval);
+                if (result == unchecked((int)0x80092013)   // CRYPT_E_REVOCATION_OFFLINE
+                    || result == unchecked((int)0x80092012)) // CRYPT_E_NO_REVOCATION_CHECK
+                {
+                    result = Verify(WtdRevokeNone,
+                        WtdCacheOnlyUrlRetrieval | WtdRevocationCheckNone);
+                }
 
                 return result == 0;
             }

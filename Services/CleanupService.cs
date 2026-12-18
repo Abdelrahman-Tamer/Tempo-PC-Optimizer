@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
@@ -21,6 +22,28 @@ namespace Tempo.Services
         public int SkippedFilesCount { get; set; }
         public string Message { get; set; } = string.Empty;
         public string? Warning { get; set; }
+
+        /// <summary>
+        /// Honest result construction (P2 #22): Success is claimed only
+        /// when at least one operation was actually performed. A scan
+        /// that found nothing to do, or a flush with no targets, is
+        /// reported as not-success with an explanatory message instead
+        /// of a green checkmark for work that never happened.
+        /// </summary>
+        internal static CleanupResult FromOperations(
+            string actionName, int operationsPerformed,
+            long reclaimedBytes, int deletedFiles, int skippedFiles,
+            string message, string? warning = null)
+            => new CleanupResult
+            {
+                ActionName = actionName,
+                Success = operationsPerformed > 0,
+                ReclaimedBytes = reclaimedBytes,
+                DeletedFilesCount = deletedFiles,
+                SkippedFilesCount = skippedFiles,
+                Message = message,
+                Warning = warning
+            };
     }
 
     public class RecycleBinInfo
@@ -40,6 +63,49 @@ namespace Tempo.Services
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+
+        /// <summary>Top N items by size, actually sorted descending
+        /// (P2 #22). The old Turbo RAM loop trimmed the first 10
+        /// processes enumeration happened to return while claiming
+        /// "top 10".</summary>
+        internal static List<T> TopBySizeDescending<T>(
+            IEnumerable<T> items, Func<T, long> size, int count = 10)
+            => items.OrderByDescending(size).Take(count).ToList();
+
+        /// <summary>
+        /// Freed-memory attribution (P2 #22): available RAM can rise
+        /// for unrelated reasons while trimming, so credit at most the
+        /// working-set total actually trimmed, and never a negative.
+        /// </summary>
+        internal static long AttributableFreedBytes(
+            long availBefore, long availAfter, long trimmedWorkingSetBytes)
+            => Math.Min(Math.Max(0, availAfter - availBefore),
+                        Math.Max(0, trimmedWorkingSetBytes));
+
+        /// <summary>
+        /// Drive action whose label matches the defrag.exe command
+        /// actually executed (P2 #22): HDD runs traditional defrag
+        /// (/D) and is labeled Defrag; SSD runs retrim (/L) and is
+        /// labeled Retrim. Unknown media gets no action at all. The
+        /// old code labeled HDD "Defrag" but always ran /L (retrim),
+        /// which does nothing useful on a spinning disk.
+        /// </summary>
+        internal static (string Label, string DefragArgument) DriveActionFor(string? mediaType)
+        {
+            if (string.Equals(mediaType, "HDD", StringComparison.OrdinalIgnoreCase))
+                return ("Defrag", "/D");
+            if (string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase))
+                return ("Retrim", "/L");
+            return ("", "");
+        }
+
+        // defrag /D on a large HDD legitimately takes far longer than
+        // an SSD retrim; the watchdog must reflect the executed action.
+        internal static int DriveActionTimeoutMs(string? mediaType)
+            => string.Equals(mediaType, "HDD", StringComparison.OrdinalIgnoreCase)
+                ? 60 * 60 * 1000
+                : 120 * 1000;
 
         public static bool IsSafePath(string path)
             => IsSafePath(path, includeSensitiveSystemLocations: false);
@@ -494,10 +560,12 @@ namespace Tempo.Services
                 Log($"[Warning] Failed to identify foreground window: {ex.Message}");
             }
 
+            long trimmedWorkingSetBytes = 0;
             Process[] processes = Array.Empty<Process>();
             try
             {
                 processes = Process.GetProcesses();
+                var candidates = new List<(Process Process, long WorkingSet)>();
                 foreach (Process process in processes)
                 {
                     try
@@ -533,13 +601,27 @@ namespace Tempo.Services
                             continue;
                         }
 
+                        candidates.Add((process, workingSet));
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                    {
+                        skippedCount++;
+                    }
+                }
+
+                // Actually the top 10 by working set (P2 #22), sorted
+                // descending before trimming — not the first 10 that
+                // enumeration returned. Capping at 10 avoids hard
+                // page-fault storms.
+                foreach (var (process, workingSet) in
+                         TopBySizeDescending(candidates, c => c.WorkingSet, count: 10))
+                {
+                    try
+                    {
                         if (EmptyWorkingSet(process.Handle))
                         {
                             processedCount++;
-                            if (processedCount >= 10)
-                            {
-                                break;
-                            }
+                            trimmedWorkingSetBytes += workingSet;
                         }
                         else
                         {
@@ -564,19 +646,22 @@ namespace Tempo.Services
             GlobalMemoryStatusEx(memAfter);
             ulong availAfter = memAfter.ullAvailPhys;
 
-            long freedBytes = 0;
-            if (availAfter > availBefore)
-            {
-                freedBytes = (long)(availAfter - availBefore);
-            }
+            // Attribute only the available-memory rise up to what was
+            // actually trimmed (P2 #22); unrelated rises are not ours.
+            long freedBytes = AttributableFreedBytes(
+                (long)availBefore, (long)availAfter, trimmedWorkingSetBytes);
 
-            result.Success = true;
-            result.ReclaimedBytes = freedBytes;
-            result.DeletedFilesCount = processedCount;
-            result.SkippedFilesCount = skippedCount;
-            result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                ? $"تم تسريع الذاكرة: تحرير \u200E{result.ReclaimedMb:F1} MB\u200E"
-                : $"RAM Boosted: \u200E{result.ReclaimedMb:F1} MB\u200E freed";
+            bool isAr = LocalizationManager.CurrentLanguage == "ar";
+            result = CleanupResult.FromOperations(
+                result.ActionName, processedCount, freedBytes,
+                processedCount, skippedCount,
+                processedCount > 0
+                    ? (isAr
+                        ? $"تم تسريع الذاكرة: تحرير \u200E{Math.Round(freedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E من {processedCount} عملية"
+                        : $"RAM Boosted: \u200E{Math.Round(freedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E freed from {processedCount} processes")
+                    : (isAr
+                        ? "لا توجد عمليات مؤهلة لتحرير الذاكرة منها"
+                        : "No eligible processes to trim"));
             Log($"Turbo RAM Boost completed: Reclaimed {result.ReclaimedMb:F1} MB across {processedCount} processes.");
 
             return result;
@@ -733,22 +818,26 @@ namespace Tempo.Services
             int skippedFiles = 0;
 
             bool isAdmin = App.IsAdministrator();
+            int directoriesScanned = 0;
 
             if (isAdmin)
             {
                 // Full administrator privileges: clean user and system folders directly.
                 // Sensitive locations join only with explicit opt-in.
                 var allDirs = GetQuickCleanDirectories(includeSensitiveSystemLocations);
+                directoriesScanned += allDirs.Count(Directory.Exists);
                 CleanDirectoriesInternal(allDirs, ref totalFreedBytes, ref deletedFiles, ref skippedFiles, includeSensitiveSystemLocations);
             }
             else
             {
                 // Clean user-accessible temporary folders first
                 var userDirs = GetUserTemporaryDirectories();
+                directoriesScanned += userDirs.Count(Directory.Exists);
                 CleanDirectoriesInternal(userDirs, ref totalFreedBytes, ref deletedFiles, ref skippedFiles);
 
                 // Also clean whatever is accessible in system temp
                 var sysDirs = GetSystemTemporaryDirectories();
+                directoriesScanned += sysDirs.Count(Directory.Exists);
                 CleanDirectoriesInternal(sysDirs, ref totalFreedBytes, ref deletedFiles, ref skippedFiles, includeSensitiveSystemLocations);
 
                 // If elevation requested and not admin, prompt UAC to clean protected system temp
@@ -775,13 +864,17 @@ namespace Tempo.Services
                 }
             }
 
-            result.Success = true;
-            result.ReclaimedBytes = totalFreedBytes;
-            result.DeletedFilesCount = deletedFiles;
-            result.SkippedFilesCount = skippedFiles;
-            result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                ? $"تم تنظيف {deletedFiles} ملف مؤقت (\u200E{result.ReclaimedMb:F1} MB\u200E)"
-                : $"Cleaned {deletedFiles} temp files (\u200E{result.ReclaimedMb:F1} MB\u200E)";
+            // Success only when directories were actually scanned
+            // (P2 #22); "cleaned 0 files" after a real scan is honest,
+            // success with no targets at all is not.
+            string? quickWarning = result.Warning;
+            result = CleanupResult.FromOperations(
+                result.ActionName, directoriesScanned, totalFreedBytes,
+                deletedFiles, skippedFiles,
+                (LocalizationManager.CurrentLanguage == "ar")
+                    ? $"تم تنظيف {deletedFiles} ملف مؤقت (\u200E{Math.Round(totalFreedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E)"
+                    : $"Cleaned {deletedFiles} temp files (\u200E{Math.Round(totalFreedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E)",
+                quickWarning);
             Log($"Quick Clean completed: Deleted {deletedFiles} files, freed {result.ReclaimedMb:F1} MB.");
 
             return result;
@@ -792,18 +885,20 @@ namespace Tempo.Services
             // %ProgramData%\Tempo channel (P1 #14): readable by the
             // interactive user even when UAC used a different admin
             // account, unlike that account's %AppData%.
-            string resultFile = ElevatedIpcChannel.GetResultPath();
+            // Random correlation ID per run: the result filename is
+            // derived from it, so only this run's result can be read
+            // back (no stale/planted fixed-name result).
+            Guid correlationId = Guid.NewGuid();
 
             try
             {
-                ElevatedIpcChannel.DeleteStaleResult();
-
                 string exePath = App.GetOwnExePath();
-                string b64Path = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(resultFile));
                 var psi = new ProcessStartInfo
                 {
                     FileName = exePath,
-                    Arguments = includeSensitiveSystemLocations ? $"--clean-system-temp {b64Path} include-sensitive" : $"--clean-system-temp {b64Path}",
+                    Arguments = includeSensitiveSystemLocations
+                        ? $"--clean-system-temp {correlationId:N} include-sensitive"
+                        : $"--clean-system-temp {correlationId:N}",
                     UseShellExecute = true,
                     Verb = "runas"
                 };
@@ -827,13 +922,15 @@ namespace Tempo.Services
                     // in the channel path must not feed us a result
                     // from outside it.
                     if (wait.ExitCode == 0
-                        && ElevatedIpcChannel.TryReadResult(out string? json)
+                        && ElevatedIpcChannel.TryReadResult(out string? json, correlationId)
                         && json != null)
                     {
                         using var doc = System.Text.Json.JsonDocument.Parse(json);
                         int count = doc.RootElement.GetProperty("DeletedCount").GetInt32();
                         long bytes = doc.RootElement.GetProperty("FreedBytes").GetInt64();
-                        ElevatedIpcChannel.DeleteStaleResult();
+                        // The result file stays until the next elevated
+                        // run clears stale results: the parent's access
+                        // to the channel is read-only by design.
                         return (true, false, count, bytes, null);
                     }
                     return (false, false, 0, 0, $"ExitCode: {wait.ExitCode}");
@@ -1035,10 +1132,12 @@ namespace Tempo.Services
             var cacheDirs = GetBrowserCacheDirectories();
             long freedBytes = 0;
             int deletedFiles = 0;
+            int directoriesScanned = 0;
 
             foreach (string cacheDir in cacheDirs)
             {
                 if (!Directory.Exists(cacheDir)) continue;
+                directoriesScanned++;
 
                 try
                 {
@@ -1063,13 +1162,17 @@ namespace Tempo.Services
                 }
             }
 
-            result.ReclaimedBytes = freedBytes;
-            result.DeletedFilesCount = deletedFiles;
-            result.Success = true;
-            result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                ? $"تم تنظيف كاش المتصفح (\u200E{result.ReclaimedMb:F1} MB\u200E)"
-                : $"Browser cache cleaned (\u200E{result.ReclaimedMb:F1} MB\u200E)";
-            return result;
+            bool browserAr = LocalizationManager.CurrentLanguage == "ar";
+            return CleanupResult.FromOperations(
+                result.ActionName, directoriesScanned, freedBytes,
+                deletedFiles, 0,
+                directoriesScanned > 0
+                    ? (browserAr
+                        ? $"تم تنظيف كاش المتصفح (\u200E{Math.Round(freedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E)"
+                        : $"Browser cache cleaned (\u200E{Math.Round(freedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E)")
+                    : (browserAr
+                        ? "لم يتم العثور على كاش متصفح لتنظيفه"
+                        : "No browser cache found to clean"));
         }
 
         private static void CheckRunningBrowser(string procName, string friendlyName, List<string> running)
@@ -1093,6 +1196,7 @@ namespace Tempo.Services
             var result = new CleanupResult { ActionName = "Dev Caches Flush" };
             long freedBytes = 0;
             int deletedFiles = 0;
+            int operationsPerformed = 0;
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
             var devDirs = new[]
@@ -1105,6 +1209,7 @@ namespace Tempo.Services
             foreach (var devDir in devDirs)
             {
                 if (!Directory.Exists(devDir)) continue;
+                operationsPerformed++;
                 try
                 {
                     DirectoryInfo dir = new DirectoryInfo(devDir);
@@ -1144,110 +1249,131 @@ namespace Tempo.Services
                     };
                     // Drain stdout/stderr while waiting so a chatty
                     // dotnet cannot deadlock on a full pipe (P1 #13).
-                    ProcessRunner.Run(psi, timeoutMs: 30000, killOnTimeout: true);
+                    var dotnetRun = ProcessRunner.Run(psi, timeoutMs: 30000, killOnTimeout: true);
+                    if (dotnetRun.ExitCode == 0)
+                        operationsPerformed++;
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException or UnauthorizedAccessException or SecurityException or CryptographicException or FormatException)
             {
             }
 
-            result.Success = true;
-            result.ReclaimedBytes = freedBytes;
-            result.DeletedFilesCount = deletedFiles;
-            result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                ? $"تم تنظيف كاش المطورين (\u200E{result.ReclaimedMb:F1} MB\u200E)"
-                : $"Developer cache cleaned (\u200E{result.ReclaimedMb:F1} MB\u200E)";
-            return result;
+            bool devAr = LocalizationManager.CurrentLanguage == "ar";
+            return CleanupResult.FromOperations(
+                result.ActionName, operationsPerformed, freedBytes,
+                deletedFiles, 0,
+                operationsPerformed > 0
+                    ? (devAr
+                        ? $"تم تنظيف كاش المطورين (\u200E{Math.Round(freedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E)"
+                        : $"Developer cache cleaned (\u200E{Math.Round(freedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E)")
+                    : (devAr
+                        ? "لم يتم العثور على كاش مطورين لتنظيفه"
+                        : "No developer cache found to clean"));
         }
 
-        private static bool IsSuspiciousOrUserWritablePath(string path)
+        // Strict dotnet resolution (P2 #27). Candidates are ONLY the
+        // two Program Files install locations — never PATH, DOTNET_ROOT,
+        // or any user-writable folder, where a planted dotnet.exe would
+        // run with Tempo's privileges. A candidate must pass
+        // WinVerifyTrust (valid chain to a trusted root; see
+        // UpdateService.VerifyAuthenticode for the cache-only
+        // revocation policy), carry a leaf certificate issued to
+        // Microsoft Corporation with the Code Signing EKU, and report
+        // Microsoft Corporation as its version-resource company.
+        // Subject/issuer text alone is never accepted: a self-signed
+        // certificate can claim any name.
+        internal const string CodeSigningEkuOid = "1.3.6.1.5.5.7.3.3";
+
+        internal static bool IsAllowedDotnetCandidatePath(
+            string? candidate, string programFiles, string programFilesX86)
         {
-            try
+            if (string.IsNullOrWhiteSpace(candidate))
+                return false;
+            string full;
+            try { full = Path.GetFullPath(candidate.Trim()); }
+            catch (Exception ex) when (ex is ArgumentException or IOException
+                or UnauthorizedAccessException or SecurityException)
             {
-                string fullPath = Path.GetFullPath(path);
-                string temp = Path.GetTempPath();
-                if (!string.IsNullOrEmpty(temp) && fullPath.StartsWith(Path.GetFullPath(temp), StringComparison.OrdinalIgnoreCase))
-                    return true;
-
-                string? envTemp = Environment.GetEnvironmentVariable("TEMP");
-                if (!string.IsNullOrEmpty(envTemp) && fullPath.StartsWith(Path.GetFullPath(envTemp), StringComparison.OrdinalIgnoreCase))
-                    return true;
-
-                string? envTmp = Environment.GetEnvironmentVariable("TMP");
-                if (!string.IsNullOrEmpty(envTmp) && fullPath.StartsWith(Path.GetFullPath(envTmp), StringComparison.OrdinalIgnoreCase))
-                    return true;
-
-                if (fullPath.IndexOf(@"\Temp\", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    fullPath.IndexOf(@"\Tmp\", StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
-
                 return false;
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            foreach (string root in new[] { programFiles, programFilesX86 })
             {
-                return true;
+                if (string.IsNullOrWhiteSpace(root))
+                    continue;
+                string expected = Path.GetFullPath(
+                    Path.Combine(root, "dotnet", "dotnet.exe"));
+                if (string.Equals(full, expected, StringComparison.OrdinalIgnoreCase))
+                    return true;
             }
+            return false;
         }
 
-        private static string? ValidateSignedDotnetCandidate(string candidate)
+        /// <summary>Pure signer gate: WinVerifyTrust success AND exact
+        /// Microsoft Corporation leaf (CN or O component) AND Code
+        /// Signing EKU. A self-signed spoof fails the first condition
+        /// no matter what its subject text claims.</summary>
+        internal static bool IsAcceptableDotnetSigner(
+            bool winVerifyTrustSucceeded, string? leafSubject,
+            IEnumerable<string> enhancedKeyUsageOids)
+        {
+            if (!winVerifyTrustSucceeded || string.IsNullOrWhiteSpace(leafSubject))
+                return false;
+            // Exact publisher: at least one of CN/O is Microsoft
+            // Corporation and neither names anyone else.
+            var nameParts = leafSubject.Split(',').Select(part => part.Trim()).ToList();
+            bool hasMicrosoft = nameParts.Any(part =>
+                part.Equals("CN=Microsoft Corporation", StringComparison.OrdinalIgnoreCase)
+                || part.Equals("O=Microsoft Corporation", StringComparison.OrdinalIgnoreCase));
+            bool hasOtherPublisher = nameParts.Any(part =>
+                (part.StartsWith("CN=", StringComparison.OrdinalIgnoreCase)
+                    || part.StartsWith("O=", StringComparison.OrdinalIgnoreCase))
+                && !part.Equals("CN=Microsoft Corporation", StringComparison.OrdinalIgnoreCase)
+                && !part.Equals("O=Microsoft Corporation", StringComparison.OrdinalIgnoreCase));
+            if (!hasMicrosoft || hasOtherPublisher)
+                return false;
+            return enhancedKeyUsageOids.Contains(CodeSigningEkuOid);
+        }
+
+        internal static string? ValidateSignedDotnetCandidate(
+            string candidate, string programFiles, string programFilesX86)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(candidate) || !File.Exists(candidate))
+                if (!IsAllowedDotnetCandidatePath(candidate, programFiles, programFilesX86))
                     return null;
 
-                if (IsSuspiciousOrUserWritablePath(candidate))
+                string fullPath = Path.GetFullPath(candidate.Trim());
+                if (!File.Exists(fullPath))
                     return null;
 
-                string fullPath = Path.GetFullPath(candidate);
+                var (signatureValid, _) = UpdateService.VerifyAuthenticode(fullPath);
+                if (!signatureValid)
+                    return null;
 
 #pragma warning disable SYSLIB0057
                 using var rawCert = X509Certificate.CreateFromSignedFile(fullPath);
 #pragma warning restore SYSLIB0057
                 using var cert = new X509Certificate2(rawCert);
 
-                bool hasMsSubjectOrIssuer =
-                    (cert.Subject?.Contains("Microsoft Corporation", StringComparison.OrdinalIgnoreCase) == true) ||
-                    (cert.Issuer?.Contains("Microsoft Corporation", StringComparison.OrdinalIgnoreCase) == true);
-
-                if (!hasMsSubjectOrIssuer)
-                    return null;
-
-                using var chain = new X509Chain();
-                chain.ChainPolicy.RevocationMode = X509RevocationMode.Offline;
-                chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
-                bool chainOk = chain.Build(cert);
-
-                bool notTimeValid = false;
-                foreach (var status in chain.ChainStatus)
+                var ekuOids = new List<string>();
+                foreach (var extension in cert.Extensions)
                 {
-                    if (status.Status.HasFlag(X509ChainStatusFlags.NotTimeValid))
+                    if (extension is X509EnhancedKeyUsageExtension eku)
                     {
-                        notTimeValid = true;
-                        break;
-                    }
-                }
-                if (notTimeValid)
-                    return null;
-
-                if (!chainOk)
-                {
-                    bool hasMsInChain = false;
-                    foreach (var elem in chain.ChainElements)
-                    {
-                        if (elem.Certificate.Subject.Contains("Microsoft Corporation", StringComparison.OrdinalIgnoreCase) ||
-                            elem.Certificate.Issuer.Contains("Microsoft Corporation", StringComparison.OrdinalIgnoreCase))
+                        foreach (var oid in eku.EnhancedKeyUsages)
                         {
-                            hasMsInChain = true;
-                            break;
+                            if (oid.Value != null)
+                                ekuOids.Add(oid.Value);
                         }
                     }
-                    if (!hasMsInChain)
-                        return null;
                 }
 
+                if (!IsAcceptableDotnetSigner(signatureValid, cert.Subject, ekuOids))
+                    return null;
+
                 var fvi = FileVersionInfo.GetVersionInfo(fullPath);
-                if (!string.Equals(fvi.CompanyName, "Microsoft Corporation", StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(fvi.CompanyName, "Microsoft Corporation",
+                        StringComparison.OrdinalIgnoreCase))
                     return null;
 
                 return fullPath;
@@ -1260,76 +1386,51 @@ namespace Tempo.Services
 
         internal static string? ResolveSignedDotnet()
         {
-            var primaryCandidates = new List<string>();
-
             string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            if (!string.IsNullOrEmpty(pf))
-                primaryCandidates.Add(Path.Combine(pf, "dotnet", "dotnet.exe"));
-
             string pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            if (!string.IsNullOrEmpty(pfx86))
-                primaryCandidates.Add(Path.Combine(pfx86, "dotnet", "dotnet.exe"));
 
-            string? dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
-            if (!string.IsNullOrEmpty(dotnetRoot))
-                primaryCandidates.Add(Path.Combine(dotnetRoot, "dotnet.exe"));
-
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (!string.IsNullOrEmpty(localAppData))
-                primaryCandidates.Add(Path.Combine(localAppData, "Microsoft", "dotnet", "dotnet.exe"));
-
-            foreach (var candidate in primaryCandidates)
+            foreach (string root in new[] { pf, pfx86 })
             {
-                string? valid = ValidateSignedDotnetCandidate(candidate);
-                if (valid != null) return valid;
-            }
-
-            // where.exe via Path.Combine(SystemDirectory, "where.exe") LAST
-            try
-            {
-                string whereExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "where.exe");
-                if (File.Exists(whereExe))
-                {
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = whereExe,
-                        Arguments = "dotnet",
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    var whereRun = ProcessRunner.Run(psi, timeoutMs: 5000, killOnTimeout: true);
-                    if (whereRun.Exited)
-                    {
-                        string output = whereRun.StandardOutput;
-                        var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                        foreach (var line in lines)
-                        {
-                            string candidate = line.Trim();
-                            if (!string.IsNullOrEmpty(candidate) && candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                            {
-                                string? valid = ValidateSignedDotnetCandidate(candidate);
-                                if (valid != null) return valid;
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
+                if (string.IsNullOrEmpty(root))
+                    continue;
+                string candidate = Path.Combine(root, "dotnet", "dotnet.exe");
+                string? valid = ValidateSignedDotnetCandidate(candidate, pf, pfx86);
+                if (valid != null)
+                    return valid;
             }
 
             return null;
         }
 
         public CleanupResult SsdReTrim(string driveLetter = "C")
+            => OptimizeDrive(driveLetter, "SSD");
+
+        /// <summary>
+        /// Run the drive action matching the media type (P2 #22):
+        /// HDD = defrag.exe /D labeled Defrag, SSD = defrag.exe /L
+        /// labeled Retrim. Unknown media executes nothing.
+        /// </summary>
+        public CleanupResult OptimizeDrive(string driveLetter, string mediaType)
         {
-            var result = new CleanupResult { ActionName = "SSD Re-Trim" };
+            bool isAr = LocalizationManager.CurrentLanguage == "ar";
+            var (label, defragArgument) = DriveActionFor(mediaType);
+            var result = new CleanupResult
+            {
+                ActionName = label.Length > 0 ? $"{mediaType} {label}" : "Drive Optimize"
+            };
+            if (label.Length == 0)
+            {
+                result.Success = false;
+                result.Message = isAr
+                    ? "نوع القرص غير معروف — تم تعطيل التحسين"
+                    : "Unknown drive type — optimization disabled";
+                return result;
+            }
+            string actionAr = label == "Defrag" ? "إلغاء التجزئة" : "تنشيط TRIM";
             if (string.IsNullOrWhiteSpace(driveLetter))
             {
                 result.Success = false;
-                result.Message = (LocalizationManager.CurrentLanguage == "ar") ? "حرف القرص غير صالح." : "Invalid drive letter.";
+                result.Message = isAr ? "حرف القرص غير صالح." : "Invalid drive letter.";
                 return result;
             }
             driveLetter = driveLetter.Trim().TrimEnd(':', '\\', '/').ToUpperInvariant();
@@ -1337,7 +1438,7 @@ namespace Tempo.Services
             if (driveLetter.Length != 1 || driveLetter[0] < 'A' || driveLetter[0] > 'Z')
             {
                 result.Success = false;
-                result.Message = (LocalizationManager.CurrentLanguage == "ar") ? "حرف القرص غير صالح." : "Invalid drive letter.";
+                result.Message = isAr ? "حرف القرص غير صالح." : "Invalid drive letter.";
                 return result;
             }
 
@@ -1347,7 +1448,7 @@ namespace Tempo.Services
                 if (dInfo.DriveType != DriveType.Fixed)
                 {
                     result.Success = false;
-                    result.Message = (LocalizationManager.CurrentLanguage == "ar")
+                    result.Message = isAr
                         ? $"القرص {driveLetter}: ليس قرصاً ثابتاً."
                         : $"Drive {driveLetter}: is not a fixed drive.";
                     return result;
@@ -1362,86 +1463,90 @@ namespace Tempo.Services
 
             try
             {
-                // Engine 1: Native Windows Defrag Retrim Engine (Direct volume RPC via defragsvc, bypasses WMI)
                 string defragExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "defrag.exe");
-                if (File.Exists(defragExe))
+                if (!File.Exists(defragExe))
                 {
-                    var defragPsi = new ProcessStartInfo
-                    {
-                        FileName = defragExe,
-                        Arguments = $"{driveLetter}: /L",
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-
-                    // Async stream draining + checked wait result:
-                    // no pipe deadlock, no ExitCode read on timeout.
-                    var defragRun = ProcessRunner.Run(defragPsi, timeoutMs: 30000, killOnTimeout: true);
-                    string defragOut = defragRun.StandardOutput;
-                    string defragErr = defragRun.StandardError;
-
-                    if (defragRun.TimedOut)
-                    {
-                        result.Success = false;
-                        result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                            ? $"انتهت مهلة TRIM على القرص {driveLetter}: بعد 30 ثانية وتم إيقاف defrag."
-                            : $"TRIM on drive {driveLetter}: timed out after 30s and defrag was stopped.";
-                        return result;
-                    }
-
-                    if (defragRun.ExitCode == 0)
-                    {
-                        result.Success = true;
-                        result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                            ? $"تم تنشيط الـ SSD للقرص {driveLetter}: بنجاح"
-                            : $"SSD {driveLetter}: TRIM complete";
-                        return result;
-                    }
-
-                    string combinedErr = !string.IsNullOrWhiteSpace(defragErr) ? defragErr : defragOut;
-                    if (combinedErr.Contains("40001") || combinedErr.Contains("Access denied", StringComparison.OrdinalIgnoreCase) || combinedErr.Contains("0x89000024"))
-                    {
-                        result.Success = false;
-                        result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                            ? $"يتطلب تشغيل TRIM على القرص {driveLetter}: تشغيل التطبيق بصلاحيات مسؤول النظام (Administrator)."
-                            : $"Running TRIM on drive {driveLetter}: requires Administrator privileges.";
-                    }
-                    else
-                    {
-                        result.Success = false;
-                        result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                            ? $"تعذر إكمال TRIM على القرص {driveLetter}: {combinedErr.Trim()}"
-                            : $"Unable to complete TRIM on drive {driveLetter}: {combinedErr.Trim()}";
-                    }
+                    result.Success = false;
+                    result.Message = isAr
+                        ? $"تعذر إكمال {actionAr} على القرص {driveLetter}: defrag.exe not found"
+                        : $"Unable to complete {label} on drive {driveLetter}: defrag.exe not found";
                     return result;
+                }
+
+                var defragPsi = new ProcessStartInfo
+                {
+                    FileName = defragExe,
+                    Arguments = $"{driveLetter}: {defragArgument}",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                // Async stream draining + checked wait result:
+                // no pipe deadlock, no ExitCode read on timeout.
+                int timeoutMs = DriveActionTimeoutMs(mediaType);
+                var defragRun = ProcessRunner.Run(defragPsi, timeoutMs, killOnTimeout: true);
+                string defragOut = defragRun.StandardOutput;
+                string defragErr = defragRun.StandardError;
+
+                if (defragRun.TimedOut)
+                {
+                    result.Success = false;
+                    result.Message = isAr
+                        ? $"انتهت مهلة {actionAr} على القرص {driveLetter}: بعد {timeoutMs / 1000} ثانية وتم إيقاف defrag."
+                        : $"{label} on drive {driveLetter}: timed out after {timeoutMs / 1000}s and defrag was stopped.";
+                    return result;
+                }
+
+                if (defragRun.ExitCode == 0)
+                {
+                    result.Success = true;
+                    result.Message = isAr
+                        ? $"اكتمل {actionAr} للقرص {driveLetter}: بنجاح"
+                        : $"{label} on drive {driveLetter}: complete";
+                    return result;
+                }
+
+                string combinedErr = !string.IsNullOrWhiteSpace(defragErr) ? defragErr : defragOut;
+                if (combinedErr.Contains("40001") || combinedErr.Contains("Access denied", StringComparison.OrdinalIgnoreCase) || combinedErr.Contains("0x89000024"))
+                {
+                    result.Success = false;
+                    result.Message = isAr
+                        ? $"يتطلب تشغيل {actionAr} على القرص {driveLetter}: تشغيل التطبيق بصلاحيات مسؤول النظام (Administrator)."
+                        : $"Running {label} on drive {driveLetter}: requires Administrator privileges.";
                 }
                 else
                 {
                     result.Success = false;
-                    result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                        ? $"تعذر إكمال TRIM على القرص {driveLetter}: defrag.exe not found"
-                        : $"Unable to complete TRIM on drive {driveLetter}: defrag.exe not found";
-                    return result;
+                    result.Message = isAr
+                        ? $"تعذر إكمال {actionAr} على القرص {driveLetter}: {combinedErr.Trim()}"
+                        : $"Unable to complete {label} on drive {driveLetter}: {combinedErr.Trim()}";
                 }
+                return result;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 result.Success = false;
-                result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                    ? $"خطأ أثناء تشغيل TRIM: {ex.Message}"
-                    : $"Error executing TRIM: {ex.Message}";
+                result.Message = isAr
+                    ? $"خطأ أثناء تشغيل {actionAr}: {ex.Message}"
+                    : $"Error executing {label}: {ex.Message}";
             }
 
             return result;
         }
 
-        public static (bool Success, bool UserCancelled, string Message) ExecuteTrimElevated(string driveLetter)
+        public static (bool Success, bool UserCancelled, string Message) ExecuteTrimElevated(string driveLetter, string mediaType = "SSD")
         {
             bool isAr = (LocalizationManager.CurrentLanguage == "ar");
+            var (label, _) = DriveActionFor(mediaType);
+            string actionAr = label == "Defrag" ? "إلغاء التجزئة" : "تنشيط TRIM";
             try
             {
+                if (label.Length == 0)
+                {
+                    return (false, false, isAr ? "نوع القرص غير معروف — تم تعطيل التحسين" : "Unknown drive type — optimization disabled");
+                }
                 if (string.IsNullOrWhiteSpace(driveLetter))
                 {
                     return (false, false, isAr ? "حرف القرص غير صالح." : "Invalid drive letter.");
@@ -1456,7 +1561,10 @@ namespace Tempo.Services
                 var psi = new ProcessStartInfo
                 {
                     FileName = exePath,
-                    Arguments = $"--trim {driveLetter}",
+                    // Media type travels with the request so the
+                    // elevated helper executes the labeled action
+                    // (/D for HDD, /L for SSD), never a fixed retrim.
+                    Arguments = $"--trim {driveLetter} {mediaType.ToUpperInvariant()}",
                     UseShellExecute = true,
                     Verb = "runas"
                 };
@@ -1464,23 +1572,23 @@ namespace Tempo.Services
                 using var proc = Process.Start(psi);
                 if (proc != null)
                 {
-                    // Elevated child (its own defrag watchdog is 30s):
-                    // allow 2 minutes for startup + defrag, and do not
-                    // attempt to kill an elevated process from this
-                    // non-elevated parent on timeout (P1 #13).
-                    var wait = ProcessRunner.WaitForExit(proc, timeoutMs: 120000, killOnTimeout: false);
+                    // Elevated child owns its defrag watchdog; allow
+                    // that plus startup, and do not attempt to kill an
+                    // elevated process from this non-elevated parent.
+                    int waitMs = DriveActionTimeoutMs(mediaType) + 120000;
+                    var wait = ProcessRunner.WaitForExit(proc, waitMs, killOnTimeout: false);
                     if (wait.TimedOut)
                     {
                         return (false, false, isAr
-                            ? "انتهت مهلة انتظار TRIM؛ قد تكتمل العملية المُصعَّدة في الخلفية."
-                            : "Timed out waiting for TRIM; the elevated operation may still complete in the background.");
+                            ? $"انتهت مهلة انتظار {actionAr}؛ قد تكتمل العملية المُصعَّدة في الخلفية."
+                            : $"Timed out waiting for {label}; the elevated operation may still complete in the background.");
                     }
 
                     if (wait.ExitCode == 0)
                     {
-                        return (true, false, isAr ? $"تم تنشيط الـ SSD للقرص {driveLetter}: بنجاح" : $"SSD {driveLetter}: TRIM complete");
+                        return (true, false, isAr ? $"اكتمل {actionAr} للقرص {driveLetter}: بنجاح" : $"{label} on drive {driveLetter}: complete");
                     }
-                    return (false, false, isAr ? $"فشل تنشيط TRIM (رمز الخطأ: {wait.ExitCode})" : $"TRIM failed (Exit code: {wait.ExitCode})");
+                    return (false, false, isAr ? $"فشل {actionAr} (رمز الخطأ: {wait.ExitCode})" : $"{label} failed (Exit code: {wait.ExitCode})");
                 }
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -1491,7 +1599,7 @@ namespace Tempo.Services
             {
                 return (false, false, ex.Message);
             }
-            return (false, false, isAr ? "تعذر تشغيل عملية TRIM بصلاحيات المسؤول." : "Unable to execute elevated TRIM.");
+            return (false, false, isAr ? $"تعذر تشغيل عملية {actionAr} بصلاحيات المسؤول." : $"Unable to execute elevated {label}.");
         }
 
         public CleanupScanSummary ScanAllCaches()

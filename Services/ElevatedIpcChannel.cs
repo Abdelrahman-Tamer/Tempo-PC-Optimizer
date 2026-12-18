@@ -19,14 +19,34 @@ namespace Tempo.Services
     /// component is checked for a reparse point before reading or writing,
     /// so a junction/symlink planted in the path cannot redirect the
     /// elevated write outside the channel (P1 #6). The directory and file
-    /// get a protected DACL: Administrators/SYSTEM full control, Users
-    /// read (plus delete-child on the directory so the parent can clear a
-    /// stale result).
+    /// get a protected DACL owned by Administrators:
+    /// Administrators/SYSTEM full control, Authenticated Users read
+    /// only (no write, no delete-child — stale files are cleared by
+    /// the elevated helper, never by the unelevated parent). Each run
+    /// uses a random GUID correlation ID in the result filename, so a
+    /// stale or planted result from another run is never read as this
+    /// run's outcome.
     /// </summary>
     public static class ElevatedIpcChannel
     {
         public const string ResultFileName = "system-clean-result.json";
         public const string ChannelDirectoryName = "Tempo";
+
+        /// <summary>Result filename for one run, derived from its
+        /// random correlation ID (GUID "N" format).</summary>
+        public static string ResultFileNameFor(Guid correlationId)
+            => $"system-clean-result-{correlationId:N}.json";
+
+        /// <summary>Strict correlation-ID parsing for the helper
+        /// argument: only GUID "N" format (32 hex digits) is valid,
+        /// so the value can never smuggle a path.</summary>
+        public static bool TryParseCorrelationId(string? text, out Guid correlationId)
+        {
+            correlationId = Guid.Empty;
+            return text != null
+                && Guid.TryParseExact(text, "N", out correlationId)
+                && correlationId != Guid.Empty;
+        }
 
         public static string GetChannelDirectory(string? rootOverride = null)
         {
@@ -37,6 +57,10 @@ namespace Tempo.Services
 
         public static string GetResultPath(string? rootOverride = null)
             => Path.Combine(GetChannelDirectory(rootOverride), ResultFileName);
+
+        public static string GetResultPath(Guid correlationId, string? rootOverride = null)
+            => Path.Combine(GetChannelDirectory(rootOverride),
+                ResultFileNameFor(correlationId));
 
         /// <summary>
         /// True when any existing component of <paramref name="path"/>
@@ -94,10 +118,18 @@ namespace Tempo.Services
         }
 
         /// <summary>Write the elevated result, refusing any reparse point.</summary>
-        public static void WriteResult(string json, string? rootOverride = null, bool applyAcl = true)
+        public static void WriteResult(string json, Guid? correlationId,
+            string? rootOverride = null, bool applyAcl = true)
         {
             string dir = EnsureChannelDirectory(rootOverride, applyAcl);
-            string file = Path.Combine(dir, ResultFileName);
+            // The elevated helper (admin) clears stale results from
+            // earlier runs; the unelevated parent has read-only access
+            // and cannot delete them itself.
+            DeleteStaleResults(dir, keepCorrelationId: correlationId);
+            string file = Path.Combine(dir,
+                correlationId.HasValue
+                    ? ResultFileNameFor(correlationId.Value)
+                    : ResultFileName);
             if (HasReparsePointInPath(file))
                 throw new InvalidOperationException(
                     "Refusing elevated IPC write: reparse point in path " + file);
@@ -113,10 +145,13 @@ namespace Tempo.Services
         /// or any path component is a reparse point (a planted junction
         /// must not feed the parent a result from outside the channel).
         /// </summary>
-        public static bool TryReadResult(out string? json, string? rootOverride = null)
+        public static bool TryReadResult(out string? json, Guid? correlationId,
+            string? rootOverride = null)
         {
             json = null;
-            string file = GetResultPath(rootOverride);
+            string file = correlationId.HasValue
+                ? GetResultPath(correlationId.Value, rootOverride)
+                : GetResultPath(rootOverride);
             if (HasReparsePointInPath(file))
                 return false;
             if (!File.Exists(file))
@@ -136,17 +171,62 @@ namespace Tempo.Services
             string dir = GetChannelDirectory(rootOverride);
             if (HasReparsePointInPath(dir))
                 return;
-            string file = Path.Combine(dir, ResultFileName);
+            DeleteStaleResults(dir, keepCorrelationId: null);
+        }
+
+        /// <summary>
+        /// Delete result files from earlier runs (legacy fixed name
+        /// and GUID-named), keeping the current run's file. Only files
+        /// matching the result naming pattern inside the channel
+        /// directory are touched, and never through a reparse point.
+        /// Best effort: with the tightened ACL only the elevated
+        /// helper can delete, so an unelevated call simply leaves
+        /// files for the helper to clear.
+        /// </summary>
+        public static void DeleteStaleResults(string channelDirectory,
+            Guid? keepCorrelationId)
+        {
+            if (!Directory.Exists(channelDirectory)
+                || HasReparsePointInPath(channelDirectory))
+                return;
+            string keepName = keepCorrelationId.HasValue
+                ? ResultFileNameFor(keepCorrelationId.Value)
+                : "";
             try
             {
-                if (File.Exists(file))
-                    File.Delete(file);
+                foreach (string file in Directory.GetFiles(
+                    channelDirectory, "system-clean-result*.json"))
+                {
+                    string name = Path.GetFileName(file);
+                    bool isResultFile = name.Equals(ResultFileName,
+                            StringComparison.OrdinalIgnoreCase)
+                        || (name.StartsWith("system-clean-result-",
+                                StringComparison.OrdinalIgnoreCase)
+                            && TryParseCorrelationId(
+                                name.Substring("system-clean-result-".Length,
+                                    name.Length - "system-clean-result-".Length
+                                        - ".json".Length),
+                                out _));
+                    if (!isResultFile
+                        || name.Equals(keepName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    try
+                    {
+                        // Deleting a link unlinks the link itself,
+                        // never its target.
+                        File.Delete(file);
+                    }
+                    catch (Exception ex) when (ex is IOException
+                        or UnauthorizedAccessException)
+                    {
+                        // Best effort; see summary.
+                    }
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException
+                or UnauthorizedAccessException)
             {
-                // Best effort: the helper overwrites the file, and a
-                // leftover we cannot delete surfaces as a read/parse
-                // failure rather than silent success.
+                // Best effort; see summary.
             }
         }
 
@@ -158,7 +238,7 @@ namespace Tempo.Services
 
             var adminSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
             var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-            var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+            var authUsersSid = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
 
             security.ResetAccessRule(new FileSystemAccessRule(
                 adminSid, FileSystemRights.FullControl,
@@ -168,14 +248,30 @@ namespace Tempo.Services
                 systemSid, FileSystemRights.FullControl,
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
                 PropagationFlags.None, AccessControlType.Allow));
-            // Users may read results and delete a stale result file, but
-            // may not create/replace files in the channel.
+            // Authenticated Users may only read results: no write, no
+            // delete-child. Stale cleanup is the elevated helper's job.
             security.AddAccessRule(new FileSystemAccessRule(
-                usersSid,
-                FileSystemRights.ReadAndExecute | FileSystemRights.DeleteSubdirectoriesAndFiles,
+                authUsersSid,
+                FileSystemRights.ReadAndExecute,
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
                 PropagationFlags.None, AccessControlType.Allow));
             info.SetAccessControl(security);
+
+            // Owner should be Administrators so a directory pre-created
+            // by a standard user retains no owner-implicit rights. This
+            // is best-effort after the DACL: if taking ownership is
+            // refused, the protected DACL above still applies and the
+            // result write must not fail over it.
+            try
+            {
+                var ownerSecurity = info.GetAccessControl();
+                ownerSecurity.SetOwner(adminSid);
+                info.SetAccessControl(ownerSecurity);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                or System.Security.SecurityException or IOException)
+            {
+            }
         }
 
         private static void RestrictFileAcl(string file)
@@ -186,15 +282,26 @@ namespace Tempo.Services
 
             var adminSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
             var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-            var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+            var authUsersSid = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
 
             security.ResetAccessRule(new FileSystemAccessRule(
                 adminSid, FileSystemRights.FullControl, AccessControlType.Allow));
             security.AddAccessRule(new FileSystemAccessRule(
                 systemSid, FileSystemRights.FullControl, AccessControlType.Allow));
             security.AddAccessRule(new FileSystemAccessRule(
-                usersSid, FileSystemRights.ReadAndExecute, AccessControlType.Allow));
+                authUsersSid, FileSystemRights.ReadAndExecute, AccessControlType.Allow));
             info.SetAccessControl(security);
+
+            try
+            {
+                var ownerSecurity = info.GetAccessControl();
+                ownerSecurity.SetOwner(adminSid);
+                info.SetAccessControl(ownerSecurity);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                or System.Security.SecurityException or IOException)
+            {
+            }
         }
     }
 
@@ -231,9 +338,17 @@ namespace Tempo.Services
             if (command.Equals("--measure-boot", StringComparison.OrdinalIgnoreCase))
                 return args.Length == 1;
             if (command.Equals("--trim", StringComparison.OrdinalIgnoreCase))
-                return args.Length == 2;
+                // Letter + media type: the helper executes exactly the
+                // labeled action (/D HDD, /L SSD) and nothing else.
+                return args.Length == 3
+                    && (args[2].Equals("SSD", StringComparison.OrdinalIgnoreCase)
+                        || args[2].Equals("HDD", StringComparison.OrdinalIgnoreCase));
             if (command.Equals("--clean-system-temp", StringComparison.OrdinalIgnoreCase))
             {
+                // Correlation ID (GUID "N") names the result file; no
+                // caller-supplied path is accepted at all.
+                if (!ElevatedIpcChannel.TryParseCorrelationId(args.Length > 1 ? args[1] : null, out _))
+                    return false;
                 if (args.Length == 2)
                     return true;
                 return args.Length == 3
