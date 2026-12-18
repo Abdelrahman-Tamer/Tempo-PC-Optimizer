@@ -243,7 +243,9 @@ namespace Tempo
                         targetFile = Encoding.UTF8.GetString(Convert.FromBase64String(args[1]));
                     }
 
-                    ExecuteElevatedSystemClean(targetFile);
+                    bool includeSensitive = args.Length >= 3 &&
+                        args[2].Equals("include-sensitive", StringComparison.OrdinalIgnoreCase);
+                    ExecuteElevatedSystemClean(targetFile, includeSensitive);
                     Environment.Exit(0);
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -255,7 +257,7 @@ namespace Tempo
             Environment.Exit(1);
         }
 
-        private static void ExecuteElevatedSystemClean(string? targetFile)
+        private static void ExecuteElevatedSystemClean(string? targetFile, bool includeSensitiveSystemLocations = false)
         {
             string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tempo");
             if (!Directory.Exists(appDataDir)) Directory.CreateDirectory(appDataDir);
@@ -284,8 +286,14 @@ namespace Tempo
             int deletedFiles = 0;
             int skippedFiles = 0;
 
+            // Same allowlist/checks as the unelevated path; sensitive
+            // locations only when the user explicitly opted in (P0 #3).
             var sysDirs = CleanupService.GetSystemTemporaryDirectories();
-            CleanupService.CleanDirectoriesInternal(sysDirs, ref freedBytes, ref deletedFiles, ref skippedFiles);
+            if (includeSensitiveSystemLocations)
+            {
+                sysDirs.AddRange(CleanupService.GetSensitiveSystemDirectories());
+            }
+            CleanupService.CleanDirectoriesInternal(sysDirs, ref freedBytes, ref deletedFiles, ref skippedFiles, includeSensitiveSystemLocations);
 
             string json = $"{{\"DeletedCount\":{deletedFiles},\"FreedBytes\":{freedBytes},\"SkippedCount\":{skippedFiles}}}";
             File.WriteAllText(targetFile, json, Encoding.UTF8);

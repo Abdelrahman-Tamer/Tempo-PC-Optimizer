@@ -44,7 +44,7 @@
     <system:String x:Key="TxtFreeDiskSpace">Free Space on C:</system:String>
     <system:String x:Key="TxtRecommendations">Quick Actions</system:String>
     <system:String x:Key="TxtTempTitleShort">Temporary Files</system:String>
-    <system:String x:Key="TxtTempDescShort">Clean Temp, %Temp%, Prefetch, and system cache</system:String>
+    <system:String x:Key="TxtTempDescShort">Clean Temp and system cache (older than 24 hours)</system:String>
     <system:String x:Key="TxtStartupTitleShort">Startup Apps</system:String>
     <system:String x:Key="TxtStartupDescShort">Turn off startup apps to boot faster</system:String>
     <system:String x:Key="TxtRecycleTitleShort">Recycle Bin</system:String>
@@ -59,8 +59,13 @@
     <system:String x:Key="BtnScanAllText">Scan PC</system:String>
     <system:String x:Key="TileTempTitle">Temporary Files</system:String>
     <system:String x:Key="TxtTempCleanFast">✔ Safe</system:String>
-    <system:String x:Key="TxtTempDetailsDefault">Temp, %Temp%, Prefetch, and system cache files</system:String>
+    <system:String x:Key="TxtTempDetailsDefault">Temp and system cache files older than 24 hours</system:String>
     <system:String x:Key="BtnCleanSafe">Clean</system:String>
+    <system:String x:Key="ChkSensitiveSystemClean">Also clean sensitive system locations (Prefetch, update cache, CBS logs, Minidump, WER)</system:String>
+    <system:String x:Key="SensitiveCleanConfirmTitle">Clean sensitive system locations</system:String>
+    <system:String x:Key="SensitiveCleanConfirmBody">Cleanup will include Prefetch, the Windows Update download cache, CBS logs, Minidump files, and WER reports (files older than 24 hours only). Deleting the update cache during a pending update can break it, and deleting logs removes recent diagnostic evidence. Continue?</system:String>
+    <system:String x:Key="EndTaskConfirmTitle">End Task</system:String>
+    <system:String x:Key="EndTaskConfirmBody">This will close {0} (exactly {1} displayed instance(s)). Unsaved work will be lost. Continue?</system:String>
     <system:String x:Key="TileRecycleTitle">Recycle Bin</system:String>
     <system:String x:Key="TxtRecycleWarn">⚠️ Permanent delete</system:String>
     <system:String x:Key="TileBrowserTitle">Browser Cache</system:String>

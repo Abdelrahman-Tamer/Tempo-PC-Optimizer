@@ -94,6 +94,9 @@ namespace Tempo.Services
         public double RamPercentOfTotal { get; set; }
         public int InstanceCount { get; set; } = 1;
         public List<string> AssociatedProcesses { get; set; } = new();
+        // Exact instances displayed on this card; End Task may only
+        // terminate these verified identities (P0 #1).
+        public List<ProcessIdentity> Instances { get; set; } = new();
         public ImageSource? IconSource { get; set; }
         public int MainPid { get; set; }
         public string MainPath { get; set; } = "";
@@ -1085,21 +1088,42 @@ namespace Tempo.Services
             "tempo"
         };
 
-        public static bool IsSystemOrServiceProcess(string pName, string? exePath, IntPtr hwnd, string? windowTitle)
+        /// <summary>
+        /// Protected only when the name is a known system process AND the
+        /// executable runs from an expected system location (or session 0).
+        /// A same-name executable in a user folder is not protected (P1 #16).
+        /// </summary>
+        public static bool IsProtectedProcess(string? name, string? exePath, int sessionId)
+        {
+            return ProcessIdentity.IsProtectedProcess(
+                name, exePath, sessionId, ProtectedSystemProcesses,
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+        }
+
+        public static bool IsSystemOrServiceProcess(string pName, string? exePath, IntPtr hwnd, string? windowTitle, int sessionId = -1)
         {
             if (string.IsNullOrWhiteSpace(pName)) return true;
 
             string lowerName = pName.ToLowerInvariant();
-            if (ProtectedSystemProcesses.Contains(lowerName))
+            if (IsProtectedProcess(lowerName, exePath, sessionId))
                 return true;
 
-            // Known system-only background services & daemons in user session
-            if (lowerName is "wsqmcons" or "devicecensus" or "compattelrunner" or "mousocoreworker" or 
-                "sedlauncher" or "usoclient" or "gamebarftpresencewriter" or "systemsettingsbroker" or 
+            // Known system-only background services & daemons: filtered from
+            // the app list only when they run from a system location or in
+            // session 0, never by name alone.
+            if (lowerName is "wsqmcons" or "devicecensus" or "compattelrunner" or "mousocoreworker" or
+                "sedlauncher" or "usoclient" or "gamebarftpresencewriter" or "systemsettingsbroker" or
                 "sihost" or "ctfmon" or "taskhostw" or "dllhost" or "conhost" or "svchost" or "dashost" or
                 "securityhealthservice" or "securityhealthhost" or "smartscreen" or "spoolsv" or "audiodg")
             {
-                return true;
+                bool fromSystemLocation = sessionId == 0 ||
+                    ProcessIdentity.IsUnderDirectory(exePath ?? "", Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ||
+                    ProcessIdentity.IsUnderDirectory(exePath ?? "", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)) ||
+                    ProcessIdentity.IsUnderDirectory(exePath ?? "", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+                if (fromSystemLocation)
+                    return true;
             }
 
             bool hasWindow = hwnd != IntPtr.Zero && !string.IsNullOrWhiteSpace(windowTitle) && windowTitle.Length > 0;
@@ -1116,8 +1140,8 @@ namespace Tempo.Services
                 if (inSystemDir)
                 {
                     // Allowed interactive Windows built-in utilities
-                    bool isAllowedUtility = lowerName is "notepad" or "calc" or "calculatorapp" or "taskmgr" or 
-                                            "mspaint" or "regedit" or "snippingtool" or "powershell" or 
+                    bool isAllowedUtility = lowerName is "notepad" or "calc" or "calculatorapp" or "taskmgr" or
+                                            "mspaint" or "regedit" or "snippingtool" or "powershell" or
                                             "windowsterminal" or "wt" or "cmd" or "write";
 
                     // If it's located in System32 and has no user window and is not an allowed utility, it's a background OS service
@@ -1905,8 +1929,9 @@ namespace Tempo.Services
                     string mainProc, 
                     double totalRam, 
                     int instances, 
-                    HashSet<string> procs, 
-                    string? mainPath, 
+                    HashSet<string> procs,
+                    List<ProcessIdentity> identities,
+                    string? mainPath,
                     int mainPid,
                     bool hasActiveWindow,
                     IntPtr hwnd
@@ -1934,7 +1959,7 @@ namespace Tempo.Services
                         catch { }
 
                         // Filter out Windows services and background system daemons
-                        if (IsSystemOrServiceProcess(name, exePath, hwnd, windowTitle))
+                        if (IsSystemOrServiceProcess(name, exePath, hwnd, windowTitle, p.SessionId))
                             continue;
 
                         double wsMb = p.WorkingSet64 / (1024.0 * 1024.0);
@@ -1949,8 +1974,18 @@ namespace Tempo.Services
 
                         if (!appMap.TryGetValue(appKey, out var appData))
                         {
-                            appData = (appKey, dispName, name, 0.0, 0, new HashSet<string>(StringComparer.OrdinalIgnoreCase), exePath, p.Id, hasWindow, hwnd);
+                            appData = (appKey, dispName, name, 0.0, 0, new HashSet<string>(StringComparer.OrdinalIgnoreCase), new List<ProcessIdentity>(), exePath, p.Id, hasWindow, hwnd);
                         }
+
+                        // Capture the exact instance identity for verified End Task.
+                        try
+                        {
+                            if (!string.IsNullOrEmpty(exePath))
+                            {
+                                appData.identities.Add(new ProcessIdentity(p.Id, p.StartTime, exePath, name, p.SessionId));
+                            }
+                        }
+                        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
 
                         appData.totalRam += wsMb;
                         appData.instances += 1;
@@ -1991,6 +2026,7 @@ namespace Tempo.Services
                         RamPercentOfTotal = ramPct,
                         InstanceCount = kvp.instances,
                         AssociatedProcesses = kvp.procs.ToList(),
+                        Instances = kvp.identities,
                         IconSource = icon,
                         MainPid = kvp.mainPid,
                         MainPath = kvp.mainPath ?? "",
@@ -2014,76 +2050,85 @@ namespace Tempo.Services
             }
         }
 
-        public (bool success, double freedMb, string message) TerminateProcessGroup(string processNamesCommaSeparated)
+        /// <summary>
+        /// Terminate exactly the captured instances (P0 #1). Each PID is
+        /// re-verified against its captured start time and executable path
+        /// immediately before termination; same-name processes that were not
+        /// displayed are never touched. Counts and freed memory include only
+        /// instances that actually exited.
+        /// </summary>
+        public (bool success, double freedMb, string message) TerminateProcesses(IReadOnlyList<ProcessIdentity> captured)
         {
-            if (string.IsNullOrWhiteSpace(processNamesCommaSeparated))
-                return (false, 0, LocalizationManager.CurrentLanguage == "ar" ? "اسم العملية غير صالح." : "Invalid process name.");
+            if (captured == null || captured.Count == 0)
+                return (false, 0, LocalizationManager.CurrentLanguage == "ar" ? "العملية لم تعد تعمل." : "Process is no longer running.");
 
-            var names = processNamesCommaSeparated.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
-                                                  .Select(n => n.Trim())
-                                                  .Where(n => !string.IsNullOrEmpty(n))
-                                                  .ToList();
-
-            double freedMb = 0;
-            int killedCount = 0;
-
-            foreach (var processName in names)
+            int ownPid;
+            using (var own = Process.GetCurrentProcess())
             {
-                if (ProtectedSystemProcesses.Contains(processName))
-                    continue;
+                ownPid = own.Id;
+            }
 
-                Process[] procs = Array.Empty<Process>();
+            var results = new List<(bool hasExited, double workingSetMb)>();
+
+            foreach (var identity in captured)
+            {
+                if (identity.Pid == ownPid) continue;
+                if (IsProtectedProcess(identity.Name, identity.Path, identity.SessionId)) continue;
+
+                Process? p = null;
                 try
                 {
-                    procs = Process.GetProcessesByName(processName);
-                    foreach (var p in procs)
+                    try
                     {
-                        try
+                        p = Process.GetProcessById(identity.Pid);
+                    }
+                    catch (ArgumentException)
+                    {
+                        continue; // already exited
+                    }
+
+                    // Verify this PID is still the exact displayed instance.
+                    string? livePath = GetProcessExePath(p);
+                    DateTime liveStart;
+                    try { liveStart = p.StartTime; }
+                    catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { continue; }
+
+                    if (!identity.MatchesLiveProcess(p.Id, liveStart, livePath))
+                        continue;
+
+                    long memBefore = 0;
+                    try { memBefore = p.WorkingSet64; } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+
+                    bool closedGracefully = false;
+                    try
+                    {
+                        if (p.MainWindowHandle != IntPtr.Zero)
                         {
-                            long memBefore = 0;
-                            try { memBefore = p.WorkingSet64; } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
-
-                            // 1. Try graceful window close first if process has an open window
-                            bool closedGracefully = false;
-                            try
-                            {
-                                if (p.MainWindowHandle != IntPtr.Zero)
-                                {
-                                    p.CloseMainWindow();
-                                    closedGracefully = p.WaitForExit(350);
-                                }
-                            }
-                            catch { }
-
-                            // 2. If not closed gracefully or is background app, kill entire process tree
-                            if (!closedGracefully && !p.HasExited)
-                            {
-                                p.Kill(entireProcessTree: true);
-                                p.WaitForExit(500);
-                            }
-
-                            freedMb += memBefore / (1024.0 * 1024.0);
-                            killedCount++;
-                        }
-                        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
-                        {
-                            Log($"Failed to kill process {processName}: {ex.Message}", "WARN");
+                            p.CloseMainWindow();
+                            closedGracefully = p.WaitForExit(350);
                         }
                     }
+                    catch { }
+
+                    if (!closedGracefully && !p.HasExited)
+                    {
+                        p.Kill(entireProcessTree: true);
+                        p.WaitForExit(500);
+                    }
+
+                    results.Add((p.HasExited, memBefore / (1024.0 * 1024.0)));
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
                 {
-                    Log($"Failed to get processes for {processName}: {ex.Message}", "WARN");
+                    Log($"Failed to terminate process {identity.Name} (PID {identity.Pid}): {ex.Message}", "WARN");
                 }
                 finally
                 {
-                    foreach (var p in procs)
-                    {
-                        try { p.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
-                    }
+                    try { p?.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
                 }
             }
 
+            var (killedCount, freedMb) = ProcessIdentity.SummarizeKillResults(results);
             if (killedCount > 0)
             {
                 string msg = LocalizationManager.CurrentLanguage == "ar"
@@ -2091,13 +2136,11 @@ namespace Tempo.Services
                     : $"Successfully closed application and freed {freedMb:F1} MB.";
                 return (true, Math.Round(freedMb, 1), msg);
             }
-            else
-            {
-                string msg = LocalizationManager.CurrentLanguage == "ar"
-                    ? "العملية لم تعد تعمل أو الوصول مرفوض."
-                    : "Process is no longer running or access denied.";
-                return (false, 0, msg);
-            }
+
+            string failMsg = LocalizationManager.CurrentLanguage == "ar"
+                ? "العملية لم تعد تعمل أو الوصول مرفوض."
+                : "Process is no longer running or access denied.";
+            return (false, 0, failMsg);
         }
 
         public static StartupImpactLevel ClassifyImpact(string name, string cmd)

@@ -44,7 +44,7 @@
     <system:String x:Key="TxtFreeDiskSpace">المساحة المتوفرة في قرص C:</system:String>
     <system:String x:Key="TxtRecommendations">إجراءات سريعة</system:String>
     <system:String x:Key="TxtTempTitleShort">الملفات المؤقتة</system:String>
-    <system:String x:Key="TxtTempDescShort">تنظيف Temp و %Temp% و Prefetch ومخلفات النظام</system:String>
+    <system:String x:Key="TxtTempDescShort">تنظيف Temp ومخلفات النظام (الأقدم من 24 ساعة)</system:String>
     <system:String x:Key="TxtStartupTitleShort">برامج بدء التشغيل</system:String>
     <system:String x:Key="TxtStartupDescShort">إيقاف البرامج غير الضرورية لتسريع فتح الجهاز</system:String>
     <system:String x:Key="TxtRecycleTitleShort">سلة المحذوفات</system:String>
@@ -59,8 +59,13 @@
     <system:String x:Key="BtnScanAllText">فحص الجهاز</system:String>
     <system:String x:Key="TileTempTitle">الملفات المؤقتة</system:String>
     <system:String x:Key="TxtTempCleanFast">✔ آمن للحذف</system:String>
-    <system:String x:Key="TxtTempDetailsDefault">ملفات Temp و %Temp% و Prefetch ومخلفات النظام</system:String>
+    <system:String x:Key="TxtTempDetailsDefault">ملفات Temp ومخلفات النظام الأقدم من 24 ساعة</system:String>
     <system:String x:Key="BtnCleanSafe">تنظيف</system:String>
+    <system:String x:Key="ChkSensitiveSystemClean">تنظيف مواقع نظام حساسة أيضاً (Prefetch وكاش التحديثات وسجلات CBS وMinidump وWER)</system:String>
+    <system:String x:Key="SensitiveCleanConfirmTitle">تنظيف مواقع نظام حساسة</system:String>
+    <system:String x:Key="SensitiveCleanConfirmBody">سيشمل التنظيف Prefetch وكاش تحديثات Windows وسجلات CBS وملفات Minidump وتقارير WER (الملفات الأقدم من 24 ساعة فقط). حذف كاش التحديثات أثناء تحديث معلّق قد يعطّله، وحذف السجلات يمحو أدلة تشخيص حديثة. هل تريد المتابعة؟</system:String>
+    <system:String x:Key="EndTaskConfirmTitle">إنهاء المهمة</system:String>
+    <system:String x:Key="EndTaskConfirmBody">سيتم إغلاق {0} ({1} نسخة معروضة بالضبط). أي عمل غير محفوظ سيضيع. هل تريد المتابعة؟</system:String>
     <system:String x:Key="TileRecycleTitle">سلة المحذوفات</system:String>
     <system:String x:Key="TxtRecycleWarn">⚠️ حذف نهائي</system:String>
     <system:String x:Key="TileBrowserTitle">ملفات المتصفح المؤقتة</system:String>
