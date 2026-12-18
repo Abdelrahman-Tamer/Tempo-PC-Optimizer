@@ -9,6 +9,11 @@ using Xunit;
 
 namespace Tempo.Tests
 {
+    // Shares the non-parallel LocalizationState collection (defined in
+    // StartupAndBootTests.cs): this class switches the static
+    // LocalizationManager.CurrentLanguage, which must not race tests that
+    // assert localized labels.
+    [Collection("LocalizationState")]
     public class UiAndReleaseTests
     {
         [Theory]
@@ -336,6 +341,10 @@ https://example.com/download
                 InstanceCount = 1
             };
             Assert.Equal("يعمل في الخلفية", itemBgAr.SubtitleText);
+
+            // Restore the default language: CurrentLanguage is static,
+            // process-wide state and must not leak into other tests.
+            LocalizationManager.Initialize("en");
         }
 
         [Fact]

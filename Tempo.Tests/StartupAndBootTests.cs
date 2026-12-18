@@ -5,6 +5,18 @@ using Xunit;
 
 namespace Tempo.Tests
 {
+    // LocalizationManager.CurrentLanguage is process-wide static state, and
+    // xUnit runs test classes in parallel by default. Classes that set or
+    // depend on the UI language share this non-parallel collection so a
+    // language switch in one class cannot leak into another (CI run #3:
+    // UiAndReleaseTests left the language at "ar" and the system-managed
+    // label test intermittently saw the Arabic label).
+    [CollectionDefinition("LocalizationState", DisableParallelization = true)]
+    public class LocalizationStateCollection
+    {
+    }
+
+    [Collection("LocalizationState")]
     public class StartupAndBootTests
     {
         [Fact]
@@ -114,15 +126,32 @@ namespace Tempo.Tests
         [Fact]
         public void StartupAppItem_SystemManagedStatusLabels()
         {
-            var item = new StartupAppItem
+            // StatusLabel is localized via the static
+            // LocalizationManager.CurrentLanguage, so pin the language
+            // explicitly instead of assuming the "en" default (another
+            // test class may have switched it to "ar"). The shared
+            // LocalizationState collection keeps this deterministic
+            // under xUnit parallel execution; restore afterwards so no
+            // state leaks to later tests.
+            string previousLanguage = LocalizationManager.CurrentLanguage;
+            try
             {
-                Name = "RuntimeBroker",
-                IsSystemManaged = true,
-                IsEnabled = true
-            };
+                LocalizationManager.Initialize("en");
 
-            Assert.Contains("System", item.StatusLabel);
-            Assert.NotNull(item.StatusDotBrush);
+                var item = new StartupAppItem
+                {
+                    Name = "RuntimeBroker",
+                    IsSystemManaged = true,
+                    IsEnabled = true
+                };
+
+                Assert.Equal("System (Protected)", item.StatusLabel);
+                Assert.NotNull(item.StatusDotBrush);
+            }
+            finally
+            {
+                LocalizationManager.Initialize(previousLanguage);
+            }
         }
     }
 }

@@ -77,6 +77,21 @@ merge.
    run. Once the lockfiles are committed and `--locked-mode` is green, a
    follow-up commit in this same PR removes the bootstrap steps and the
    write permission, leaving a clean read-only CI.
+8. **Culture/language-deterministic tests:** CI run #3 (head `0bf4972`)
+   passed locked restore and Release build but failed one test
+   (57/58): `StartupAppItem_SystemManagedStatusLabels` expected the
+   English label `"System"` and got the Arabic `"نظام (محمي)"`. Root
+   cause: `StartupAppItem.StatusLabel` localizes via the process-wide
+   static `LocalizationManager.CurrentLanguage`;
+   `UiAndReleaseTests` switches it to `"ar"` and never restored it,
+   and xUnit runs test classes in parallel, so the label test
+   intermittently observed Arabic (it had passed in run #2). Fix,
+   test-only: both classes share a non-parallel
+   `[Collection("LocalizationState")]`, the label test pins `"en"`
+   explicitly and restores the previous language in `finally`
+   (asserting the exact `"System (Protected)"`), and the
+   language-switching test restores `"en"` when done. No product
+   behavior changed and no assertion weakened.
 
 ## Alternatives Considered
 
