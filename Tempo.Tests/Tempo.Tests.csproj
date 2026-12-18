@@ -7,7 +7,7 @@
     <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- Locked restore: packages.lock.json is committed; CI restores with --locked-mode (ADR 0001) -->
+    <!-- Locked restore: packages.lock.json is committed; CI restores in locked mode (ADR 0001) -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
