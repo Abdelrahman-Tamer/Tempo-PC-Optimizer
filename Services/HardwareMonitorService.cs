@@ -12,6 +12,7 @@ using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
@@ -353,6 +354,21 @@ namespace Tempo.Services
         private volatile bool _isComputerOpen = false;
         private string? _cachedGpuName = null; // Cached after first successful WMI GPU query (Fix 3)
 
+        // Init/Dispose coordination (P1 #12): background init opens the
+        // performance counter and LibreHardwareMonitor; a fast shutdown
+        // must not leave those handles open. Lifecycle transitions are
+        // serialized on _lifecycleLock, disposal cancels pending init,
+        // and init re-checks _disposed after each blocking open and
+        // closes whatever it opened if disposal won the race.
+        private readonly object _lifecycleLock = new();
+        private readonly CancellationTokenSource _initCts = new();
+        private bool _disposed;
+        private Task _initTask = Task.CompletedTask;
+
+        internal Task InitializationTask => _initTask;
+        internal bool IsDisposed { get { lock (_lifecycleLock) return _disposed; } }
+        internal bool IsComputerOpen => _isComputerOpen;
+
         public HardwareMonitorService()
         {
             // Only enable CPU, GPU, Memory in LibreHardwareMonitor.
@@ -368,27 +384,63 @@ namespace Tempo.Services
             };
 
             // Asynchronous init of CPU PerformanceCounter and LibreHardwareMonitor
-            // so UI loads immediately (<50ms) without any main thread registry stalls
-            Task.Run(() =>
+            // so UI loads immediately (<50ms) without any main thread registry stalls.
+            // Cancellable before each blocking open; if Dispose runs while
+            // an open is in flight, the post-open check below closes the
+            // handle instead of leaking it (P1 #12).
+            var token = _initCts.Token;
+            _initTask = Task.Run(() =>
             {
-                try
+                if (!token.IsCancellationRequested)
                 {
-                    _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
-                    _cpuCounter.NextValue();
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    Log($"CPU PerformanceCounter notice: {ex.Message}", "DEBUG");
+                    PerformanceCounter? counter = null;
+                    try
+                    {
+                        counter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
+                        counter.NextValue();
+                        lock (_lifecycleLock)
+                        {
+                            if (_disposed)
+                            {
+                                counter.Dispose();
+                                counter = null;
+                            }
+                            else
+                            {
+                                _cpuCounter = counter;
+                                counter = null;
+                            }
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        Log($"CPU PerformanceCounter notice: {ex.Message}", "DEBUG");
+                        try { counter?.Dispose(); } catch (Exception disposeEx) when (disposeEx is not OutOfMemoryException) { }
+                    }
                 }
 
-                try
+                if (!token.IsCancellationRequested)
                 {
-                    _computer.Open();
-                    _isComputerOpen = true;
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    Log($"LibreHardwareMonitor Open notice: {ex.Message}", "DEBUG");
+                    try
+                    {
+                        _computer.Open();
+                        lock (_lifecycleLock)
+                        {
+                            if (_disposed)
+                            {
+                                _computer.Close();
+                                _isComputerOpen = false;
+                            }
+                            else
+                            {
+                                _isComputerOpen = true;
+                            }
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        Log($"LibreHardwareMonitor Open notice: {ex.Message}", "DEBUG");
+                    }
                 }
             });
         }
@@ -2462,8 +2514,19 @@ namespace Tempo.Services
                 using var proc = Process.Start(psi);
                 if (proc != null)
                 {
-                    proc.WaitForExit(8000);
-                    return (proc.ExitCode == 0, false);
+                    // Elevated child: a non-elevated parent cannot kill
+                    // it on timeout, and its ExitCode must not be read
+                    // before it exits. 60s is realistic for a registry
+                    // write / boot-measure once UAC is answered; on
+                    // timeout report failure honestly (the child may
+                    // still finish in the background).
+                    var wait = ProcessRunner.WaitForExit(proc, timeoutMs: 60000, killOnTimeout: false);
+                    if (wait.TimedOut)
+                    {
+                        Log($"RelaunchSelfElevated timed out after 60s ({arguments.Split(' ')[0]}); elevated child left running.", "WARN");
+                        return (false, false);
+                    }
+                    return (wait.ExitCode == 0, false);
                 }
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -2849,13 +2912,29 @@ namespace Tempo.Services
 
         public void Dispose()
         {
-            try { _cpuCounter?.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
-            if (_isComputerOpen && _computer != null)
+            PerformanceCounter? counter;
+            bool closeComputer;
+            lock (_lifecycleLock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                counter = _cpuCounter;
+                _cpuCounter = null;
+                closeComputer = _isComputerOpen;
+                _isComputerOpen = false;
+            }
+
+            // Cancel init that has not reached its blocking opens yet.
+            // Init already inside Open() re-checks _disposed afterwards
+            // and closes what it opened, so no handle leaks either way.
+            try { _initCts.Cancel(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+
+            try { counter?.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            if (closeComputer)
             {
                 try
                 {
                     _computer.Close();
-                    _isComputerOpen = false;
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {

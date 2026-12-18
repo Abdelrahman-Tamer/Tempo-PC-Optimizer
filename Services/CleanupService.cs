@@ -817,14 +817,19 @@ namespace Tempo.Services
                 using var proc = Process.Start(psi);
                 if (proc != null)
                 {
-                    bool exited = proc.WaitForExit(35000);
-                    if (!exited)
+                    // Elevated child: this non-elevated parent cannot
+                    // kill it, so do not pretend a timeout stopped the
+                    // cleanup. 5 minutes is realistic for deleting a
+                    // large system temp tree once UAC is answered; on
+                    // timeout the child may still finish and write its
+                    // result file, which the next run cleans up.
+                    var wait = ProcessRunner.WaitForExit(proc, timeoutMs: 300000, killOnTimeout: false);
+                    if (wait.TimedOut)
                     {
-                        try { proc.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
-                        return (false, false, 0, 0, "Timed out");
+                        return (false, false, 0, 0, "Timed out waiting for elevated cleanup; it may still be running in the background");
                     }
 
-                    if (proc.ExitCode == 0 && File.Exists(resultFile))
+                    if (wait.ExitCode == 0 && File.Exists(resultFile))
                     {
                         string json = File.ReadAllText(resultFile);
                         using var doc = System.Text.Json.JsonDocument.Parse(json);
@@ -833,7 +838,7 @@ namespace Tempo.Services
                         try { File.Delete(resultFile); } catch { }
                         return (true, false, count, bytes, null);
                     }
-                    return (false, false, 0, 0, $"ExitCode: {proc.ExitCode}");
+                    return (false, false, 0, 0, $"ExitCode: {wait.ExitCode}");
                 }
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -1139,14 +1144,9 @@ namespace Tempo.Services
                         UseShellExecute = false,
                         CreateNoWindow = true
                     };
-                    using var proc = Process.Start(psi);
-                    if (proc != null)
-                    {
-                        if (!proc.WaitForExit(5000))
-                        {
-                            try { proc.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
-                        }
-                    }
+                    // Drain stdout/stderr while waiting so a chatty
+                    // dotnet cannot deadlock on a full pipe (P1 #13).
+                    ProcessRunner.Run(psi, timeoutMs: 30000, killOnTimeout: true);
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException or UnauthorizedAccessException or SecurityException or CryptographicException or FormatException)
@@ -1301,10 +1301,10 @@ namespace Tempo.Services
                         UseShellExecute = false,
                         CreateNoWindow = true
                     };
-                    using var proc = Process.Start(psi);
-                    if (proc != null && proc.WaitForExit(1000))
+                    var whereRun = ProcessRunner.Run(psi, timeoutMs: 5000, killOnTimeout: true);
+                    if (whereRun.Exited)
                     {
-                        string output = proc.StandardOutput.ReadToEnd();
+                        string output = whereRun.StandardOutput;
                         var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                         foreach (var line in lines)
                         {
@@ -1378,49 +1378,46 @@ namespace Tempo.Services
                         CreateNoWindow = true
                     };
 
-                    using (var proc = Process.Start(defragPsi))
-                    {
-                        if (proc != null)
-                        {
-                            var outTask = proc.StandardOutput.ReadToEndAsync();
-                            var errTask = proc.StandardError.ReadToEndAsync();
-                            bool exited = proc.WaitForExit(30000);
-                            if (!exited)
-                            {
-                                try { proc.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
-                            }
-                            string defragOut = outTask.GetAwaiter().GetResult();
-                            string defragErr = errTask.GetAwaiter().GetResult();
+                    // Async stream draining + checked wait result:
+                    // no pipe deadlock, no ExitCode read on timeout.
+                    var defragRun = ProcessRunner.Run(defragPsi, timeoutMs: 30000, killOnTimeout: true);
+                    string defragOut = defragRun.StandardOutput;
+                    string defragErr = defragRun.StandardError;
 
-                            if (exited && proc.ExitCode == 0)
-                            {
-                                result.Success = true;
-                                result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                                    ? $"تم تنشيط الـ SSD للقرص {driveLetter}: بنجاح"
-                                    : $"SSD {driveLetter}: TRIM complete";
-                                return result;
-                            }
-                            else
-                            {
-                                string combinedErr = !string.IsNullOrWhiteSpace(defragErr) ? defragErr : defragOut;
-                                if (combinedErr.Contains("40001") || combinedErr.Contains("Access denied", StringComparison.OrdinalIgnoreCase) || combinedErr.Contains("0x89000024"))
-                                {
-                                    result.Success = false;
-                                    result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                                        ? $"يتطلب تشغيل TRIM على القرص {driveLetter}: تشغيل التطبيق بصلاحيات مسؤول النظام (Administrator)."
-                                        : $"Running TRIM on drive {driveLetter}: requires Administrator privileges.";
-                                }
-                                else
-                                {
-                                    result.Success = false;
-                                    result.Message = (LocalizationManager.CurrentLanguage == "ar")
-                                        ? $"تعذر إكمال TRIM على القرص {driveLetter}: {combinedErr.Trim()}"
-                                        : $"Unable to complete TRIM on drive {driveLetter}: {combinedErr.Trim()}";
-                                }
-                                return result;
-                            }
-                        }
+                    if (defragRun.TimedOut)
+                    {
+                        result.Success = false;
+                        result.Message = (LocalizationManager.CurrentLanguage == "ar")
+                            ? $"انتهت مهلة TRIM على القرص {driveLetter}: بعد 30 ثانية وتم إيقاف defrag."
+                            : $"TRIM on drive {driveLetter}: timed out after 30s and defrag was stopped.";
+                        return result;
                     }
+
+                    if (defragRun.ExitCode == 0)
+                    {
+                        result.Success = true;
+                        result.Message = (LocalizationManager.CurrentLanguage == "ar")
+                            ? $"تم تنشيط الـ SSD للقرص {driveLetter}: بنجاح"
+                            : $"SSD {driveLetter}: TRIM complete";
+                        return result;
+                    }
+
+                    string combinedErr = !string.IsNullOrWhiteSpace(defragErr) ? defragErr : defragOut;
+                    if (combinedErr.Contains("40001") || combinedErr.Contains("Access denied", StringComparison.OrdinalIgnoreCase) || combinedErr.Contains("0x89000024"))
+                    {
+                        result.Success = false;
+                        result.Message = (LocalizationManager.CurrentLanguage == "ar")
+                            ? $"يتطلب تشغيل TRIM على القرص {driveLetter}: تشغيل التطبيق بصلاحيات مسؤول النظام (Administrator)."
+                            : $"Running TRIM on drive {driveLetter}: requires Administrator privileges.";
+                    }
+                    else
+                    {
+                        result.Success = false;
+                        result.Message = (LocalizationManager.CurrentLanguage == "ar")
+                            ? $"تعذر إكمال TRIM على القرص {driveLetter}: {combinedErr.Trim()}"
+                            : $"Unable to complete TRIM on drive {driveLetter}: {combinedErr.Trim()}";
+                    }
+                    return result;
                 }
                 else
                 {
@@ -1469,18 +1466,23 @@ namespace Tempo.Services
                 using var proc = Process.Start(psi);
                 if (proc != null)
                 {
-                    bool exited = proc.WaitForExit(35000);
-                    if (!exited)
+                    // Elevated child (its own defrag watchdog is 30s):
+                    // allow 2 minutes for startup + defrag, and do not
+                    // attempt to kill an elevated process from this
+                    // non-elevated parent on timeout (P1 #13).
+                    var wait = ProcessRunner.WaitForExit(proc, timeoutMs: 120000, killOnTimeout: false);
+                    if (wait.TimedOut)
                     {
-                        try { proc.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
-                        return (false, false, isAr ? "انتهت مهلة تشغيل TRIM." : "TRIM operation timed out.");
+                        return (false, false, isAr
+                            ? "انتهت مهلة انتظار TRIM؛ قد تكتمل العملية المُصعَّدة في الخلفية."
+                            : "Timed out waiting for TRIM; the elevated operation may still complete in the background.");
                     }
 
-                    if (proc.ExitCode == 0)
+                    if (wait.ExitCode == 0)
                     {
                         return (true, false, isAr ? $"تم تنشيط الـ SSD للقرص {driveLetter}: بنجاح" : $"SSD {driveLetter}: TRIM complete");
                     }
-                    return (false, false, isAr ? $"فشل تنشيط TRIM (رمز الخطأ: {proc.ExitCode})" : $"TRIM failed (Exit code: {proc.ExitCode})");
+                    return (false, false, isAr ? $"فشل تنشيط TRIM (رمز الخطأ: {wait.ExitCode})" : $"TRIM failed (Exit code: {wait.ExitCode})");
                 }
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
