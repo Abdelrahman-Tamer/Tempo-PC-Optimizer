@@ -548,7 +548,8 @@ namespace Tempo
                 args.Handled = true;
 
                 var now = DateTime.UtcNow;
-                if (now - _lastUnhandledUiNoticeUtc >= TimeSpan.FromSeconds(30))
+                if (!this.Dispatcher.HasShutdownStarted &&
+                    now - _lastUnhandledUiNoticeUtc >= TimeSpan.FromSeconds(30))
                 {
                     _lastUnhandledUiNoticeUtc = now;
                     try
