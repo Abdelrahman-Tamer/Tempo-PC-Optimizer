@@ -895,6 +895,7 @@
                                                 </Border>
                                                 <TextBlock x:Name="TxtTempDetails" Text="{DynamicResource TxtTempDetailsDefault}" Foreground="{StaticResource TextMuted}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                                             </DockPanel>
+                                            <CheckBox x:Name="ChkSensitiveOptIn" Content="{DynamicResource ChkSensitiveSystemClean}" Foreground="{StaticResource TextMuted}" FontSize="10" Margin="0,6,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
                                         <Button Grid.Column="1" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource BtnCleanSafe}" Click="BtnQuickClean_Click"/>
                                     </Grid>

@@ -42,13 +42,27 @@ namespace Tempo.Services
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
         public static bool IsSafePath(string path)
+            => IsSafePath(path, includeSensitiveSystemLocations: false);
+
+        /// <summary>
+        /// Allowlist guard (P0 #2/#3): a path is deletable only when it sits
+        /// strictly under a known Temp/Cache root. Sensitive system locations
+        /// (Prefetch, Windows Update download cache, CBS logs, Minidump, WER)
+        /// are allowed only when the caller explicitly opted in. Anything else
+        /// (work folders, UNC shares, drive roots, personal folders) is refused.
+        /// </summary>
+        public static bool IsSafePath(string path, bool includeSensitiveSystemLocations)
         {
             if (string.IsNullOrWhiteSpace(path)) return false;
             try
             {
-                string fullPath = Path.GetFullPath(path).TrimEnd('\\', '/');
+                string trimmed = path.Trim();
+                // UNC paths are never cleanup targets.
+                if (trimmed.StartsWith(@"\\", StringComparison.Ordinal)) return false;
 
-                // Check if path is a reparse point (symlink/junction) on disk
+                string fullPath = Path.GetFullPath(trimmed).TrimEnd('\\', '/');
+
+                // A reparse point (symlink/junction) itself is never deleted.
                 if (File.Exists(fullPath) || Directory.Exists(fullPath))
                 {
                     var attr = File.GetAttributes(fullPath);
@@ -56,94 +70,18 @@ namespace Tempo.Services
                         return false;
                 }
 
-                // Root of drive must never be deleted (e.g. C:\)
-                string? pathRoot = Path.GetPathRoot(fullPath);
-                if (!string.IsNullOrEmpty(pathRoot) && fullPath.Equals(pathRoot.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-                    return false;
-
-                string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-
-                // User profile root itself must never be deleted
-                if (fullPath.Equals(userProfile.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-                    return false;
-
-                // Protected system and user directory roots that must NEVER be deleted
-                var forbiddenRoots = new List<string>
-                {
-                    winDir,
-                    Path.Combine(winDir, "System32"),
-                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                    Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-                    Path.Combine(userProfile, "Downloads"),
-                    AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/')
-                };
-
-                foreach (var root in forbiddenRoots)
-                {
-                    if (string.IsNullOrWhiteSpace(root)) continue;
-                    string cleanRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-                    // Explicitly permit safe temporary/junk subpaths under Windows directory
-                    if (cleanRoot.Equals(winDir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-                    {
-                        var allowedWinSubDirs = new[]
-                        {
-                            Path.Combine(winDir, "Temp").TrimEnd('\\', '/'),
-                            Path.Combine(winDir, "Prefetch").TrimEnd('\\', '/'),
-                            Path.Combine(winDir, "SoftwareDistribution", "Download").TrimEnd('\\', '/'),
-                            Path.Combine(winDir, "Logs", "CBS").TrimEnd('\\', '/'),
-                            Path.Combine(winDir, "Minidump").TrimEnd('\\', '/')
-                        };
-
-                        bool isPermittedWinSubpath = false;
-                        foreach (var allowed in allowedWinSubDirs)
-                        {
-                            if (fullPath.StartsWith(allowed + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-                                fullPath.Equals(allowed, StringComparison.OrdinalIgnoreCase))
-                            {
-                                isPermittedWinSubpath = true;
-                                break;
-                            }
-                        }
-
-                        if (isPermittedWinSubpath)
-                        {
-                            continue;
-                        }
-                    }
-
-                    if (fullPath.Equals(cleanRoot, StringComparison.OrdinalIgnoreCase) ||
-                        fullPath.StartsWith(cleanRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return false;
-                    }
-                }
-
-                // Protect ReadyBoot folder and its contents inside Prefetch from deletion
+                // ReadyBoot inside Prefetch is never deletable, even with opt-in.
                 if (fullPath.IndexOf(@"\Prefetch\ReadyBoot", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
                     return false;
-                }
 
-                // Forbidden source / project extensions
+                // Source/project files and VCS segments stay protected even in Temp.
                 string ext = Path.GetExtension(fullPath);
                 var forbiddenExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ".cs", ".xaml", ".csproj", ".sln", ".config", ".cpp", ".h", ".py", ".java", ".go", ".rs"
                 };
+                if (forbiddenExts.Contains(ext)) return false;
 
-                if (forbiddenExts.Contains(ext))
-                {
-                    return false;
-                }
-
-                // Forbidden source / project directory segments (e.g. .git, .vs)
                 var segments = fullPath.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
                 foreach (var segment in segments)
                 {
@@ -154,9 +92,145 @@ namespace Tempo.Services
                     }
                 }
 
-                return true;
+                foreach (string root in GetAllowedCleanupRoots(includeSensitiveSystemLocations))
+                {
+                    string cleanRoot = root.TrimEnd('\\', '/');
+                    // Strictly below an allowlisted root; the root itself stays.
+                    if (fullPath.StartsWith(cleanRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                        fullPath.StartsWith(cleanRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+                return false;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// A TEMP/TMP value is trusted only when it points at (or under) the
+        /// expected per-user Temp folder or the Windows Temp folder. Redirected
+        /// values (work folders, UNC shares) are rejected, never followed.
+        /// </summary>
+        internal static bool IsExpectedTempRoot(string? candidate, string localAppData, string windowsDir)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return false;
+            string trimmed = candidate.Trim();
+            if (trimmed.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+            try
+            {
+                string full = Path.GetFullPath(trimmed).TrimEnd('\\', '/');
+                string userTemp = Path.Combine(localAppData, "Temp").TrimEnd('\\', '/');
+                string windowsTemp = Path.Combine(windowsDir, "Temp").TrimEnd('\\', '/');
+                return full.Equals(userTemp, StringComparison.OrdinalIgnoreCase) ||
+                       full.StartsWith(userTemp + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                       full.Equals(windowsTemp, StringComparison.OrdinalIgnoreCase) ||
+                       full.StartsWith(windowsTemp + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        private static readonly Lazy<List<string>> DefaultCleanupRoots =
+            new Lazy<List<string>>(() => BuildAllowedCleanupRoots(includeSensitiveSystemLocations: false));
+        private static readonly Lazy<List<string>> SensitiveCleanupRoots =
+            new Lazy<List<string>>(() => BuildAllowedCleanupRoots(includeSensitiveSystemLocations: true));
+
+        private static List<string> GetAllowedCleanupRoots(bool includeSensitiveSystemLocations)
+            => includeSensitiveSystemLocations ? SensitiveCleanupRoots.Value : DefaultCleanupRoots.Value;
+
+        private static List<string> BuildAllowedCleanupRoots(bool includeSensitiveSystemLocations)
+        {
+            var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                roots.Add(Path.Combine(localAppData, "Temp"));
+                roots.Add(Path.Combine(localAppData, "CrashDumps"));
+                roots.Add(Path.Combine(localAppData, "D3DSCache"));
+                roots.Add(Path.Combine(localAppData, "NVIDIA", "DXCache"));
+                roots.Add(Path.Combine(localAppData, "AMD", "DxCache"));
+                roots.Add(Path.Combine(localAppData, "Intel", "ShaderCache"));
+                roots.Add(Path.Combine(localAppData, "npm-cache"));
+                roots.Add(Path.Combine(localAppData, "pip", "cache"));
+                roots.Add(Path.Combine(localAppData, "NuGet", "v3-cache"));
+            }
+            // Browser caches: the exact cache directories only, never the
+            // whole profile (bookmarks, sessions, passwords stay out).
+            foreach (string cacheDir in GetBrowserCacheDirectories())
+            {
+                roots.Add(cacheDir);
+            }
+            if (!string.IsNullOrWhiteSpace(winDir))
+            {
+                roots.Add(Path.Combine(winDir, "Temp"));
+            }
+
+            // Environment Temp values join the allowlist only when expected.
+            foreach (string? candidate in new[]
+            {
+                Path.GetTempPath(),
+                Environment.GetEnvironmentVariable("TEMP"),
+                Environment.GetEnvironmentVariable("TMP")
+            })
+            {
+                if (IsExpectedTempRoot(candidate, localAppData, winDir))
+                    roots.Add(Path.GetFullPath(candidate!));
+            }
+
+            if (includeSensitiveSystemLocations)
+            {
+                foreach (string dir in GetSensitiveSystemDirectories())
+                    roots.Add(dir);
+            }
+
+            return new List<string>(roots);
+        }
+
+        /// <summary>
+        /// True when any ancestor directory of the path is a reparse point
+        /// (junction/symlink). Checked immediately before deletion so a
+        /// junction swapped in after enumeration cannot redirect the delete
+        /// outside the allowlist (P1 #7).
+        /// </summary>
+        internal static bool HasReparseAncestor(string path)
+        {
+            try
+            {
+                var dir = new DirectoryInfo(Path.GetFullPath(path)).Parent;
+                while (dir != null)
+                {
+                    if (dir.Exists && (dir.Attributes & FileAttributes.ReparsePoint) != 0)
+                        return true;
+                    dir = dir.Parent;
+                }
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+            {
+                return true; // fail closed
+            }
+        }
+
+        internal static bool TryDeleteFileSafely(FileInfo file, bool includeSensitiveSystemLocations = false)
+        {
+            try
+            {
+                if (!IsSafePath(file.FullName, includeSensitiveSystemLocations))
+                    return false;
+                if (HasReparseAncestor(file.FullName))
+                    return false;
+                file.Delete();
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
             {
                 return false;
             }
@@ -165,6 +239,7 @@ namespace Tempo.Services
         public static IEnumerable<FileInfo> SafeEnumerateFiles(DirectoryInfo rootDir, bool apply24HourCutoff = false)
         {
             if (!rootDir.Exists) yield break;
+            if (HasReparseAncestor(rootDir.FullName)) yield break;
 
             try
             {
@@ -212,7 +287,7 @@ namespace Tempo.Services
 
                         if (apply24HourCutoff)
                         {
-                            if (file.LastWriteTime > cutoff || file.CreationTime > cutoff)
+                            if (file.LastWriteTime > cutoff)
                                 continue;
                         }
                     }
@@ -430,8 +505,19 @@ namespace Tempo.Services
                         string pName = process.ProcessName;
                         int pid = process.Id;
 
-                        // Skip system kernel, protected processes, the active foreground window, and Tempo itself
-                        if (pid <= 4 || pid == foregroundPid || ExcludedProcessNames.Contains(pName))
+                        // Skip system kernel, protected processes (verified by
+                        // expected system path + session, not name alone), the
+                        // active foreground window, and Tempo itself.
+                        string? exePath = null;
+                        int sessionId = -1;
+                        try { exePath = process.MainModule?.FileName; } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+                        try { sessionId = process.SessionId; } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+                        bool isProtected = ProcessIdentity.IsProtectedProcess(
+                            pName, exePath, sessionId, ExcludedProcessNames,
+                            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+                        if (pid <= 4 || pid == foregroundPid || isProtected)
                         {
                             skippedCount++;
                             continue;
@@ -499,26 +585,25 @@ namespace Tempo.Services
         public static List<string> GetUserTemporaryDirectories()
         {
             var list = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            string tempPath = Path.GetTempPath();
-            if (!string.IsNullOrWhiteSpace(tempPath))
-                list.Add(Path.GetFullPath(tempPath));
-
-            string? envTemp = Environment.GetEnvironmentVariable("TEMP");
-            if (!string.IsNullOrWhiteSpace(envTemp))
-                list.Add(Path.GetFullPath(envTemp));
-
-            string? envTmp = Environment.GetEnvironmentVariable("TMP");
-            if (!string.IsNullOrWhiteSpace(envTmp))
-                list.Add(Path.GetFullPath(envTmp));
-
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+
+            // Only expected Temp roots are trusted; a redirected TEMP/TMP
+            // pointing at a work folder or UNC share is ignored (P0 #2).
+            foreach (string? candidate in new[]
+            {
+                Path.GetTempPath(),
+                Environment.GetEnvironmentVariable("TEMP"),
+                Environment.GetEnvironmentVariable("TMP")
+            })
+            {
+                if (IsExpectedTempRoot(candidate, localAppData, winDir))
+                    list.Add(Path.GetFullPath(candidate!));
+            }
             if (!string.IsNullOrWhiteSpace(localAppData))
             {
+                list.Add(Path.Combine(localAppData, "Temp"));
                 list.Add(Path.Combine(localAppData, "CrashDumps"));
-                list.Add(Path.Combine(localAppData, "Microsoft", "Windows", "WER", "ReportArchive"));
-                list.Add(Path.Combine(localAppData, "Microsoft", "Windows", "WER", "ReportQueue"));
-                list.Add(Path.Combine(localAppData, "Microsoft", "Windows", "WER", "Temp"));
                 list.Add(Path.Combine(localAppData, "D3DSCache"));
                 list.Add(Path.Combine(localAppData, "NVIDIA", "DXCache"));
                 list.Add(Path.Combine(localAppData, "AMD", "DxCache"));
@@ -528,18 +613,40 @@ namespace Tempo.Services
             return new List<string>(list);
         }
 
+        /// <summary>Default system scope: Windows Temp only.</summary>
         public static List<string> GetSystemTemporaryDirectories()
         {
             var list = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-
             if (!string.IsNullOrWhiteSpace(winDir))
             {
                 list.Add(Path.Combine(winDir, "Temp"));
+            }
+            return new List<string>(list);
+        }
+
+        /// <summary>
+        /// Sensitive system locations (P0 #3). Never part of default Quick
+        /// Clean; cleaned only behind explicit user opt-in + confirmation.
+        /// </summary>
+        public static List<string> GetSensitiveSystemDirectories()
+        {
+            var list = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (!string.IsNullOrWhiteSpace(winDir))
+            {
                 list.Add(Path.Combine(winDir, "Prefetch"));
                 list.Add(Path.Combine(winDir, "SoftwareDistribution", "Download"));
                 list.Add(Path.Combine(winDir, "Logs", "CBS"));
                 list.Add(Path.Combine(winDir, "Minidump"));
+            }
+
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                list.Add(Path.Combine(localAppData, "Microsoft", "Windows", "WER", "ReportArchive"));
+                list.Add(Path.Combine(localAppData, "Microsoft", "Windows", "WER", "ReportQueue"));
+                list.Add(Path.Combine(localAppData, "Microsoft", "Windows", "WER", "Temp"));
             }
 
             string commonAppData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
@@ -553,41 +660,59 @@ namespace Tempo.Services
             return new List<string>(list);
         }
 
-        public static List<string> GetAllTemporaryDirectories()
+        public static List<string> GetQuickCleanDirectories(bool includeSensitiveSystemLocations = false)
         {
             var set = new HashSet<string>(GetUserTemporaryDirectories(), StringComparer.OrdinalIgnoreCase);
             foreach (var d in GetSystemTemporaryDirectories())
             {
                 set.Add(d);
             }
+            if (includeSensitiveSystemLocations)
+            {
+                foreach (var d in GetSensitiveSystemDirectories())
+                {
+                    set.Add(d);
+                }
+            }
             return new List<string>(set);
         }
 
-        public static void CleanDirectoriesInternal(IEnumerable<string> directories, ref long totalFreedBytes, ref int deletedFiles, ref int skippedFiles)
+        public static List<string> GetAllTemporaryDirectories()
+            => GetQuickCleanDirectories(includeSensitiveSystemLocations: false);
+
+        public static void CleanDirectoriesInternal(
+            IEnumerable<string> directories,
+            ref long totalFreedBytes,
+            ref int deletedFiles,
+            ref int skippedFiles,
+            bool includeSensitiveSystemLocations = false)
         {
             foreach (var dirPath in directories)
             {
                 if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath))
                     continue;
+                if (HasReparseAncestor(dirPath))
+                    continue;
 
                 DirectoryInfo dirInfo = new DirectoryInfo(dirPath);
 
-                foreach (FileInfo file in SafeEnumerateFiles(dirInfo, apply24HourCutoff: false))
+                foreach (FileInfo file in SafeEnumerateFiles(dirInfo, apply24HourCutoff: true))
                 {
-                    try
+                    long size;
+                    try { size = file.Length; }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
                     {
-                        if (!IsSafePath(file.FullName))
-                        {
-                            skippedFiles++;
-                            continue;
-                        }
+                        skippedFiles++;
+                        continue;
+                    }
 
-                        long size = file.Length;
-                        file.Delete();
+                    // Re-validated (allowlist + ancestor reparse) at delete time.
+                    if (TryDeleteFileSafely(file, includeSensitiveSystemLocations))
+                    {
                         totalFreedBytes += size;
                         deletedFiles++;
                     }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+                    else
                     {
                         skippedFiles++;
                     }
@@ -598,7 +723,7 @@ namespace Tempo.Services
             }
         }
 
-        public CleanupResult QuickCleanTemp(bool elevateIfNeeded = false)
+        public CleanupResult QuickCleanTemp(bool elevateIfNeeded = false, bool includeSensitiveSystemLocations = false)
         {
             var result = new CleanupResult { ActionName = "Quick Clean (Temp)" };
             Log("Starting Quick Clean (Temp)...");
@@ -611,9 +736,10 @@ namespace Tempo.Services
 
             if (isAdmin)
             {
-                // Full administrator privileges: clean both user and system temporary folders directly
-                var allDirs = GetAllTemporaryDirectories();
-                CleanDirectoriesInternal(allDirs, ref totalFreedBytes, ref deletedFiles, ref skippedFiles);
+                // Full administrator privileges: clean user and system folders directly.
+                // Sensitive locations join only with explicit opt-in.
+                var allDirs = GetQuickCleanDirectories(includeSensitiveSystemLocations);
+                CleanDirectoriesInternal(allDirs, ref totalFreedBytes, ref deletedFiles, ref skippedFiles, includeSensitiveSystemLocations);
             }
             else
             {
@@ -623,12 +749,12 @@ namespace Tempo.Services
 
                 // Also clean whatever is accessible in system temp
                 var sysDirs = GetSystemTemporaryDirectories();
-                CleanDirectoriesInternal(sysDirs, ref totalFreedBytes, ref deletedFiles, ref skippedFiles);
+                CleanDirectoriesInternal(sysDirs, ref totalFreedBytes, ref deletedFiles, ref skippedFiles, includeSensitiveSystemLocations);
 
-                // If elevation requested and not admin, prompt UAC to clean protected system temp (Prefetch, Windows Temp, etc.)
+                // If elevation requested and not admin, prompt UAC to clean protected system temp
                 if (elevateIfNeeded)
                 {
-                    var (elevatedOk, userCancelled, elevatedDeleted, elevatedFreed, elevatedError) = ExecuteSystemCleanElevated();
+                    var (elevatedOk, userCancelled, elevatedDeleted, elevatedFreed, elevatedError) = ExecuteSystemCleanElevated(includeSensitiveSystemLocations);
                     if (elevatedOk)
                     {
                         deletedFiles += elevatedDeleted;
@@ -639,8 +765,8 @@ namespace Tempo.Services
                     {
                         Log("Elevated system clean was cancelled by user (UAC).", "INFO");
                         result.Warning = (LocalizationManager.CurrentLanguage == "ar")
-                            ? "تم إلغاء إذن المسؤول لتنظيف ملفات النظام (Prefetch/Windows Temp)."
-                            : "Administrator permission cancelled for system files (Prefetch/Windows Temp).";
+                            ? "تم إلغاء إذن المسؤول لتنظيف ملفات النظام المؤقتة."
+                            : "Administrator permission cancelled for system temp files.";
                     }
                     else if (!string.IsNullOrEmpty(elevatedError))
                     {
@@ -661,7 +787,7 @@ namespace Tempo.Services
             return result;
         }
 
-        public static (bool Success, bool UserCancelled, int DeletedCount, long FreedBytes, string? Error) ExecuteSystemCleanElevated()
+        public static (bool Success, bool UserCancelled, int DeletedCount, long FreedBytes, string? Error) ExecuteSystemCleanElevated(bool includeSensitiveSystemLocations = false)
         {
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string resultDir = Path.Combine(appData, "Tempo");
@@ -683,7 +809,7 @@ namespace Tempo.Services
                 var psi = new ProcessStartInfo
                 {
                     FileName = exePath,
-                    Arguments = $"--clean-system-temp {b64Path}",
+                    Arguments = includeSensitiveSystemLocations ? $"--clean-system-temp {b64Path} include-sensitive" : $"--clean-system-temp {b64Path}",
                     UseShellExecute = true,
                     Verb = "runas"
                 };
@@ -914,13 +1040,12 @@ namespace Tempo.Services
                 try
                 {
                     DirectoryInfo dir = new DirectoryInfo(cacheDir);
-                    foreach (FileInfo file in SafeEnumerateFiles(dir, apply24HourCutoff: false))
+                    foreach (FileInfo file in SafeEnumerateFiles(dir, apply24HourCutoff: true))
                     {
                         try
                         {
-                            if (!IsSafePath(file.FullName)) continue;
                             long size = file.Length;
-                            file.Delete();
+                            if (!TryDeleteFileSafely(file)) continue;
                             freedBytes += size;
                             deletedFiles++;
                         }
@@ -980,14 +1105,13 @@ namespace Tempo.Services
                 try
                 {
                     DirectoryInfo dir = new DirectoryInfo(devDir);
-                    foreach (FileInfo file in SafeEnumerateFiles(dir, apply24HourCutoff: false))
+                    foreach (FileInfo file in SafeEnumerateFiles(dir, apply24HourCutoff: true))
                     {
                         try
                         {
-                            if (!IsSafePath(file.FullName)) continue;
-                            long s = file.Length;
-                            file.Delete();
-                            freedBytes += s;
+                            long size = file.Length;
+                            if (!TryDeleteFileSafely(file)) continue;
+                            freedBytes += size;
                             deletedFiles++;
                         }
                         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or PathTooLongException or IOException or UnauthorizedAccessException or SecurityException)
@@ -1385,7 +1509,7 @@ namespace Tempo.Services
                     var di = new DirectoryInfo(dir);
                     try
                     {
-                        foreach (var fi in SafeEnumerateFiles(di, apply24HourCutoff: false))
+                        foreach (var fi in SafeEnumerateFiles(di, apply24HourCutoff: true))
                         {
                             try
                             {
@@ -1430,7 +1554,7 @@ namespace Tempo.Services
                     var di = new DirectoryInfo(bd);
                     try
                     {
-                        foreach (var fi in SafeEnumerateFiles(di, apply24HourCutoff: false))
+                        foreach (var fi in SafeEnumerateFiles(di, apply24HourCutoff: true))
                         {
                             try
                             {
@@ -1469,7 +1593,7 @@ namespace Tempo.Services
                     var di = new DirectoryInfo(dd);
                     try
                     {
-                        foreach (var fi in SafeEnumerateFiles(di, apply24HourCutoff: false))
+                        foreach (var fi in SafeEnumerateFiles(di, apply24HourCutoff: true))
                         {
                             try
                             {

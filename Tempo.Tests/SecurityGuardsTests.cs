@@ -83,8 +83,12 @@ namespace Tempo.Tests
         }
 
         [Fact]
-        public void IsSafePath_AllowsPrefetchAndExtendedJunkSubpaths()
+        public void IsSafePath_SensitiveSystemSubpathsRequireExplicitOptIn()
         {
+            // Intentional behavior change (PR #2, P0 #3): Prefetch, the Windows
+            // Update download cache, Minidump, and CBS logs used to be allowed
+            // by default. They are now refused unless the caller explicitly
+            // opted in to sensitive system locations.
             string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             string prefetchFile = Path.Combine(winDir, "Prefetch", "EXPLORER.EXE-1A2B3C4D.pf");
             string updateDownloadFile = Path.Combine(winDir, "SoftwareDistribution", "Download", "update.cab");
@@ -93,17 +97,25 @@ namespace Tempo.Tests
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string crashDumpFile = Path.Combine(localAppData, "CrashDumps", "crash.dmp");
 
-            Assert.True(CleanupService.IsSafePath(prefetchFile));
-            Assert.True(CleanupService.IsSafePath(updateDownloadFile));
-            Assert.True(CleanupService.IsSafePath(minidumpFile));
-            Assert.True(CleanupService.IsSafePath(cbsLogFile));
+            Assert.False(CleanupService.IsSafePath(prefetchFile));
+            Assert.False(CleanupService.IsSafePath(updateDownloadFile));
+            Assert.False(CleanupService.IsSafePath(minidumpFile));
+            Assert.False(CleanupService.IsSafePath(cbsLogFile));
+
+            Assert.True(CleanupService.IsSafePath(prefetchFile, includeSensitiveSystemLocations: true));
+            Assert.True(CleanupService.IsSafePath(updateDownloadFile, includeSensitiveSystemLocations: true));
+            Assert.True(CleanupService.IsSafePath(minidumpFile, includeSensitiveSystemLocations: true));
+            Assert.True(CleanupService.IsSafePath(cbsLogFile, includeSensitiveSystemLocations: true));
+
+            // Crash dumps remain in the default scope.
             Assert.True(CleanupService.IsSafePath(crashDumpFile));
 
-            // ReadyBoot directory and contents inside Prefetch must NEVER be safe to delete
+            // ReadyBoot directory and contents inside Prefetch must NEVER be
+            // safe to delete, even with opt-in.
             string readyBootDir = Path.Combine(winDir, "Prefetch", "ReadyBoot");
             string readyBootFile = Path.Combine(readyBootDir, "Trace.fx");
-            Assert.False(CleanupService.IsSafePath(readyBootDir));
-            Assert.False(CleanupService.IsSafePath(readyBootFile));
+            Assert.False(CleanupService.IsSafePath(readyBootDir, includeSensitiveSystemLocations: true));
+            Assert.False(CleanupService.IsSafePath(readyBootFile, includeSensitiveSystemLocations: true));
         }
 
         [Fact]
@@ -122,8 +134,11 @@ namespace Tempo.Tests
             string winTemp = Path.Combine(winDir, "Temp");
             string userTemp = Path.GetTempPath().TrimEnd('\\', '/');
 
-            Assert.Contains(sysDirs, d => d.Equals(prefetch, StringComparison.OrdinalIgnoreCase));
+            // Default system scope is Windows Temp only; Prefetch moved
+            // behind the sensitive-locations opt-in (PR #2, P0 #3).
             Assert.Contains(sysDirs, d => d.Equals(winTemp, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(sysDirs, d => d.Equals(prefetch, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(allDirs, d => d.Equals(prefetch, StringComparison.OrdinalIgnoreCase));
             Assert.Contains(userDirs, d => d.TrimEnd('\\', '/').Equals(userTemp, StringComparison.OrdinalIgnoreCase));
         }
 

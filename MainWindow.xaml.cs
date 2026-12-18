@@ -1478,11 +1478,25 @@ namespace Tempo
 
         private async void BtnQuickClean_Click(object sender, RoutedEventArgs e)
         {
+            bool includeSensitive = ChkSensitiveOptIn?.IsChecked == true;
+            if (includeSensitive)
+            {
+                bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                string title = LocalizationManager.GetString("SensitiveCleanConfirmTitle",
+                    isAr ? "تنظيف مواقع نظام حساسة" : "Clean sensitive system locations");
+                string body = LocalizationManager.GetString("SensitiveCleanConfirmBody",
+                    isAr
+                        ? "سيشمل التنظيف Prefetch وكاش تحديثات Windows وسجلات CBS وملفات Minidump وتقارير WER (الملفات الأقدم من 24 ساعة فقط). حذف كاش التحديثات أثناء تحديث معلّق قد يعطّله، وحذف السجلات يمحو أدلة تشخيص حديثة. هل تريد المتابعة؟"
+                        : "Cleanup will include Prefetch, the Windows Update download cache, CBS logs, Minidump files, and WER reports (files older than 24 hours only). Deleting the update cache during a pending update can break it, and deleting logs removes recent diagnostic evidence. Continue?");
+                var confirm = MessageBox.Show(body, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                if (confirm != MessageBoxResult.Yes) return;
+            }
+
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
             try
             {
-                var res = await Task.Run(() => _cleanupService.QuickCleanTemp(elevateIfNeeded: true));
+                var res = await Task.Run(() => _cleanupService.QuickCleanTemp(elevateIfNeeded: true, includeSensitiveSystemLocations: includeSensitive));
                 ShowToast(res.Message, false);
                 LoadRecycleBinInfo();
                 if (TxtRecTempSize != null) TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
@@ -2820,27 +2834,45 @@ namespace Tempo
         private void BtnEndTask_Click(object sender, RoutedEventArgs e)
         {
             var btn = sender as Button;
-            if (btn != null) btn.IsEnabled = false;
 
-            string? procNames = (sender as FrameworkElement)?.Tag?.ToString();
-            if (string.IsNullOrWhiteSpace(procNames))
+            var appItem = (sender as FrameworkElement)?.DataContext as RunningProcessItem;
+            if (appItem == null)
             {
-                if (btn != null) btn.IsEnabled = true;
-                return;
+                string? procNames = (sender as FrameworkElement)?.Tag?.ToString();
+                appItem = _allProcesses.FirstOrDefault(p =>
+                    p.ProcessNamesTag.Equals(procNames, StringComparison.OrdinalIgnoreCase) ||
+                    p.MainProcessName.Equals(procNames, StringComparison.OrdinalIgnoreCase));
             }
 
             bool isAr = LocalizationManager.CurrentLanguage == "ar";
+            if (appItem == null || appItem.Instances.Count == 0)
+            {
+                ShowToast(isAr ? "العملية لم تعد تعمل." : "Process is no longer running.", true);
+                LoadRunningProcessesFast();
+                return;
+            }
 
-            // Find application for friendly display name
-            var appItem = _allProcesses.FirstOrDefault(p =>
-                p.ProcessNamesTag.Equals(procNames, StringComparison.OrdinalIgnoreCase) ||
-                p.MainProcessName.Equals(procNames, StringComparison.OrdinalIgnoreCase));
+            string appDisplay = appItem.DisplayName;
+            int instanceCount = appItem.Instances.Count;
 
-            string appDisplay = appItem?.DisplayName ?? procNames;
+            string title = LocalizationManager.GetString("EndTaskConfirmTitle", isAr ? "إنهاء المهمة" : "End Task");
+            string bodyFormat = LocalizationManager.GetString("EndTaskConfirmBody",
+                isAr
+                    ? "سيتم إغلاق {0} ({1} نسخة معروضة بالضبط). أي عمل غير محفوظ سيضيع. هل تريد المتابعة؟"
+                    : "This will close {0} (exactly {1} displayed instance(s)). Unsaved work will be lost. Continue?");
+            var confirm = MessageBox.Show(
+                string.Format(bodyFormat, appDisplay, instanceCount),
+                title,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return;
 
+            if (btn != null) btn.IsEnabled = false;
+            var captured = appItem.Instances.ToList();
             Task.Run(() =>
             {
-                var (success, freedMb, message) = _hardwareMonitor.TerminateProcessGroup(procNames);
+                var (success, freedMb, message) = _hardwareMonitor.TerminateProcesses(captured);
                 Dispatcher.InvokeAsync(() =>
                 {
                     if (success)
