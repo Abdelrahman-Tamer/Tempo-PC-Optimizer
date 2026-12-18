@@ -2244,12 +2244,13 @@ namespace Tempo
             }
         }
 
-        private void UpdateSettingsUiState(UpdateInfo? update, bool isManualCheck)
+        private void UpdateSettingsUiState(UpdateCheckResult result, bool isManualCheck)
         {
             TxtSettingsLastCheck.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"آخر فحص: {DateTime.Now:HH:mm} ({DateTime.Now:yyyy/MM/dd})" : $"Last check: {DateTime.Now:HH:mm} ({DateTime.Now:MM/dd/yyyy})";
 
-            if (update != null && update.IsUpdateAvailable)
+            if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Info != null)
             {
+                var update = result.Info;
                 _availableUpdate = update;
 
                 // Show Discord-Style Update Badge in Header
@@ -2267,6 +2268,21 @@ namespace Tempo
                 if (isManualCheck)
                 {
                     ShowUpdateModal();
+                }
+            }
+            else if (result.Status == UpdateCheckStatus.CheckFailed)
+            {
+                // Honest failure display (P2 #23): a network/parse failure
+                // is not "you are up to date".
+                if (isManualCheck)
+                {
+                    TxtSettingsUpdateBadge.Text = (LocalizationManager.CurrentLanguage == "ar") ? "فشل فحص التحديثات" : "Update check failed";
+                    TxtSettingsUpdateBadge.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F59E0B"));
+                    string msg = (LocalizationManager.CurrentLanguage == "ar")
+                        ? $"تعذر التحقق من التحديثات. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.\n{result.ErrorMessage}"
+                        : $"Could not check for updates. Check your internet connection and try again.\n{result.ErrorMessage}";
+                    string title = (LocalizationManager.CurrentLanguage == "ar") ? "التحقق من التحديثات" : "Check for Updates";
+                    MessageBox.Show(msg, title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
             else
@@ -2587,7 +2603,7 @@ namespace Tempo
                 TxtUpdateProgressStatus.Text = (LocalizationManager.CurrentLanguage == "ar") ? "اكتمل التنزيل بنجاح! جاري تثبيت التحديث..." : "Download complete! Launching silent installer...";
 
                 // Launch installer with silent arguments
-                var status = UpdateService.LaunchInstaller(installerPath, silent: true);
+                var status = UpdateService.LaunchInstaller(installerPath, _availableUpdate.ExpectedSha256, silent: true);
 
                 if (status == UpdateInstallStatus.Success)
                 {
@@ -2598,6 +2614,12 @@ namespace Tempo
                 {
                     BorderUpdateError.Visibility = Visibility.Visible;
                     TxtUpdateErrorMsg.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم إلغاء عملية التحديث لعدم منح صلاحيات التثبيت (UAC). يمكنك المحاولة لاحقاً." : "Update canceled: Administrator (UAC) permissions were denied. You may retry later.";
+                    PanelUpdateActions.IsEnabled = true;
+                }
+                else if (status == UpdateInstallStatus.HashMismatch || status == UpdateInstallStatus.AuthenticodeRejected)
+                {
+                    BorderUpdateError.Visibility = Visibility.Visible;
+                    TxtUpdateErrorMsg.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم رفض مثبت التحديث لأن التحقق من سلامته فشل. لم يتم تشغيل أي شيء." : "The update installer was rejected because integrity verification failed. Nothing was launched.";
                     PanelUpdateActions.IsEnabled = true;
                 }
                 else
