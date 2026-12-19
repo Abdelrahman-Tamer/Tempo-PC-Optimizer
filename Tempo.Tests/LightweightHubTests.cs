@@ -52,7 +52,28 @@ namespace Tempo.Tests
             Assert.Contains("EnsureSlot(SlotSmartCare", code);
             Assert.Contains("SelectHubSection", code);
             // 44px hub tap targets, wrapping nav (RTL-safe).
-            Assert.Contains("MinHeight=\"44\"", xaml);
+            // UX1 moved the size into the shared HubNavButton style;
+            // verify both the style definition and its actual use.
+            string theme = RepoFile("Resources", "Theme.xaml");
+            int styleStart = theme.IndexOf(
+                "x:Key=\"HubNavButton\"", StringComparison.Ordinal);
+            Assert.True(styleStart >= 0,
+                "HubNavButton style missing from Theme.xaml");
+            int styleEnd = theme.IndexOf(
+                "</Style>", styleStart, StringComparison.Ordinal);
+            Assert.True(styleEnd > styleStart,
+                "HubNavButton style is not closed");
+            string hubNavStyle = theme.Substring(
+                styleStart, styleEnd - styleStart);
+            Assert.Contains(
+                "<Setter Property=\"MinHeight\" Value=\"44\"/>",
+                hubNavStyle);
+            Assert.True(
+                xaml.Split(new[]
+                {
+                    "Style=\"{StaticResource HubNavButton}\""
+                }, StringSplitOptions.None).Length - 1 >= 5,
+                "MainWindow must use HubNavButton for all hub sections");
             Assert.Contains("<WrapPanel", xaml);
         }
 
