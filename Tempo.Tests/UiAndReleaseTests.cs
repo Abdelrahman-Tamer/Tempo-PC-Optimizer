@@ -421,7 +421,7 @@ https://example.com/download
             {
                 string resourcePath = Path.Combine(repoRoot, "Resources", resourceName);
                 Assert.True(File.Exists(resourcePath), $"{resourceName} must exist at {resourcePath}");
-                foreach (var match in keyRegex.Matches(File.ReadAllText(resourcePath)))
+                foreach (System.Text.RegularExpressions.Match match in keyRegex.Matches(File.ReadAllText(resourcePath)))
                     themeControlKeys.Add(match.Groups[1].Value);
             }
 
