@@ -954,8 +954,17 @@ namespace Tempo
             };
             TxtSubPageTitle.Text = LocalizationManager.GetString(key, key);
             if (BtnShellBack != null)
+            {
+                // PR-U2: back arrow only on drill-down subpages,
+                // never on a main rail page.
+                bool isMainPage = _shellSubSection is "Overview"
+                    or "Privacy" or "Cleanup" or "Gaming" or "WinGet"
+                    or "Settings" or "Feedback";
+                BtnShellBack.Visibility = isMainPage
+                    ? Visibility.Collapsed : Visibility.Visible;
                 BtnShellBack.Content =
                     LocalizationManager.CurrentLanguage == "ar" ? "\u2192" : "\u2190";
+            }
         }
 
         private void UpdateShellSelection()

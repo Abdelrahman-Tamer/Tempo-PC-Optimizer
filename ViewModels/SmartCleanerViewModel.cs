@@ -32,6 +32,14 @@ namespace Tempo.ViewModels
         public bool IsOptIn => Category.IsOptIn;
         public bool IsSystem => Category.Scope == CleanerScope.System;
         public bool IsReversible => Category.IsReversible;
+        // PR-U2 grouping: browsers first-class, system scope, rest user.
+        public string GroupKey => Category.BrowserKey != null
+            ? "Browsers"
+            : Category.Scope == CleanerScope.System ? "System" : "User";
+        public string SizeText => _preview == null ? "--"
+            : _preview.LogicalBytes >= 1073741824
+                ? $"{_preview.LogicalBytes / 1073741824.0:F1} GB"
+                : $"{_preview.LogicalBytes / 1048576.0:F1} MB";
 
         public bool IsSelected
         {
@@ -75,6 +83,7 @@ namespace Tempo.ViewModels
         {
             _preview = preview;
             OnPropertyChanged(nameof(DetailText));
+            OnPropertyChanged(nameof(SizeText));
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -127,12 +136,14 @@ namespace Tempo.ViewModels
         }
 
         public bool HasPreview => _preview != null;
+        public int SelectedCount => Rows.Count(r => r.IsSelected);
 
         // A preview is a contract for the exact selection scanned;
         // changing selection afterwards must force a fresh scan
         // instead of applying a stale preview.
         private void InvalidatePreview()
         {
+            OnPropertyChanged(nameof(SelectedCount));
             if (_preview == null) return;
             _preview = null;
             OnPropertyChanged(nameof(HasPreview));

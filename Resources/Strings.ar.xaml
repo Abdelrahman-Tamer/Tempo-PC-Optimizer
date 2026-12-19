@@ -538,4 +538,12 @@
     <system:String x:Key="OverviewTempoScore">نقاط Tempo</system:String>
     <system:String x:Key="OverviewBoosting">جارٍ العمل…</system:String>
     <system:String x:Key="OverviewBoosted">تم تعزيز الأداء</system:String>
+    <system:String x:Key="CleanerScanPreview">مسح / معاينة</system:String>
+    <system:String x:Key="CleanerGroupSystem">النظام</system:String>
+    <system:String x:Key="CleanerGroupBrowsers">المتصفحات</system:String>
+    <system:String x:Key="CleanerGroupUser">ملفاتك</system:String>
+    <system:String x:Key="CleanerDriveFreeFormat">{0:F1} GB متاحة من {1:F1} GB</system:String>
+    <system:String x:Key="CleanerCleanedInline">✓ تم تحرير المساحة</system:String>
+    <system:String x:Key="CleanerWorking">جارٍ العمل…</system:String>
+    <system:String x:Key="CleanerSelectedFormat">{0} محددة</system:String>
 </ResourceDictionary>

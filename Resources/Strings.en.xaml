@@ -538,4 +538,12 @@
     <system:String x:Key="OverviewTempoScore">Tempo score</system:String>
     <system:String x:Key="OverviewBoosting">Working…</system:String>
     <system:String x:Key="OverviewBoosted">Performance boosted</system:String>
+    <system:String x:Key="CleanerScanPreview">Scan / Preview</system:String>
+    <system:String x:Key="CleanerGroupSystem">System</system:String>
+    <system:String x:Key="CleanerGroupBrowsers">Browsers</system:String>
+    <system:String x:Key="CleanerGroupUser">Your files</system:String>
+    <system:String x:Key="CleanerDriveFreeFormat">{0:F1} GB free of {1:F1} GB</system:String>
+    <system:String x:Key="CleanerCleanedInline">✓ Space reclaimed</system:String>
+    <system:String x:Key="CleanerWorking">Working…</system:String>
+    <system:String x:Key="CleanerSelectedFormat">{0} selected</system:String>
 </ResourceDictionary>
