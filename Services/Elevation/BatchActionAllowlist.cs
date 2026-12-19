@@ -19,7 +19,8 @@ namespace Tempo.Services.Elevation
         BootStartupFolderApprovedSet,
         BootScheduledTaskSetEnabled,
         CleanSystemCategoryPurge,
-        CleanDismComponentCleanup
+        CleanDismComponentCleanup,
+        PrivacySystemTweakSet
     }
 
     public sealed class BatchStepException : Exception
@@ -60,6 +61,11 @@ namespace Tempo.Services.Elevation
             "clean.system-category.purge";
         public const string CleanDismActionId =
             "clean.dism.component-cleanup";
+        // Slice 5 privacy action, approved by the user 2026-12-19.
+        // Exactly one; closed 3-tweak target enum, hardcoded paths
+        // in the handler, fixed apply values, no free registry.
+        public const string PrivacySystemTweakActionId =
+            "privacy.system-tweak.set";
 
         private static readonly IReadOnlyDictionary<string, BatchActionId>
             ProductionActions = new Dictionary<string, BatchActionId>(
@@ -74,7 +80,9 @@ namespace Tempo.Services.Elevation
                 [CleanSystemPurgeActionId] =
                     BatchActionId.CleanSystemCategoryPurge,
                 [CleanDismActionId] =
-                    BatchActionId.CleanDismComponentCleanup
+                    BatchActionId.CleanDismComponentCleanup,
+                [PrivacySystemTweakActionId] =
+                    BatchActionId.PrivacySystemTweakSet
             };
 
         public static IReadOnlyCollection<string> ProductionActionIds
@@ -302,7 +310,8 @@ namespace Tempo.Services.Elevation
         public static IReadOnlyDictionary<string, IBatchActionHandler> Create(
             IRestorePointService? restorePoints = null,
             IEnumerable<IBatchActionHandler>? bootHandlers = null,
-            IEnumerable<IBatchActionHandler>? cleanerHandlers = null)
+            IEnumerable<IBatchActionHandler>? cleanerHandlers = null,
+            IEnumerable<IBatchActionHandler>? privacyHandlers = null)
         {
             var handler = new RestorePointBatchHandler(
                 restorePoints ?? new SystemRestorePointService());
@@ -321,6 +330,12 @@ namespace Tempo.Services.Elevation
                     .CleanerBatchHandlers.Create())
             {
                 handlers[cleanerHandler.ActionId] = cleanerHandler;
+            }
+            foreach (var privacyHandler in privacyHandlers
+                ?? Tempo.Services.Optimization.Privacy
+                    .PrivacyBatchHandlers.Create())
+            {
+                handlers[privacyHandler.ActionId] = privacyHandler;
             }
             return handlers;
         }

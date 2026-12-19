@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 using Tempo.Services.Elevation;
 using Tempo.Services.Optimization.Cleaner;
 using Tempo.Services.Optimization.Transactions;
@@ -203,6 +205,43 @@ namespace Tempo.Tests
         }
 
         [Fact]
+        public void PrivacyRegistryCodec_HighBit_RoundTripsInvariantUnderArabicCulture()
+        {
+            var previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("ar-EG");
+
+                string dword = WindowsPrivacyRegistryStore.EncodeValue(
+                    RegistryValueKind.DWord, -1);
+                string qword = WindowsPrivacyRegistryStore.EncodeValue(
+                    RegistryValueKind.QWord, -1L);
+
+                Assert.Equal("D:4294967295", dword);
+                Assert.Equal("Q:-1", qword);
+
+                var decodedDword =
+                    WindowsPrivacyRegistryStore.DecodeValue(dword);
+                Assert.Equal(RegistryValueKind.DWord, decodedDword.Kind);
+                Assert.Equal(-1, decodedDword.Value);
+
+                var decodedQword =
+                    WindowsPrivacyRegistryStore.DecodeValue(qword);
+                Assert.Equal(RegistryValueKind.QWord, decodedQword.Kind);
+                Assert.Equal(-1L, decodedQword.Value);
+
+                // Snapshots recorded by the pre-fix signed DWord
+                // reader must still roll back to the same bytes.
+                Assert.Equal(-1, WindowsPrivacyRegistryStore
+                    .DecodeValue("D:-1").Value);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+            }
+        }
+
+        [Fact]
         public void SystemPurge_RejectsFreePathUnknownCategoryAndRebootPending()
         {
             var reboot = new FakeRebootProbe { Pending = true };
@@ -301,10 +340,10 @@ namespace Tempo.Tests
         }
 
         [Fact]
-        public void ProductionRegistry_ExactlySixApprovedActions()
+        public void ProductionRegistry_ExactlySevenApprovedActions()
         {
             var ids = BatchActionAllowlist.ProductionActionIds;
-            Assert.Equal(6, ids.Count);
+            Assert.Equal(7, ids.Count);
             Assert.Contains(CleanerBatchHandlers.SystemPurgeActionId, ids);
             Assert.Contains(CleanerBatchHandlers.DismActionId, ids);
             Assert.DoesNotContain(ids, id => id.StartsWith(
