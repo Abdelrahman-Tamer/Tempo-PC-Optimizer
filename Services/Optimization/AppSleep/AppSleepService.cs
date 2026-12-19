@@ -12,9 +12,16 @@ namespace Tempo.Services.Optimization.AppSleep
         ProcessIdentity Identity, long WorkingSetBytes,
         bool CanSleep, string Reason);
 
+    /// <summary>EcoQoS read-back is version-sensitive: when the
+    /// original masks cannot be read, Wake honestly returns
+    /// control to Windows (0,0) instead of claiming exact
+    /// restore of an explicit state it never saw.</summary>
+    public enum EcoQoSState { UnknownSystemManaged, Eco, High }
+
     public sealed record SleepSnapshot(
         ProcessIdentity Identity, ProcessPriorityClass Priority,
-        uint EcoControlMask, uint EcoStateMask);
+        uint EcoControlMask, uint EcoStateMask,
+        EcoQoSState EcoState = EcoQoSState.UnknownSystemManaged);
 
     public sealed record SleepResult(
         bool Success, string? Error, SleepSnapshot? Snapshot = null);
@@ -28,6 +35,28 @@ namespace Tempo.Services.Optimization.AppSleep
         bool TryApply(ProcessIdentity identity,
             ProcessPriorityClass priority, uint ecoControl,
             uint ecoState, out string? error);
+        /// <summary>Read including whether EcoQoS masks are
+        /// trustworthy. Default: masks from TryRead are exact.</summary>
+        bool TryReadState(ProcessIdentity identity,
+            out ProcessPriorityClass priority, out uint ecoControl,
+            out uint ecoState, out bool ecoKnown, out string? error)
+        {
+            bool ok = TryRead(identity, out priority,
+                out ecoControl, out ecoState, out error);
+            ecoKnown = ok;
+            return ok;
+        }
+        /// <summary>Priority-only change (game AboveNormal must
+        /// not rewrite EcoQoS). Default preserves read masks.</summary>
+        bool TryApplyPriorityOnly(ProcessIdentity identity,
+            ProcessPriorityClass priority, out string? error)
+        {
+            if (!TryReadState(identity, out _, out uint c,
+                    out uint st, out bool known, out error))
+                return false;
+            return TryApply(identity, priority,
+                known ? c : 0, known ? st : 0, out error);
+        }
         int ForegroundPid { get; }
         int CurrentSessionId { get; }
         IReadOnlyList<(ProcessIdentity Identity, long WorkingSet)>
@@ -91,14 +120,16 @@ namespace Tempo.Services.Optimization.AppSleep
                 .ToList();
         }
 
-        internal string? RejectReason(ProcessIdentity identity)
+        internal string? RejectReason(ProcessIdentity identity,
+            bool allowForeground = false)
         {
             if (identity.Pid == Environment.ProcessId)
                 return "Tempo itself";
             if (identity.SessionId == 0
                 || identity.SessionId != _adapter.CurrentSessionId)
                 return "Other session";
-            if (identity.Pid == _adapter.ForegroundPid)
+            if (!allowForeground
+                && identity.Pid == _adapter.ForegroundPid)
                 return "Foreground app";
             if (string.IsNullOrWhiteSpace(identity.Path))
                 return "Unknown path";
@@ -125,14 +156,17 @@ namespace Tempo.Services.Optimization.AppSleep
             string? reject = RejectReason(identity);
             if (reject != null)
                 return new SleepResult(false, reject);
-            if (!_adapter.TryRead(identity, out var priority,
+            if (!_adapter.TryReadState(identity, out var priority,
                     out uint ecoControl, out uint ecoState,
-                    out string? error))
+                    out bool ecoKnown, out string? error))
                 return new SleepResult(false,
                     error ?? "Process state is not readable "
                     + "(elevated or exited).");
             var snapshot = new SleepSnapshot(identity, priority,
-                ecoControl, ecoState);
+                ecoKnown ? ecoControl : 0, ecoKnown ? ecoState : 0,
+                !ecoKnown ? EcoQoSState.UnknownSystemManaged
+                : (ecoControl & 1) != 0 && (ecoState & 1) != 0
+                    ? EcoQoSState.Eco : EcoQoSState.High);
             // EcoQoS on: control + state mask bit 0
             // (PROCESS_POWER_THROTTLING_EXECUTION_SPEED).
             if (!_adapter.TryApply(identity,
@@ -309,6 +343,84 @@ namespace Tempo.Services.Optimization.AppSleep
             }
         }
 
+        public bool TryReadState(ProcessIdentity identity,
+            out ProcessPriorityClass priority, out uint ecoControl,
+            out uint ecoState, out bool ecoKnown, out string? error)
+        {
+            priority = ProcessPriorityClass.Normal;
+            ecoControl = 0; ecoState = 0; ecoKnown = false;
+            try
+            {
+                using var process = Process.GetProcessById(identity.Pid);
+                if (!VerifyExact(process, identity, out error))
+                    return false;
+                priority = process.PriorityClass;
+                var info = new PowerThrottlingState { Version = 1 };
+                ecoKnown = GetProcessInformation(process.Handle,
+                    ProcessPowerThrottling, ref info,
+                    Marshal.SizeOf<PowerThrottlingState>());
+                if (ecoKnown)
+                {
+                    ecoControl = info.ControlMask;
+                    ecoState = info.StateMask;
+                }
+                error = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>Atomic two-step apply: EcoQoS first, then
+        /// priority; if priority fails, EcoQoS rolls back to the
+        /// captured original (or system-managed when unreadable),
+        /// so a failed apply never leaves a half-changed process
+        /// without a snapshot (Gemini Slice 7 note).</summary>
+        internal static bool ApplyAtomic(
+            Func<bool> setEco, Func<bool> setPriority,
+            Action rollbackEco, out string? error)
+        {
+            error = null;
+            if (!setEco())
+            {
+                error = "EcoQoS could not be set.";
+                return false;
+            }
+            try
+            {
+                if (setPriority()) return true;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                error = ex.Message;
+            }
+            rollbackEco();
+            error ??= "Priority could not be set; EcoQoS rolled back.";
+            return false;
+        }
+
+        public bool TryApplyPriorityOnly(ProcessIdentity identity,
+            ProcessPriorityClass priority, out string? error)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(identity.Pid);
+                if (!VerifyExact(process, identity, out error))
+                    return false;
+                process.PriorityClass = priority;
+                error = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
         public bool TryApply(ProcessIdentity identity,
             ProcessPriorityClass priority, uint ecoControl,
             uint ecoState, out string? error)
@@ -318,23 +430,36 @@ namespace Tempo.Services.Optimization.AppSleep
                 using var process = Process.GetProcessById(identity.Pid);
                 if (!VerifyExact(process, identity, out error))
                     return false;
-                process.PriorityClass = priority;
-                var info = new PowerThrottlingState
+                var original = new PowerThrottlingState
+                    { Version = 1 };
+                bool known = GetProcessInformation(process.Handle,
+                    ProcessPowerThrottling, ref original,
+                    Marshal.SizeOf<PowerThrottlingState>());
+                bool SetEco(uint c, uint st)
                 {
-                    Version = 1,
-                    ControlMask = ecoControl,
-                    StateMask = ecoState
-                };
-                if (!SetProcessInformation(process.Handle,
+                    var info = new PowerThrottlingState
+                    {
+                        Version = 1, ControlMask = c, StateMask = st
+                    };
+                    return SetProcessInformation(process.Handle,
                         ProcessPowerThrottling, ref info,
-                        Marshal.SizeOf<PowerThrottlingState>()))
-                {
-                    error = "EcoQoS could not be set (Win32 error "
-                        + Marshal.GetLastWin32Error() + ").";
-                    return false;
+                        Marshal.SizeOf<PowerThrottlingState>());
                 }
-                error = null;
-                return true;
+                bool ok = ApplyAtomic(
+                    () => SetEco(ecoControl, ecoState),
+                    () =>
+                    {
+                        process.PriorityClass = priority;
+                        return true;
+                    },
+                    () => SetEco(known ? original.ControlMask : 0,
+                        known ? original.StateMask : 0),
+                    out error);
+                if (!ok && error != null
+                    && error.StartsWith("EcoQoS"))
+                    error += " (Win32 error "
+                        + Marshal.GetLastWin32Error() + ")";
+                return ok;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

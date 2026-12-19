@@ -882,6 +882,7 @@
                                 </Border>
 
                                 <views:SmartCareView/>
+                                <views:GamingView/>
                                 <views:SmartCleanerView/>
                                 <views:PrivacyTweaksView/>
                                 <views:ServicesProfilesView/>
