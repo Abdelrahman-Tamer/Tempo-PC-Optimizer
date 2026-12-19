@@ -459,4 +459,23 @@
     <system:String x:Key="GamingPreviewReady">المعاينة جاهزة. مفيش حاجة اتغيرت لسه.</system:String>
     <system:String x:Key="GamingPreviewFirst">عاين الأول: فرق دقيق قبل البدء.</system:String>
     <system:String x:Key="GamingAboveWarn">AboveNormal ممكن يخنق الصوت والإدخال على أجهزة معينة. بيطبق على اللعبة دي بالضبط وبيسترجع عند الإيقاف. أكمل؟</system:String>
+    <system:String x:Key="WinGetTitle">مركز تطبيقات WinGet</system:String>
+    <system:String x:Key="WinGetDesc">ثبّت أساسيات مختارة بالمعرّف الدقيق، وحدّث أو احذف تطبيقات مكتشفة من مصدر winget فقط. لا بحث حر ولا تحديث الكل: اختر عمليات محددة، عاين، ثم طبّق بالتتابع. مكتبات التشغيل وVC++ وWebView2 وDefender والتعريفات لا تُحذف من هنا أبدًا.</system:String>
+    <system:String x:Key="WinGetConsent">أوافق على اتفاقيات مصدر وحزم winget للعمليات المختارة</system:String>
+    <system:String x:Key="WinGetInteractive">مثبّت تفاعلي (الافتراضي صامت)</system:String>
+    <system:String x:Key="WinGetRefresh">تحديث القائمة</system:String>
+    <system:String x:Key="WinGetPreview">معاينة</system:String>
+    <system:String x:Key="WinGetApply">تطبيق القائمة</system:String>
+    <system:String x:Key="WinGetCancel">إلغاء</system:String>
+    <system:String x:Key="WinGetCatalogTitle">الكتالوج (تثبيت بمعرّفات دقيقة)</system:String>
+    <system:String x:Key="WinGetUpgradesTitle">تحديثات متاحة (اختر كل واحد بنفسك)</system:String>
+    <system:String x:Key="WinGetInstalledTitle">المثبّت من winget (حذف)</system:String>
+    <system:String x:Key="WinGetMissing">لم يتم العثور على winget. ثبّت App Installer من Microsoft Store ثم حدّث. Tempo لا يثبّت winget بنفسه أبدًا.</system:String>
+    <system:String x:Key="WinGetConsentFirst">winget متاح. وافق على الاتفاقيات لفحص التطبيقات المثبتة والتحديثات.</system:String>
+    <system:String x:Key="WinGetConsentBlock">محظور: يلزم موافقة صريحة على اتفاقيات المصدر والحزم أولًا.</system:String>
+    <system:String x:Key="WinGetSelectFirst">اختر عمليات محددة أولًا. لا يوجد تحديث للكل.</system:String>
+    <system:String x:Key="WinGetPreviewReady">المعاينة جاهزة. لم يتغير شيء بعد.</system:String>
+    <system:String x:Key="WinGetPreviewFirst">عاين أولًا: عمليات محددة قبل التطبيق.</system:String>
+    <system:String x:Key="WinGetUninstallWarn">الحذف لا يمكن التراجع عنه وقد يزيل بيانات التطبيق. متابعة؟</system:String>
+    <system:String x:Key="TxTitleWinGetHub">عمليات مركز WinGet</system:String>
 </ResourceDictionary>

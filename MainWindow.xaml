@@ -883,6 +883,7 @@
 
                                 <views:SmartCareView/>
                                 <views:GamingView/>
+                                <views:WinGetHubView/>
                                 <views:SmartCleanerView/>
                                 <views:PrivacyTweaksView/>
                                 <views:ServicesProfilesView/>

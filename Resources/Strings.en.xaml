@@ -459,4 +459,23 @@
     <system:String x:Key="GamingPreviewReady">Preview ready. Nothing changed yet.</system:String>
     <system:String x:Key="GamingPreviewFirst">Preview first: exact diff before starting.</system:String>
     <system:String x:Key="GamingAboveWarn">AboveNormal can starve audio/input on some systems. It applies only to this exact game and restores on stop. Continue?</system:String>
+    <system:String x:Key="WinGetTitle">WinGet App Hub</system:String>
+    <system:String x:Key="WinGetDesc">Install curated essentials by exact ID, upgrade or uninstall discovered winget-source apps. No free search, no upgrade-all: select exact operations, preview, then apply sequentially. Runtimes, VC++, WebView2, Defender and drivers can never be uninstalled here.</system:String>
+    <system:String x:Key="WinGetConsent">I accept the winget source and package agreements for selected operations</system:String>
+    <system:String x:Key="WinGetInteractive">Interactive installer (default is silent)</system:String>
+    <system:String x:Key="WinGetRefresh">Refresh</system:String>
+    <system:String x:Key="WinGetPreview">Preview</system:String>
+    <system:String x:Key="WinGetApply">Apply queue</system:String>
+    <system:String x:Key="WinGetCancel">Cancel</system:String>
+    <system:String x:Key="WinGetCatalogTitle">Catalog (install, exact IDs)</system:String>
+    <system:String x:Key="WinGetUpgradesTitle">Upgrades available (select individually)</system:String>
+    <system:String x:Key="WinGetInstalledTitle">Installed from winget (uninstall)</system:String>
+    <system:String x:Key="WinGetMissing">winget was not found. Install App Installer from the Microsoft Store, then refresh. Tempo never installs winget itself.</system:String>
+    <system:String x:Key="WinGetConsentFirst">winget is available. Accept the agreements consent to scan installed apps and upgrades.</system:String>
+    <system:String x:Key="WinGetConsentBlock">Blocked: explicit consent to source/package agreements is required first.</system:String>
+    <system:String x:Key="WinGetSelectFirst">Select exact operations first. There is no upgrade-all.</system:String>
+    <system:String x:Key="WinGetPreviewReady">Preview ready. Nothing changed yet.</system:String>
+    <system:String x:Key="WinGetPreviewFirst">Preview first: exact operations before applying.</system:String>
+    <system:String x:Key="WinGetUninstallWarn">Uninstall is irreversible and may remove app data. Continue?</system:String>
+    <system:String x:Key="TxTitleWinGetHub">WinGet App Hub operations</system:String>
 </ResourceDictionary>
