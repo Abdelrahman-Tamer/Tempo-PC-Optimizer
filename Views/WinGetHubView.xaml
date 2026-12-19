@@ -1,0 +1,116 @@
+<UserControl x:Class="Tempo.Views.WinGetHubView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}"
+            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+        <StackPanel>
+            <TextBlock Text="{DynamicResource WinGetTitle}"
+                       Foreground="{StaticResource TextPrimary}" FontSize="12"
+                       FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{DynamicResource WinGetDesc}"
+                       Foreground="{StaticResource TextSecondary}" FontSize="11"
+                       TextWrapping="Wrap" Margin="0,2,0,8"/>
+            <CheckBox x:Name="ChkConsent" Content="{DynamicResource WinGetConsent}"
+                      MinHeight="44" Margin="0,0,0,4" Click="Option_Click"
+                      Foreground="{StaticResource TextPrimary}"/>
+            <CheckBox x:Name="ChkInteractive" Content="{DynamicResource WinGetInteractive}"
+                      MinHeight="44" Margin="0,0,0,8" Click="Option_Click"
+                      Foreground="{StaticResource TextPrimary}"/>
+            <WrapPanel Margin="0,0,0,8">
+                <Button Style="{StaticResource ActionBtnStencil}"
+                        Content="{DynamicResource WinGetRefresh}" Padding="10,4"
+                        MinHeight="44" MinWidth="44" Margin="0,0,6,6"
+                        Click="BtnRefresh_Click"/>
+                <Button Style="{StaticResource ActionBtnStencil}"
+                        Content="{DynamicResource WinGetPreview}" Padding="10,4"
+                        MinHeight="44" MinWidth="44" Margin="0,0,6,6"
+                        Click="BtnPreview_Click"/>
+                <Button Style="{StaticResource ActionBtnWarningStencil}"
+                        Content="{DynamicResource WinGetApply}" Padding="10,4"
+                        MinHeight="44" MinWidth="44" Margin="0,0,6,6"
+                        Click="BtnApply_Click"/>
+                <Button Style="{StaticResource ActionBtnStencil}"
+                        Content="{DynamicResource WinGetCancel}" Padding="10,4"
+                        MinHeight="44" MinWidth="44" Margin="0,0,6,6"
+                        Click="BtnCancel_Click"/>
+            </WrapPanel>
+            <TextBlock Text="{DynamicResource WinGetCatalogTitle}"
+                       Foreground="{StaticResource TextPrimary}" FontSize="11"
+                       FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4"/>
+            <ItemsControl x:Name="CatalogList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                      MinWidth="44" MinHeight="44" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextPrimary}"
+                                           FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Detail}" Foreground="{StaticResource TextMuted}"
+                                           FontSize="10" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{DynamicResource WinGetUpgradesTitle}"
+                       Foreground="{StaticResource TextPrimary}" FontSize="11"
+                       FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,4"/>
+            <ItemsControl x:Name="UpgradeList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                      MinWidth="44" MinHeight="44" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextPrimary}"
+                                           FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Detail}" Foreground="{StaticResource TextMuted}"
+                                           FontSize="10" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{DynamicResource WinGetInstalledTitle}"
+                       Foreground="{StaticResource TextPrimary}" FontSize="11"
+                       FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,4"/>
+            <ItemsControl x:Name="InstalledList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                      MinWidth="44" MinHeight="44" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextPrimary}"
+                                           FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Detail}" Foreground="{StaticResource TextMuted}"
+                                           FontSize="10" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Name="TxtWinGetPreview" Foreground="{StaticResource TextSecondary}"
+                       FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            <TextBlock x:Name="TxtWinGetStatus" Foreground="{StaticResource TextMuted}"
+                       FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <TextBox x:Name="TxtWinGetLog" IsReadOnly="True" MinHeight="44" MaxHeight="160"
+                     Margin="0,8,0,0" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     FontFamily="Consolas" FontSize="10"/>
+        </StackPanel>
+    </Border>
+</UserControl>
