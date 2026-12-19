@@ -111,7 +111,7 @@ namespace Tempo.Tests
                 "TempoSegmentedButton", "TempoSecondaryButton",
             })
                 Assert.Contains("x:Key=\"" + key + "\"", controls);
-            Assert.Contains("Height=\"32\"", controls);
+            Assert.Contains("Property=\"Height\" Value=\"32\"", controls);
             Assert.DoesNotContain("Value=\"12.5\"", controls);
             Assert.DoesNotContain("Value=\"13.5\"", controls);
             Assert.DoesNotContain("Value=\"10.5\"", controls);
