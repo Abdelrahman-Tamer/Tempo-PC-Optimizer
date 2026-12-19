@@ -176,6 +176,12 @@
         "dependencies": {
           "runtime.native.System.IO.Ports": "10.0.3"
         }
+      },
+      "tempo.elevation.core": {
+        "type": "Project",
+        "dependencies": {
+          "System.Management": "[10.0.11, )"
+        }
       }
     },
     "net10.0-windows7.0/win-x64": {

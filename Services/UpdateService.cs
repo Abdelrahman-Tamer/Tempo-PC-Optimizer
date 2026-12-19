@@ -483,11 +483,13 @@ namespace Tempo.Services
             string? actualPublisher,
             bool signatureValid)
         {
+            // Slice 12: exact publisher only. Substring matching let
+            // "SignPath Foundation Evil LLC" pass; it is gone.
             bool publisherMatches = signatureValid
                 && !string.IsNullOrWhiteSpace(expectedPublisher)
                 && !string.IsNullOrWhiteSpace(actualPublisher)
-                && (string.Equals(actualPublisher.Trim(), expectedPublisher.Trim(), StringComparison.OrdinalIgnoreCase)
-                    || actualPublisher.Contains(expectedPublisher.Trim(), StringComparison.OrdinalIgnoreCase));
+                && string.Equals(actualPublisher.Trim(),
+                    expectedPublisher.Trim(), StringComparison.Ordinal);
 
             if (publisherMatches)
             {
@@ -648,8 +650,17 @@ namespace Tempo.Services
 
             settings ??= UpdateSettings.Load();
             var (signatureValid, publisher) = VerifyAuthenticode(resolvedPath);
+#if TEMPO_ENFORCE_SIGNING
+            // Signed build: settings (user-writable) cannot downgrade
+            // the gate or change the expected publisher.
+            var gate = EvaluateAuthenticodeGate(
+                AuthenticodeGateMode.Enforce,
+                Elevation.HelperTrust.ExpectedPublisher,
+                publisher, signatureValid);
+#else
             var gate = EvaluateAuthenticodeGate(
                 settings.AuthenticodeGate, settings.ExpectedPublisher, publisher, signatureValid);
+#endif
             if (!gate.Allowed)
             {
                 return UpdateInstallStatus.AuthenticodeRejected;

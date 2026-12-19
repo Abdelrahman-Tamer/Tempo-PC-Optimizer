@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings><LangVersion>13</LangVersion>
+    <AssemblyName>Tempo.ElevatedHelper</AssemblyName><Product>Tempo PC Optimizer</Product>
+    <Company>Eng. Abdelrahman Emam</Company><Version>2.2.8</Version>
+    <AssemblyVersion>2.2.8.0</AssemblyVersion><FileVersion>2.2.8.0</FileVersion>
+  <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Tempo.Elevation.Core\Tempo.Elevation.Core.csproj" /></ItemGroup>
+</Project>

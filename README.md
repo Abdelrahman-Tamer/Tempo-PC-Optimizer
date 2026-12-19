@@ -155,7 +155,7 @@ dotnet publish Tempo.csproj -c Release -r win-x64 --self-contained false -o publ
 
 ### Code Signing Status
 
-> **⚠️ Current builds are unsigned.** Windows SmartScreen may display a "Windows protected your PC" warning on first run. This is expected for open-source software without an Extended Validation (EV) code-signing certificate. See [`docs/SIGNING.md`](docs/SIGNING.md) for the signing roadmap.
+> **⚠️ Current builds are unsigned.** Windows SmartScreen may display a "Windows protected your PC" warning on first run. See the [Code Signing Policy](CODE_SIGNING_POLICY.md): when SignPath signing is active, the publisher will be **SignPath Foundation** and releases will say so explicitly. System actions require the installed build in Program Files; the portable copy cannot elevate.
 
 ### VirusTotal
 

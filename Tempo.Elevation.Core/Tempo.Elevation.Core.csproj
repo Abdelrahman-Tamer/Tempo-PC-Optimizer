@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings><LangVersion>13</LangVersion>
+    <AssemblyName>Tempo.Elevation.Core</AssemblyName><Product>Tempo PC Optimizer</Product>
+    <Company>Eng. Abdelrahman Emam</Company><Version>2.2.8</Version>
+    <AssemblyVersion>2.2.8.0</AssemblyVersion><FileVersion>2.2.8.0</FileVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Services\Elevation\BatchActionAllowlist.cs" Link="BatchActionAllowlist.cs" />
+    <Compile Include="..\Services\Elevation\BatchPlanContract.cs" Link="BatchPlanContract.cs" />
+    <Compile Include="..\Services\Elevation\BatchPlanStore.cs" Link="BatchPlanStore.cs" />
+    <Compile Include="..\Services\Elevation\BatchElevatedRunner.cs" Link="BatchElevatedRunner.cs" />
+    <Compile Include="..\Services\ElevatedIpcChannel.cs" Link="ElevatedIpcChannel.cs" />
+    <Compile Include="..\Services\Optimization\Transactions\TransactionModels.cs" Link="TransactionModels.cs" />
+    <Compile Include="..\Services\Optimization\Transactions\SystemRestorePointService.cs" Link="SystemRestorePointService.cs" />
+    <Compile Include="..\Services\Optimization\Boot\BootEntryModels.cs" Link="BootEntryModels.cs" />
+    <Compile Include="..\Services\Optimization\Boot\BootSources.cs" Link="BootSources.cs" />
+    <Compile Include="..\Services\Optimization\Boot\BootBatchHandlers.cs" Link="BootBatchHandlers.cs" />
+    <Compile Include="..\Services\Optimization\Cleaner\CleanerModels.cs" Link="CleanerModels.cs" />
+    <Compile Include="..\Services\Optimization\Cleaner\CleanerCatalog.cs" Link="CleanerCatalog.cs" />
+    <Compile Include="..\Services\Optimization\Cleaner\BrowserProfileDiscovery.cs" Link="BrowserProfileDiscovery.cs" />
+    <Compile Include="..\Services\Optimization\Cleaner\CleanerBatchHandlers.cs" Link="CleanerBatchHandlers.cs" />
+    <Compile Include="..\Services\Optimization\Privacy\TweakCatalog.cs" Link="TweakCatalog.cs" />
+    <Compile Include="..\Services\Optimization\Privacy\PrivacyBatchHandlers.cs" Link="PrivacyBatchHandlers.cs" />
+    <Compile Include="..\Services\Optimization\Services\ServiceCatalog.cs" Link="ServiceCatalog.cs" />
+    <Compile Include="..\Services\Optimization\Services\ServiceBatchHandlers.cs" Link="ServiceBatchHandlers.cs" />
+      <Compile Include="..\Services\Optimization\Boot\BootCommandParser.cs" Link="BootCommandParser.cs" />
+      <Compile Include="..\Services\Optimization\Boot\BootClassifier.cs" Link="BootClassifier.cs" />
+      <Compile Include="..\Services\Optimization\Cleaner\CleanerScanner.cs" Link="CleanerScanner.cs" />
+      <Compile Include="..\Services\Optimization\Cleaner\PrivacyTraces.cs" Link="PrivacyTraces.cs" />
+  </ItemGroup>
+  <ItemGroup><PackageReference Include="System.Management" Version="10.0.11" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Tempo.Tests" /><InternalsVisibleTo Include="Tempo" /></ItemGroup>
+</Project>

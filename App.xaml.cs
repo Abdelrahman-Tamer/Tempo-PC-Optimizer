@@ -87,39 +87,6 @@ namespace Tempo
             }
         }
 
-        private static void HandleElevatedChildCommand(string[] args)
-        {
-            if (!IsAdministrator())
-            {
-                Environment.Exit(10); // Distinct exit code: Not Administrator
-            }
-
-            // Strict argument counts for every helper command (P1 #8):
-            // extra arguments are rejected, never ignored.
-            if (!ElevatedHelperValidation.HasValidArgumentCount(args))
-            {
-                Environment.Exit(11); // Invalid argument count
-            }
-
-            string command = args[0];
-            if (command.Equals("--run-batch", StringComparison.OrdinalIgnoreCase))
-            {
-                // GUID + plan hash only (validated above); all batch
-                // logic and the action allowlist live in
-                // Services/Elevation, not in this God class.
-                if (!ElevatedIpcChannel.TryParseCorrelationId(args[1], out Guid planId))
-                {
-                    Environment.Exit(12);
-                }
-                Environment.Exit(BatchElevatedRunner.Run(planId, args[2]));
-            }
-            else if (command.Equals("--init-batch-channel", StringComparison.OrdinalIgnoreCase))
-            {
-                Environment.Exit(BatchElevatedRunner.RunInitChannel());
-            }
-            Environment.Exit(1);
-        }
-
         private static void RunSmartCareScanReminder()
         {
             try
@@ -169,12 +136,8 @@ namespace Tempo
             if (e.Args.Length > 0)
             {
                 string firstArg = e.Args[0];
-                if (firstArg.Equals("--run-batch", StringComparison.OrdinalIgnoreCase) ||
-                    firstArg.Equals("--init-batch-channel", StringComparison.OrdinalIgnoreCase))
-                {
-                    HandleElevatedChildCommand(e.Args);
-                    return;
-                }
+                // Slice 12: Tempo.exe never runs elevated commands;
+                // Elevated commands belong to the separate helper exe.
                 if (firstArg.StartsWith("--", StringComparison.Ordinal))
                 {
                     // Slice 11: legacy elevated commands retired.

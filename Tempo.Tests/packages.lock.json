@@ -264,6 +264,13 @@
         "type": "Project",
         "dependencies": {
           "LibreHardwareMonitorLib": "[0.9.6, )",
+          "System.Management": "[10.0.11, )",
+          "Tempo.Elevation.Core": "[2.2.8, )"
+        }
+      },
+      "tempo.elevation.core": {
+        "type": "Project",
+        "dependencies": {
           "System.Management": "[10.0.11, )"
         }
       }
