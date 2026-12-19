@@ -195,8 +195,8 @@ namespace Tempo.Services.Optimization.Cleaner
             IRecycleBinAdapter? recycleBin = null,
             IRebootPendingProbe? rebootProbe = null,
             PrivacyTraces? privacy = null,
-            IDevToolProcessProbe? devProbe = null,
-            Func<DateTimeOffset>? clock = null)
+            Func<DateTimeOffset>? clock = null,
+            IDevToolProcessProbe? devProbe = null)
         {
             _catalog = catalog ?? new CleanerCatalog();
             _browserProbe = browserProbe ?? new WindowsBrowserProcessProbe();

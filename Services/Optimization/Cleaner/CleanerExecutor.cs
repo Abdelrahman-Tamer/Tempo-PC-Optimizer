@@ -40,8 +40,8 @@ namespace Tempo.Services.Optimization.Cleaner
             IBrowserProcessProbe? browserProbe = null,
             IRecycleBinAdapter? recycleBin = null,
             PrivacyTraces? privacy = null,
-            IDevToolProcessProbe? devProbe = null,
-            Func<DateTimeOffset>? clock = null)
+            Func<DateTimeOffset>? clock = null,
+            IDevToolProcessProbe? devProbe = null)
         {
             _privacy = privacy ?? new PrivacyTraces();
             _engine = engine ?? new OptimizationTransactionEngine(
