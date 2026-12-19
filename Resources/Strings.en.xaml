@@ -491,10 +491,10 @@
     <system:String x:Key="BenchExport">Export JSON</system:String>
     <system:String x:Key="BenchDelete">Delete selected</system:String>
     <system:String x:Key="HubSmartCare">Smart Care</system:String>
-    <system:String x:Key="HubCleanBoot">Clean & Boot</system:String>
-    <system:String x:Key="HubPrivacyServices">Privacy & Services</system:String>
-    <system:String x:Key="HubGamingSleep">Gaming & Sleep</system:String>
+    <system:String x:Key="HubCleanBoot">Clean &amp; Boot</system:String>
+    <system:String x:Key="HubPrivacyServices">Privacy &amp; Services</system:String>
+    <system:String x:Key="HubGamingSleep">Gaming &amp; Sleep</system:String>
     <system:String x:Key="HubApps">Apps</system:String>
-    <system:String x:Key="HubBenchmarksHistory">Benchmarks & History</system:String>
-    <system:String x:Key="HubSystemSettings">System & Settings</system:String>
+    <system:String x:Key="HubBenchmarksHistory">Benchmarks &amp; History</system:String>
+    <system:String x:Key="HubSystemSettings">System &amp; Settings</system:String>
 </ResourceDictionary>
