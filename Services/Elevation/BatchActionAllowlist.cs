@@ -192,6 +192,20 @@ namespace Tempo.Services.Elevation
                 if (normalized.Contains(fragment, StringComparison.Ordinal))
                     return true;
             }
+            // Separator-insensitive pass so "disable-defender" and
+            // "disable_defender" cannot slip past "disabledefender".
+            string compact = new string(normalized
+                .Where(char.IsAsciiLetterOrDigit).ToArray());
+            foreach (string banned in new[]
+                     {
+                         "disabledefender", "disablewindowsupdate",
+                         "disablefirewall", "registrycleaner",
+                         "windowsdefender", "pagefile"
+                     })
+            {
+                if (compact.Contains(banned, StringComparison.Ordinal))
+                    return true;
+            }
             // Service names match as whole tokens so a future legitimate
             // target containing a service name as a substring of a longer
             // word is not blocked, while "WinDefend", "service:WinDefend"
