@@ -884,6 +884,7 @@
                                 <views:SmartCareView/>
                                 <views:GamingView/>
                                 <views:WinGetHubView/>
+                                <views:BenchmarksView/>
                                 <views:SmartCleanerView/>
                                 <views:PrivacyTweaksView/>
                                 <views:ServicesProfilesView/>

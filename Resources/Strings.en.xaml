@@ -478,4 +478,16 @@
     <system:String x:Key="WinGetPreviewFirst">Preview first: exact operations before applying.</system:String>
     <system:String x:Key="WinGetUninstallWarn">Uninstall is irreversible and may remove app data. Continue?</system:String>
     <system:String x:Key="TxTitleWinGetHub">WinGet App Hub operations</system:String>
+    <system:String x:Key="BenchTitle">Honest Benchmarks</system:String>
+    <system:String x:Key="BenchDesc">Real measurements only: boot Event 100, 10s idle footprint, observed disk space, optional launch timer. No score, no estimated totals; missing data stays missing and regressions are shown plainly. Background = user session, no visible window, excluding Tempo (shown separately).</system:String>
+    <system:String x:Key="BenchBoot">Capture boot</system:String>
+    <system:String x:Key="BenchIdle">Capture idle (10s)</system:String>
+    <system:String x:Key="BenchDisk">Capture disk</system:String>
+    <system:String x:Key="BenchCancel">Cancel</system:String>
+    <system:String x:Key="BenchLaunchTitle">Launch timer (full exe path; cache state unknown, median of runs)</system:String>
+    <system:String x:Key="BenchLaunch">Time launch</system:String>
+    <system:String x:Key="BenchCompare">Compare B → A</system:String>
+    <system:String x:Key="BenchPin">Pin/unpin</system:String>
+    <system:String x:Key="BenchExport">Export JSON</system:String>
+    <system:String x:Key="BenchDelete">Delete selected</system:String>
 </ResourceDictionary>

@@ -478,4 +478,16 @@
     <system:String x:Key="WinGetPreviewFirst">عاين أولًا: عمليات محددة قبل التطبيق.</system:String>
     <system:String x:Key="WinGetUninstallWarn">الحذف لا يمكن التراجع عنه وقد يزيل بيانات التطبيق. متابعة؟</system:String>
     <system:String x:Key="TxTitleWinGetHub">عمليات مركز WinGet</system:String>
+    <system:String x:Key="BenchTitle">قياسات صادقة</system:String>
+    <system:String x:Key="BenchDesc">قياسات حقيقية فقط: إقلاع Event 100، بصمة خمول 10 ثوانٍ، مساحة قرص ملاحظة، ومؤقت تشغيل اختياري. لا نتيجة مجمعة ولا أرقام تقديرية؛ البيانات الناقصة تظل ناقصة والتراجع يظهر بوضوح. الخلفية = جلسة المستخدم بلا نافذة ظاهرة مع استبعاد Tempo (يُعرض منفصلًا).</system:String>
+    <system:String x:Key="BenchBoot">التقاط الإقلاع</system:String>
+    <system:String x:Key="BenchIdle">التقاط الخمول (10 ثوانٍ)</system:String>
+    <system:String x:Key="BenchDisk">التقاط القرص</system:String>
+    <system:String x:Key="BenchCancel">إلغاء</system:String>
+    <system:String x:Key="BenchLaunchTitle">مؤقت التشغيل (مسار exe كامل؛ حالة الكاش غير معروفة، وسيط المحاولات)</system:String>
+    <system:String x:Key="BenchLaunch">قياس التشغيل</system:String>
+    <system:String x:Key="BenchCompare">مقارنة B ← A</system:String>
+    <system:String x:Key="BenchPin">تثبيت/إلغاء</system:String>
+    <system:String x:Key="BenchExport">تصدير JSON</system:String>
+    <system:String x:Key="BenchDelete">حذف المحدد</system:String>
 </ResourceDictionary>
