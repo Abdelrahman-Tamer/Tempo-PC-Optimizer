@@ -7,6 +7,7 @@ using Tempo.Services.Elevation;
 using Tempo.Services.Optimization.Boot;
 using Tempo.Services.Optimization.Cleaner;
 using Tempo.Services.Optimization.Privacy;
+using Tempo.Services.Optimization.Services;
 using Tempo.Services.Optimization.Transactions;
 
 namespace Tempo.ViewModels
@@ -24,8 +25,10 @@ namespace Tempo.ViewModels
             _engine = engine ?? new OptimizationTransactionEngine(
                 System.Linq.Enumerable.Concat(
                     System.Linq.Enumerable.Concat(
-                        BootStateRestorers.CreateAll(),
-                        PrivacyStateRestorers.CreateAll()),
+                        System.Linq.Enumerable.Concat(
+                            BootStateRestorers.CreateAll(),
+                            PrivacyStateRestorers.CreateAll()),
+                        ServiceStateRestorers.CreateAll()),
                     new[] { new PrivacyTraces().CreateRestorer() }));
         }
 
