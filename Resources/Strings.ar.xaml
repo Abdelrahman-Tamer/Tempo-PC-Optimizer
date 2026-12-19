@@ -528,4 +528,9 @@
     <system:String x:Key="ShellMinimize">تصغير</system:String>
     <system:String x:Key="ShellClose">إغلاق</system:String>
     <system:String x:Key="ShellToolbar">الشريط المصغر</system:String>
+    <system:String x:Key="ShellProtection">الحماية</system:String>
+    <system:String x:Key="ShellStorage">التخزين</system:String>
+    <system:String x:Key="ShellToolbox">الأدوات</system:String>
+    <system:String x:Key="ShellBack">رجوع</system:String>
+    <system:String x:Key="ShellTheme">تبديل الفاتح / الداكن</system:String>
 </ResourceDictionary>

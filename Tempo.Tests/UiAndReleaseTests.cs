@@ -393,14 +393,37 @@ https://example.com/download
         [Fact]
         public void MainWindow_DynamicResourceStrings_AllExistInLocalizationDictionaries()
         {
-            string mwPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "MainWindow.xaml");
-            string enPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "Resources", "Strings.en.xaml");
+            string repoRoot = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", ".."));
+            string mwPath = Path.Combine(repoRoot, "MainWindow.xaml");
+            string enPath = Path.Combine(repoRoot, "Resources", "Strings.en.xaml");
+            string arPath = Path.Combine(repoRoot, "Resources", "Strings.ar.xaml");
 
             Assert.True(File.Exists(mwPath), $"MainWindow.xaml must exist at {mwPath}");
             Assert.True(File.Exists(enPath), $"Strings.en.xaml must exist at {enPath}");
+            Assert.True(File.Exists(arPath), $"Strings.ar.xaml must exist at {arPath}");
 
             var keyRegex = new System.Text.RegularExpressions.Regex(@"x:Key=""([^""]+)""", System.Text.RegularExpressions.RegexOptions.Compiled);
             var enKeys = keyRegex.Matches(File.ReadAllText(enPath)).Select(m => m.Groups[1].Value).ToHashSet();
+            var arKeys = keyRegex.Matches(File.ReadAllText(arPath)).Select(m => m.Groups[1].Value).ToHashSet();
+
+            // Theme/control dictionaries legitimately provide DynamicResource
+            // brushes, colors, and styles (for example AppBackground and
+            // TempoBorder). Those keys are not localization strings, so do
+            // not require them in Strings.*.xaml.
+            var themeControlKeys = new HashSet<string>();
+            foreach (string resourceName in new[]
+            {
+                "Theme.xaml",
+                "Theme.Light.xaml",
+                "Theme.Dark.xaml",
+                "Controls.xaml",
+            })
+            {
+                string resourcePath = Path.Combine(repoRoot, "Resources", resourceName);
+                Assert.True(File.Exists(resourcePath), $"{resourceName} must exist at {resourcePath}");
+                foreach (System.Text.RegularExpressions.Match match in keyRegex.Matches(File.ReadAllText(resourcePath)))
+                    themeControlKeys.Add(match.Groups[1].Value);
+            }
 
             string xaml = File.ReadAllText(mwPath);
             var dynRegex = new System.Text.RegularExpressions.Regex(@"DynamicResource\s+([A-Za-z0-9_]+)", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -408,6 +431,7 @@ https://example.com/download
 
             // Ignore brushes, colors, fonts, styles, and internal XAML keys
             var stringDynKeys = dynKeys.Where(k =>
+                !themeControlKeys.Contains(k) &&
                 !k.EndsWith("Brush", StringComparison.OrdinalIgnoreCase) &&
                 !k.EndsWith("Color", StringComparison.OrdinalIgnoreCase) &&
                 !k.EndsWith("Style", StringComparison.OrdinalIgnoreCase) &&
@@ -416,7 +440,9 @@ https://example.com/download
                 !k.Contains("Glow", StringComparison.OrdinalIgnoreCase) &&
                 !k.Contains("Shadow", StringComparison.OrdinalIgnoreCase)).ToList();
 
-            var missing = stringDynKeys.Where(k => !enKeys.Contains(k)).ToList();
+            var missing = stringDynKeys
+                .Where(k => !enKeys.Contains(k) || !arKeys.Contains(k))
+                .ToList();
             Assert.Empty(missing);
         }
 

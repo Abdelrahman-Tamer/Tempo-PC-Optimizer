@@ -1,0 +1,30 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="BgDark" Color="#F3F5F9"/>
+    <SolidColorBrush x:Key="AppBackground" Color="#F3F5F9"/>
+    <SolidColorBrush x:Key="RailBackground" Color="#EAEFF6"/>
+    <SolidColorBrush x:Key="SurfaceLow" Color="#EAEFF6"/>
+    <SolidColorBrush x:Key="SurfaceContainer" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SurfaceHigh" Color="#F8FAFC"/>
+    <SolidColorBrush x:Key="CardHover" Color="#F8FAFC"/>
+    <SolidColorBrush x:Key="SurfaceHighest" Color="#E2E8F0"/>
+    <SolidColorBrush x:Key="BorderMuted" Color="#E2E8F0"/>
+    <SolidColorBrush x:Key="TempoBorder" Color="#E2E8F0"/>
+    <SolidColorBrush x:Key="BorderLight" Color="#CBD5E1"/>
+    <SolidColorBrush x:Key="PrimaryCobalt" Color="#2563EB"/>
+    <SolidColorBrush x:Key="Accent" Color="#2563EB"/>
+    <SolidColorBrush x:Key="PrimaryCobaltHover" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="AccentHover" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="PrimaryAccent" Color="#2563EB"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#DBEAFE"/>
+    <SolidColorBrush x:Key="TealHealth" Color="#0D9488"/>
+    <SolidColorBrush x:Key="Success" Color="#0D9488"/>
+    <SolidColorBrush x:Key="AmberWarn" Color="#D97706"/>
+    <SolidColorBrush x:Key="Warning" Color="#D97706"/>
+    <SolidColorBrush x:Key="RedAlert" Color="#DC2626"/>
+    <SolidColorBrush x:Key="Danger" Color="#DC2626"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#0F172A"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#475569"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#64748B"/>
+</ResourceDictionary>
