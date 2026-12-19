@@ -1452,37 +1452,7 @@
                                     </Grid>
                                 </Border>
 
-                                <!-- Startup Apps Manager: Grouped by Sensitivity -->
-                                <!-- Group 1: Security & Essential Services -->
-                                <Border x:Name="BorderStartupSecurityApps" Background="{StaticResource SurfaceContainer}" BorderBrush="#55FFB77D" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,8">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource SettingsStartupSecurityGroup}" Foreground="#FFB77D" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                <Border Background="#20FFB77D" BorderBrush="#50FFB77D" BorderThickness="1" CornerRadius="3" Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock x:Name="TxtSecurityAppsCount" Text="0" Foreground="#FFB77D" FontSize="9" FontWeight="Bold" FontFamily="Consolas, monospace"/>
-                                                </Border>
-                                            </StackPanel>
-                                        </Grid>
-                                        <ItemsControl x:Name="ListStartupSecurityApps" ItemTemplate="{StaticResource StartupAppItemTemplate}"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- Group 2: Regular User Startup Applications -->
-                                <Border x:Name="BorderStartupRegularApps" Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,8">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource SettingsStartupRegularGroup}" Foreground="{StaticResource TextPrimary}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                <Border Background="#161922" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="3" Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock x:Name="TxtRegularAppsCount" Text="0" Foreground="{StaticResource TextSecondary}" FontSize="9" FontWeight="Bold" FontFamily="Consolas, monospace"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <Button Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource BtnOpenWindowsStartup}" HorizontalAlignment="Right" Click="BtnOpenStartupSettings_Click"/>
-                                        </Grid>
-                                        <ItemsControl x:Name="ListStartupRegularApps" ItemTemplate="{StaticResource StartupAppItemTemplate}"/>
-                                    </StackPanel>
-                                </Border>
+                                <views:BootInspectorView/>
 
                                 <!-- Updates Section (فحص وإدارة التحديثات) -->
                                 <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">

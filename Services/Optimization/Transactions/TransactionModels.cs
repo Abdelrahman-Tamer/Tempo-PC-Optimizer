@@ -148,6 +148,19 @@ namespace Tempo.Services.Optimization.Transactions
         Task<RestoreEntryResult> RestoreAsync(StateChangeEntry entry, CancellationToken ct);
     }
 
+    /// <summary>Restorer that must restore several entries in one
+    /// external operation (e.g. one UAC prompt for all system-scope
+    /// boot entries). The engine calls it once per transaction with
+    /// every pending entry of the group, in reverse order.</summary>
+    public interface IGroupedStateRestorer : IStateRestorer
+    {
+        string GroupKey { get; }
+        Task<IReadOnlyDictionary<string, RestoreEntryResult>>
+            RestoreGroupAsync(Guid transactionId,
+                IReadOnlyList<StateChangeEntry> entries,
+                CancellationToken ct);
+    }
+
     public interface IRestorePointService
     {
         RestorePointOutcome TryBegin(string description);

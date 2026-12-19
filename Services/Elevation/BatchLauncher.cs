@@ -172,16 +172,39 @@ namespace Tempo.Services.Elevation
             return true;
         }
 
-        public async Task<BatchLaunchOutcome> ExecuteAsync(
+        public Task<BatchLaunchOutcome> ExecuteAsync(
             ITransactionScope scope,
             IReadOnlyList<BatchStep> steps,
             bool requestRestorePoint,
             string restorePointDescriptionKey,
             CancellationToken ct = default)
+            => ExecuteCoreAsync(scope, scope.TransactionId, steps,
+                requestRestorePoint, restorePointDescriptionKey, ct);
+
+        /// <summary>Grouped rollback path: the transaction already
+        /// exists and its rollback progress is persisted by the engine,
+        /// so no new scope is opened (the rollback holds the gate).
+        /// Still exactly one UAC prompt for every step.</summary>
+        public Task<BatchLaunchOutcome> ExecuteStandaloneAsync(
+            Guid transactionId,
+            IReadOnlyList<BatchStep> steps,
+            bool requestRestorePoint,
+            string restorePointDescriptionKey,
+            CancellationToken ct = default)
+            => ExecuteCoreAsync(null, transactionId, steps,
+                requestRestorePoint, restorePointDescriptionKey, ct);
+
+        private async Task<BatchLaunchOutcome> ExecuteCoreAsync(
+            ITransactionScope? scope,
+            Guid transactionId,
+            IReadOnlyList<BatchStep> steps,
+            bool requestRestorePoint,
+            string restorePointDescriptionKey,
+            CancellationToken ct)
         {
             bool portableWarning = NeedsPortableWarning();
             DateTimeOffset now = _clock();
-            var plan = new BatchPlan(Guid.NewGuid(), scope.TransactionId,
+            var plan = new BatchPlan(Guid.NewGuid(), transactionId,
                 now, now + BatchPlanContract.MaxPlanLifetime,
                 requestRestorePoint, restorePointDescriptionKey, steps);
 
@@ -199,7 +222,7 @@ namespace Tempo.Services.Elevation
                     .ConfigureAwait(false);
                 if (init.CancelledByUser)
                 {
-                    await scope.CancelAsync(
+                    await CancelScopeAsync(scope, 
                         "UAC cancelled during batch channel setup.", ct)
                         .ConfigureAwait(false);
                     return new BatchLaunchOutcome(BatchLaunchStatus.Cancelled,
@@ -207,7 +230,7 @@ namespace Tempo.Services.Elevation
                 }
                 if (init.ExitCode != BatchElevatedRunner.ExitOk)
                 {
-                    await scope.CancelAsync(
+                    await CancelScopeAsync(scope, 
                         "Batch channel setup failed before launch.", ct)
                         .ConfigureAwait(false);
                     return new BatchLaunchOutcome(
@@ -223,7 +246,7 @@ namespace Tempo.Services.Elevation
                     or UnauthorizedAccessException
                     or InvalidOperationException)
                 {
-                    await scope.CancelAsync(
+                    await CancelScopeAsync(scope, 
                         "Batch plan could not be written: " + ex.Message,
                         ct).ConfigureAwait(false);
                     return new BatchLaunchOutcome(
@@ -234,7 +257,7 @@ namespace Tempo.Services.Elevation
             catch (Exception ex) when (ex is IOException
                 or InvalidOperationException)
             {
-                await scope.CancelAsync(
+                await CancelScopeAsync(scope, 
                     "Batch plan could not be written: " + ex.Message, ct)
                     .ConfigureAwait(false);
                 return new BatchLaunchOutcome(BatchLaunchStatus.FailedToLaunch,
@@ -244,7 +267,11 @@ namespace Tempo.Services.Elevation
             // Local marker so orphan recovery can find the result by
             // plan GUID: the batch directory ACL deliberately denies
             // listing, so scanning it is not an option in production.
-            WritePendingMarker(plan.PlanId, scope.TransactionId);
+            // Standalone rollback (scope null) writes no marker:
+            // the original transaction's marker/recovery owns it,
+            // and deleting it here would orphan that recovery.
+            if (scope != null)
+                WritePendingMarker(plan.PlanId, transactionId);
 
             var launch = await _processLauncher.LaunchAsync(
                 new[]
@@ -255,8 +282,8 @@ namespace Tempo.Services.Elevation
             if (launch.CancelledByUser)
             {
                 BatchPlanStore.DeletePlan(plan.PlanId, _rootOverride);
-                DeletePendingMarker();
-                await scope.CancelAsync("UAC cancelled by the user.", ct)
+                if (scope != null) DeletePendingMarker();
+                await CancelScopeAsync(scope, "UAC cancelled by the user.", ct)
                     .ConfigureAwait(false);
                 return new BatchLaunchOutcome(BatchLaunchStatus.Cancelled,
                     null, null, null, portableWarning);
@@ -275,8 +302,8 @@ namespace Tempo.Services.Elevation
                 || launch.ExitCode == BatchElevatedRunner.ExitChannelUnavailable)
             {
                 BatchPlanStore.DeletePlan(plan.PlanId, _rootOverride);
-                DeletePendingMarker();
-                await scope.CancelAsync(
+                if (scope != null) DeletePendingMarker();
+                await CancelScopeAsync(scope, 
                     "Batch rejected before execution (exit "
                     + launch.ExitCode + ").", ct).ConfigureAwait(false);
                 return new BatchLaunchOutcome(BatchLaunchStatus.Rejected,
@@ -294,7 +321,7 @@ namespace Tempo.Services.Elevation
             if (!BatchPlanStore.TryReadResult(plan.PlanId, out var result,
                     _rootOverride)
                 || result == null
-                || result.TransactionId != scope.TransactionId)
+                || result.TransactionId != transactionId)
             {
                 return new BatchLaunchOutcome(
                     BatchLaunchStatus.UnknownOutcome, launch.ExitCode,
@@ -304,25 +331,26 @@ namespace Tempo.Services.Elevation
 
             try
             {
-                if (scope.RestorePoint.Status
+                if (scope != null && scope.RestorePoint.Status
                     == RestorePointStatus.DeferredToElevatedHelper)
                 {
                     await scope.RecordRestorePointResultAsync(
                         result.RestorePoint, ct).ConfigureAwait(false);
                 }
-                foreach (var step in result.Steps)
+                foreach (var step in scope == null
+                    ? Array.Empty<BatchStepResult>() : result.Steps)
                 {
                     switch (step.Status)
                     {
                         case BatchStepStatus.Applied:
-                            await scope.MarkAppliedAsync(step.ActionId,
+                            await scope!.MarkAppliedAsync(step.ActionId,
                                 step.TargetId,
                                 step.After ?? new StateValue.Missing(), ct)
                                 .ConfigureAwait(false);
                             break;
                         case BatchStepStatus.Failed:
                         case BatchStepStatus.Rejected:
-                            await scope.MarkFailedAsync(step.ActionId,
+                            await scope!.MarkFailedAsync(step.ActionId,
                                 step.TargetId,
                                 step.Error ?? step.ErrorCode
                                 ?? "Batch step failed.", ct)
@@ -334,7 +362,8 @@ namespace Tempo.Services.Elevation
                             break;
                     }
                 }
-                await scope.CommitAsync(ct).ConfigureAwait(false);
+                if (scope != null)
+                    await scope.CommitAsync(ct).ConfigureAwait(false);
             }
             catch (InvalidOperationException ex)
             {
@@ -343,9 +372,16 @@ namespace Tempo.Services.Elevation
                     ex.Message, result, portableWarning);
             }
             BatchPlanStore.DeleteResult(plan.PlanId, _rootOverride);
-            DeletePendingMarker();
+            if (scope != null) DeletePendingMarker();
             return new BatchLaunchOutcome(BatchLaunchStatus.Completed,
                 launch.ExitCode, null, result, portableWarning);
+        }
+
+        private static async Task CancelScopeAsync(
+            ITransactionScope? scope, string reason, CancellationToken ct)
+        {
+            if (scope != null)
+                await scope.CancelAsync(reason, ct).ConfigureAwait(false);
         }
 
         private string PendingMarkerPath()
