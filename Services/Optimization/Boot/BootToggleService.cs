@@ -99,7 +99,7 @@ namespace Tempo.Services.Optimization.Boot
             int index = 0;
             foreach (var change in changes)
             {
-                var (actionId, targetId, before, _) = Describe(change);
+                var (actionId, targetId, before, after) = Describe(change);
                 await scope.RecordAsync(new StateChangeEntry(
                     actionId, targetId, before, AfterState: null,
                     IsReversible: true,
@@ -142,7 +142,7 @@ namespace Tempo.Services.Optimization.Boot
                 ct).ConfigureAwait(false);
             foreach (var change in changes)
             {
-                var (actionId, targetId, before, after) = Describe(change);
+                var (actionId, targetId, before, _) = Describe(change);
                 await scope.RecordAsync(new StateChangeEntry(
                     actionId, targetId, before, AfterState: null,
                     IsReversible: true,
