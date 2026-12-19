@@ -20,11 +20,16 @@
     <Compile Include="..\Services\Optimization\Boot\BootBatchHandlers.cs" Link="BootBatchHandlers.cs" />
     <Compile Include="..\Services\Optimization\Cleaner\CleanerModels.cs" Link="CleanerModels.cs" />
     <Compile Include="..\Services\Optimization\Cleaner\CleanerCatalog.cs" Link="CleanerCatalog.cs" />
+    <Compile Include="..\Services\Optimization\Cleaner\BrowserProfileDiscovery.cs" Link="BrowserProfileDiscovery.cs" />
     <Compile Include="..\Services\Optimization\Cleaner\CleanerBatchHandlers.cs" Link="CleanerBatchHandlers.cs" />
     <Compile Include="..\Services\Optimization\Privacy\TweakCatalog.cs" Link="TweakCatalog.cs" />
     <Compile Include="..\Services\Optimization\Privacy\PrivacyBatchHandlers.cs" Link="PrivacyBatchHandlers.cs" />
     <Compile Include="..\Services\Optimization\Services\ServiceCatalog.cs" Link="ServiceCatalog.cs" />
     <Compile Include="..\Services\Optimization\Services\ServiceBatchHandlers.cs" Link="ServiceBatchHandlers.cs" />
+      <Compile Include="..\Services\Optimization\Boot\BootCommandParser.cs" Link="BootCommandParser.cs" />
+      <Compile Include="..\Services\Optimization\Boot\BootClassifier.cs" Link="BootClassifier.cs" />
+      <Compile Include="..\Services\Optimization\Cleaner\CleanerScanner.cs" Link="CleanerScanner.cs" />
+      <Compile Include="..\Services\Optimization\Cleaner\PrivacyTraces.cs" Link="PrivacyTraces.cs" />
   </ItemGroup>
   <ItemGroup><PackageReference Include="System.Management" Version="10.0.11" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="Tempo.Tests" /><InternalsVisibleTo Include="Tempo" /></ItemGroup>
