@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -262,6 +263,43 @@ namespace Tempo.Tests
         }
 
         [Fact]
+        public void RegistryCodec_HighBit_RoundTripsInvariantUnderArabicCulture()
+        {
+            var previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("ar-EG");
+
+                string dword = WindowsTweakRegistryStore.EncodeValue(
+                    RegistryValueKind.DWord, -1);
+                string qword = WindowsTweakRegistryStore.EncodeValue(
+                    RegistryValueKind.QWord, -1L);
+
+                Assert.Equal("D:4294967295", dword);
+                Assert.Equal("Q:-1", qword);
+
+                var decodedDword =
+                    WindowsTweakRegistryStore.DecodeValue(dword);
+                Assert.Equal(RegistryValueKind.DWord, decodedDword.Kind);
+                Assert.Equal(-1, decodedDword.Value);
+
+                var decodedQword =
+                    WindowsTweakRegistryStore.DecodeValue(qword);
+                Assert.Equal(RegistryValueKind.QWord, decodedQword.Kind);
+                Assert.Equal(-1L, decodedQword.Value);
+
+                // Snapshots recorded by the pre-fix signed DWord
+                // reader must still roll back to the same bytes.
+                Assert.Equal(-1, WindowsTweakRegistryStore
+                    .DecodeValue("D:-1").Value);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+            }
+        }
+
+        [Fact]
         public async Task States_ClassificationAndPolicyOverrides()
         {
             var store = new FakeStore();
@@ -365,7 +403,7 @@ namespace Tempo.Tests
             var store = new FakeStore();
             var engine = Engine(store);
             var executor = Executor(store, engine);
-            // Custom originals: String MinAnimate "1", DWord custom
+            // Custom originals: String MinAnimate "1", high-bit DWord
             // transparency, TaskbarAnimations missing.
             var visual = TweakCatalog.Find(
                 TweakCatalog.VisualEffectsId)!;
@@ -374,7 +412,8 @@ namespace Tempo.Tests
                 if (spec.Name == "MinAnimate")
                     store.Seed(spec.Hive, spec.SubKey, spec.Name, "S:1");
                 if (spec.Name == "EnableTransparency")
-                    store.Seed(spec.Hive, spec.SubKey, spec.Name, "D:7");
+                    store.Seed(spec.Hive, spec.SubKey, spec.Name,
+                        "D:4294967295");
             }
             var states = await executor.ReadStatesAsync();
             var preview = executor.Preview(states,
@@ -398,12 +437,31 @@ namespace Tempo.Tests
                 string? expected = spec.Name switch
                 {
                     "MinAnimate" => "S:1",
-                    "EnableTransparency" => "D:7",
+                    "EnableTransparency" => "D:4294967295",
                     _ => null
                 };
                 Assert.Equal(expected,
                     store.Peek(spec.Hive, spec.SubKey, spec.Name));
             }
+        }
+
+        [Fact]
+        public async Task Preview_ShortCustomValueDoesNotCrashDisplay()
+        {
+            var store = new FakeStore();
+            var executor = Executor(store);
+            var advertising = TweakCatalog.Find(
+                TweakCatalog.AdvertisingIdId)!;
+            store.Seed(advertising.Values[0].Hive,
+                advertising.Values[0].SubKey,
+                advertising.Values[0].Name, "x");
+
+            var states = await executor.ReadStatesAsync();
+            var preview = executor.Preview(states,
+                new[] { advertising.Id });
+
+            Assert.Contains(preview.Lines[0].DiffLines,
+                line => line.Contains("Enabled: x -> 0"));
         }
 
         [Fact]

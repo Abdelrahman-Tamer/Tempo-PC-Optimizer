@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -223,18 +224,7 @@ namespace Tempo.Services.Optimization.Privacy
                 RegistryValueOptions.DoNotExpandEnvironmentNames);
             if (raw == null)
                 return null;
-            return key.GetValueKind(name) switch
-            {
-                RegistryValueKind.String => "S:" + raw,
-                RegistryValueKind.ExpandString => "E:" + raw,
-                RegistryValueKind.MultiString => "M:"
-                    + JsonSerializer.Serialize((string[])raw),
-                RegistryValueKind.DWord => "D:" + raw,
-                RegistryValueKind.QWord => "Q:" + raw,
-                RegistryValueKind.Binary => "B:"
-                    + Convert.ToBase64String((byte[])raw),
-                _ => "S:" + raw
-            };
+            return EncodeValue(key.GetValueKind(name), raw);
         }
 
         public void Write(RegistryHive hive, string subKey, string name,
@@ -251,44 +241,58 @@ namespace Tempo.Services.Optimization.Privacy
                 key.DeleteValue(name, throwOnMissingValue: false);
                 return;
             }
-            if (encoded.Length < 2 || encoded[1] != ':')
-            {
-                key.SetValue(name, encoded, RegistryValueKind.String);
-                return;
-            }
-            string body = encoded.Substring(2);
-            switch (encoded[0])
-            {
-                case 'E':
-                    key.SetValue(name, body,
-                        RegistryValueKind.ExpandString);
-                    break;
-                case 'M':
-                    key.SetValue(name,
-                        JsonSerializer.Deserialize<string[]>(body)
-                            ?? Array.Empty<string>(),
-                        RegistryValueKind.MultiString);
-                    break;
-                case 'D':
-                    key.SetValue(name, unchecked((int)uint.Parse(body,
-                        System.Globalization.CultureInfo
-                            .InvariantCulture)),
-                        RegistryValueKind.DWord);
-                    break;
-                case 'Q':
-                    key.SetValue(name, long.Parse(body,
-                        System.Globalization.CultureInfo.InvariantCulture),
-                        RegistryValueKind.QWord);
-                    break;
-                case 'B':
-                    key.SetValue(name, Convert.FromBase64String(body),
-                        RegistryValueKind.Binary);
-                    break;
-                default:
-                    key.SetValue(name, body, RegistryValueKind.String);
-                    break;
-            }
+            var decoded = DecodeValue(encoded);
+            key.SetValue(name, decoded.Value, decoded.Kind);
         }
+
+        internal static string EncodeValue(RegistryValueKind kind,
+            object raw) => kind switch
+        {
+            RegistryValueKind.String => "S:" + raw,
+            RegistryValueKind.ExpandString => "E:" + raw,
+            RegistryValueKind.MultiString => "M:"
+                + JsonSerializer.Serialize((string[])raw),
+            // Registry DWord/QWord surface as signed int/long. The
+            // snapshot encoding is culture-invariant; DWord is the
+            // unsigned bit pattern so high-bit custom values do not
+            // become negative or localized text that rollback cannot
+            // parse.
+            RegistryValueKind.DWord => "D:" + unchecked((uint)(int)raw)
+                .ToString(CultureInfo.InvariantCulture),
+            RegistryValueKind.QWord => "Q:" + ((long)raw)
+                .ToString(CultureInfo.InvariantCulture),
+            RegistryValueKind.Binary => "B:"
+                + Convert.ToBase64String((byte[])raw),
+            _ => "S:" + raw
+        };
+
+        internal static (object Value, RegistryValueKind Kind)
+            DecodeValue(string encoded)
+        {
+            if (encoded.Length < 2 || encoded[1] != ':')
+                return (encoded, RegistryValueKind.String);
+            string body = encoded.Substring(2);
+            return encoded[0] switch
+            {
+                'E' => (body, RegistryValueKind.ExpandString),
+                'M' => (JsonSerializer.Deserialize<string[]>(body)
+                    ?? Array.Empty<string>(),
+                    RegistryValueKind.MultiString),
+                'D' => (DecodeDWord(body), RegistryValueKind.DWord),
+                'Q' => (long.Parse(body, CultureInfo.InvariantCulture),
+                    RegistryValueKind.QWord),
+                'B' => (Convert.FromBase64String(body),
+                    RegistryValueKind.Binary),
+                _ => (body, RegistryValueKind.String)
+            };
+        }
+
+        private static int DecodeDWord(string body)
+            => uint.TryParse(body, NumberStyles.None,
+                    CultureInfo.InvariantCulture, out uint value)
+                ? unchecked((int)value)
+                // Legacy snapshots encoded the signed int directly.
+                : int.Parse(body, CultureInfo.InvariantCulture);
     }
 
     /// <summary>

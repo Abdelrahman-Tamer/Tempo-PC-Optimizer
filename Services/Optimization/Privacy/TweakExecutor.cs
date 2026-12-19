@@ -289,7 +289,11 @@ namespace Tempo.Services.Optimization.Privacy
         }
 
         private static string Display(string? encoded)
-            => encoded == null ? "(missing)" : encoded.Substring(2);
+            => encoded == null
+                ? "(missing)"
+                : encoded.Length >= 2 && encoded[1] == ':'
+                    ? encoded.Substring(2)
+                    : encoded;
 
         public async Task<TweakApplyResult> ApplyAsync(
             TweakPreview preview, CancellationToken ct = default)
