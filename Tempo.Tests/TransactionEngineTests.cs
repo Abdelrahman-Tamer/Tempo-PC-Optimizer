@@ -388,7 +388,9 @@ namespace Tempo.Tests
 
             restorer.BlockEntered = new ManualResetEventSlim(false);
             restorer.BlockRelease = new ManualResetEventSlim(false);
-            var rollback = engine.RollbackAsync(id);
+            // Task.Run: the blocking restorer must not run on the test
+            // thread, or the async chain blocks it before Begin is tried.
+            var rollback = Task.Run(() => engine.RollbackAsync(id));
             Assert.True(restorer.BlockEntered.Wait(TimeSpan.FromSeconds(10)));
             try
             {
