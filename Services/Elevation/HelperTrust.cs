@@ -59,7 +59,7 @@ namespace Tempo.Services.Elevation
                 return new Verdict(false, "Elevated helper path is redirected; refusing to elevate.", null);
             if (IsUserWritable(dir) || IsUserWritable(helper))
                 return new Verdict(false, "Elevated helper is user-writable; refusing to elevate.", null);
-            if (EnforceSigning)
+#if TEMPO_ENFORCE_SIGNING
             {
                 var (valid, publisher) =
                     UpdateService.VerifyAuthenticode(helper);
@@ -74,6 +74,7 @@ namespace Tempo.Services.Elevation
                     return new Verdict(false,
                         "Elevated helper version does not match Tempo; refusing to elevate.", null);
             }
+#endif
             return new Verdict(true, null, helper);
 #endif
         }

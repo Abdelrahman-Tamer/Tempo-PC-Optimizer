@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Tempo.Models;
 using Tempo.Services;
 using Tempo.Services.Elevation;
 using Xunit;
