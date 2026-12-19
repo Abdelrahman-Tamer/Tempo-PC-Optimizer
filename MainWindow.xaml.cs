@@ -23,6 +23,7 @@ using System.ComponentModel;
 using System.Text.RegularExpressions;
 using Tempo.Services;
 using Tempo.Models;
+using Tempo.Views;
 
 // Disambiguate System.Windows.Forms types
 using TrayNotifyIcon = System.Windows.Forms.NotifyIcon;
@@ -53,21 +54,6 @@ namespace Tempo
         public double UsedPercent { get; set; }
         public string MediaType { get; set; } = "Unknown";
         public string SpaceSummary => LocalizationManager.FormatStorageSummary(FreeGb, TotalGb, UsedPercent);
-
-        public bool IsUnknown => MediaType.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
-        public bool IsTrimEnabled => !IsUnknown;
-        public string ActionButtonTooltip => IsUnknown
-            ? (LocalizationManager.CurrentLanguage == "ar" ? "نوع القرص غير معروف — تم تعطيل TRIM" : "Unknown drive type — TRIM disabled")
-            : "";
-
-        public Visibility TrimVisibility => Visibility.Visible;
-        // Label matches the executed command (P2 #22): HDD runs
-        // defrag /D, SSD runs retrim /L. Text comes from Strings.
-        public string ActionButtonText => MediaType.Equals("HDD", StringComparison.OrdinalIgnoreCase)
-            ? LocalizationManager.GetString("TxtDriveDefrag",
-                LocalizationManager.CurrentLanguage == "ar" ? "إلغاء التجزئة" : "Defrag")
-            : LocalizationManager.GetString("TxtDriveRetrim",
-                LocalizationManager.CurrentLanguage == "ar" ? "تنشيط TRIM" : "Retrim");
 
         public Brush BadgeBg => MediaType switch
         {
@@ -222,8 +208,7 @@ namespace Tempo
             {
                 if (this.WindowState == WindowState.Minimized)
                 {
-                    _telemetryTimer.Stop();
-                    _processesRefreshTimer.Stop();
+                    PauseBackgroundTimers();
                 }
                 else if (this.WindowState == WindowState.Normal)
                 {
@@ -549,6 +534,14 @@ namespace Tempo
         {
             _telemetryTimer?.Stop();
             _processesRefreshTimer?.Stop();
+            _hardwareMonitor.PauseSensors();
+        }
+
+        internal void ResumeBackgroundTimers()
+        {
+            if (_isClosed) return;
+            _telemetryTimer?.Start();
+            FetchTelemetryAsync();
         }
 
         private void Window_Closed(object? sender, EventArgs e)
@@ -597,6 +590,7 @@ namespace Tempo
 
             _currentView = AppViewMode.Dashboard;
             _autoHideTimer.Stop();
+            ResumeBackgroundTimers();
 
             this.BeginAnimation(LeftProperty, null);
             this.BeginAnimation(TopProperty, null);
@@ -641,6 +635,7 @@ namespace Tempo
             if (ToastBanner != null) ToastBanner.Visibility = Visibility.Collapsed;
 
             _currentView = AppViewMode.Toolbar;
+            PauseBackgroundTimers();
             MainDashboardView.Visibility = Visibility.Collapsed;
             this.ShowInTaskbar = false;
             this.Topmost = true;
@@ -686,6 +681,58 @@ namespace Tempo
         public void TabNavSettings_Click(object sender, RoutedEventArgs e) => SelectTab("Settings");
         public void TabNavFeedback_Click(object sender, RoutedEventArgs e) => SelectTab("Feedback");
 
+
+        // Slice 11 hub: views are created on first navigation only.
+        private string _hubSection = "SmartCare";
+        private static void EnsureSlot(ContentControl slot, Func<UserControl> factory)
+        {
+            if (slot.Content == null) slot.Content = factory();
+        }
+        private void HubSection_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string section)
+                SelectHubSection(section);
+        }
+        internal void SelectHubSection(string section)
+        {
+            _hubSection = section;
+            var slots = new[] { SlotSmartCare, SlotSmartCleaner, SlotPrivacy,
+                SlotServices, SlotGaming, SlotWinGet, SlotBenchmarks };
+            foreach (var slot in slots) slot.Visibility = Visibility.Collapsed;
+            switch (section)
+            {
+                case "CleanBoot":
+                    EnsureSlot(SlotSmartCleaner, () => new SmartCleanerView());
+                    SlotSmartCleaner.Visibility = Visibility.Visible;
+                    break;
+                case "PrivacyServices":
+                    EnsureSlot(SlotPrivacy, () => new PrivacyTweaksView());
+                    EnsureSlot(SlotServices, () => new ServicesProfilesView());
+                    SlotPrivacy.Visibility = Visibility.Visible;
+                    SlotServices.Visibility = Visibility.Visible;
+                    break;
+                case "GamingSleep":
+                    EnsureSlot(SlotGaming, () => new GamingView());
+                    SlotGaming.Visibility = Visibility.Visible;
+                    break;
+                case "Apps":
+                    EnsureSlot(SlotWinGet, () => new WinGetHubView());
+                    SlotWinGet.Visibility = Visibility.Visible;
+                    break;
+                case "BenchmarksHistory":
+                    EnsureSlot(SlotBenchmarks, () => new BenchmarksView());
+                    SlotBenchmarks.Visibility = Visibility.Visible;
+                    break;
+                case "SystemSettings":
+                    SelectTab("Settings");
+                    break;
+                default:
+                    EnsureSlot(SlotSmartCare, () => new SmartCareView());
+                    SlotSmartCare.Visibility = Visibility.Visible;
+                    break;
+            }
+        }
+
         public void SelectTab(string tabName)
         {
             // 1. Instantly toggle visibility (0ms UI latency)
@@ -730,6 +777,7 @@ namespace Tempo
                     PanelOptimize.Visibility = Visibility.Visible;
                     IndOptimize.Visibility = Visibility.Visible;
                     IconNavOptimize.Fill = accent; TxtNavOptimize.Foreground = accent;
+                    SelectHubSection(_hubSection);
                     if (!IsShowcaseMode) LoadRecycleBinInfo();
                     break;
 
@@ -757,6 +805,8 @@ namespace Tempo
                     PanelSettings.Visibility = Visibility.Visible;
                     IndSettings.Visibility = Visibility.Visible;
                     IconNavSettings.Fill = accent; TxtNavSettings.Foreground = accent;
+                    EnsureSlot(SlotRestoreHistory, () => new RestoreHistoryView());
+                    EnsureSlot(SlotBootInspector, () => new BootInspectorView());
                     if (!IsShowcaseMode) LoadStartupApps();
                     break;
 
@@ -776,6 +826,7 @@ namespace Tempo
         {
             if (_isClosed)
                 return;
+            _hardwareMonitor.EnsureSensorsOpen();
             // The gate catches and logs failures and always resets its
             // flag in finally (P1 #11); this async void cannot throw
             // for non-fatal exceptions.
@@ -1321,41 +1372,7 @@ namespace Tempo
             }
         }
 
-        private async void BtnMeasureBoot_Click(object sender, RoutedEventArgs e)
-        {
-            var btn = sender as Button;
-            if (btn != null) btn.IsEnabled = false;
 
-            bool isAr = LocalizationManager.CurrentLanguage == "ar";
-            ShowToast(isAr ? "جاري قياس أثر الإقلاع الفعلي..." : "Measuring real boot impact...", false);
-
-            try
-            {
-                var result = await Task.Run(() => _hardwareMonitor.MeasureBootPerformanceElevated());
-                if (result == BootMeasureResult.UserCancelledUac)
-                {
-                    ShowToast(LocalizationManager.GetString("BootDeniedUAC", isAr ? "تم إلغاء القياس (لم يتم منح صلاحيات المسؤول)" : "Measurement cancelled (Administrator permission was not granted)"), true);
-                }
-                else if (result == BootMeasureResult.Success)
-                {
-                    ShowToast(isAr ? "تم قياس أثر الإقلاع وتحديث البيانات بنجاح" : "Boot impact measured and updated successfully", false);
-                    LoadStartupApps();
-                }
-                else
-                {
-                    ShowToast(isAr ? "تعذر قياس أثر الإقلاع من سجلات النظام" : "Failed to measure boot impact from system logs", true);
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                LogError("BtnMeasureBoot", ex);
-                ShowToast(isAr ? "تعذر قياس أثر الإقلاع من سجلات النظام" : "Failed to measure boot impact from system logs", true);
-            }
-            finally
-            {
-                if (btn != null) btn.IsEnabled = true;
-            }
-        }
 
         private async void BtnDisableStartupApp_Click(object sender, RoutedEventArgs e)
         {
@@ -1621,71 +1638,7 @@ namespace Tempo
                 false);
         }
 
-        private async void BtnSsdTrim_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button btn && btn.DataContext is StorageDriveViewModel vm)
-            {
-                if (vm.IsUnknown)
-                {
-                    bool isAr = (LocalizationManager.CurrentLanguage == "ar");
-                    ShowToast(isAr ? "نوع القرص غير معروف — تم تعطيل TRIM" : "Unknown drive type — TRIM disabled", true);
-                    return;
-                }
 
-                string letter = vm.DriveLetter.TrimEnd(':', '\\', '/');
-                bool isSsd = vm.MediaType.Equals("SSD", StringComparison.OrdinalIgnoreCase);
-
-                bool isArMsg = (LocalizationManager.CurrentLanguage == "ar");
-                string actionMsg = isSsd
-                    ? (isArMsg ? $"جاري تنشيط TRIM (Retrim) للقرص {letter}:... يرجى الانتظار." : $"Running Retrim on SSD drive {letter}:... please wait.")
-                    : (isArMsg ? $"جاري إلغاء تجزئة القرص {letter}:... قد يستغرق وقتاً، يرجى الانتظار." : $"Running Defrag on HDD drive {letter}:... this can take a while, please wait.");
-
-                ShowToast(actionMsg, false);
-                btn.IsEnabled = false;
-
-                try
-                {
-                    var res = await Task.Run(() =>
-                    {
-                    var trimRes = _cleanupService.OptimizeDrive(letter, vm.MediaType);
-                    if (!trimRes.Success && (trimRes.Message.Contains("Administrator") || trimRes.Message.Contains("مسؤول") || trimRes.Message.Contains("40001") || trimRes.Message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        var (elevatedOk, userCancelled, elevatedMsg) = CleanupService.ExecuteTrimElevated(letter, vm.MediaType);
-                        if (elevatedOk)
-                        {
-                            trimRes.Success = true;
-                            trimRes.Message = isArMsg
-                                ? (isSsd ? $"اكتمل تنشيط TRIM للقرص {letter}: بنجاح (بصلاحيات المسؤول)" : $"اكتمل إلغاء تجزئة القرص {letter}: بنجاح (بصلاحيات المسؤول)")
-                                : (isSsd ? $"Retrim on drive {letter}: complete (Administrator)" : $"Defrag on drive {letter}: complete (Administrator)");
-                        }
-                        else if (userCancelled)
-                        {
-                            trimRes.Success = false;
-                            trimRes.Message = elevatedMsg;
-                        }
-                        else if (!string.IsNullOrEmpty(elevatedMsg))
-                        {
-                            trimRes.Success = false;
-                            trimRes.Message = elevatedMsg;
-                        }
-                    }
-
-                    return trimRes;
-                    });
-
-                    ShowToast(res.Message, !res.Success);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    LogError("BtnSsdTrim", ex);
-                    ShowToast(isArMsg ? "تعذر إكمال TRIM. تم تسجيل الخطأ." : "TRIM failed. The error was logged.", true);
-                }
-                finally
-                {
-                    btn.IsEnabled = vm.IsTrimEnabled;
-                }
-            }
-        }
 
         private DispatcherTimer? _toastTimer;
 
