@@ -340,10 +340,10 @@ namespace Tempo.Tests
         }
 
         [Fact]
-        public void ProductionRegistry_ExactlySevenApprovedActions()
+        public void ProductionRegistry_ExactlyEightApprovedActions()
         {
             var ids = BatchActionAllowlist.ProductionActionIds;
-            Assert.Equal(7, ids.Count);
+            Assert.Equal(8, ids.Count);
             Assert.Contains(CleanerBatchHandlers.SystemPurgeActionId, ids);
             Assert.Contains(CleanerBatchHandlers.DismActionId, ids);
             Assert.DoesNotContain(ids, id => id.StartsWith(

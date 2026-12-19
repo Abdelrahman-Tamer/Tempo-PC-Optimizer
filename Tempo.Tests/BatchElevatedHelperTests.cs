@@ -163,8 +163,8 @@ namespace Tempo.Tests
             Assert.Equal(BatchElevatedRunner.ExitPlanRejected, exit);
             Assert.False(BatchPlanStore.TryReadResult(plan.PlanId,
                 out _, _root));
-            // Slice 3/4/5 added exactly the user-approved boot,
-            // cleaner, and privacy actions (2026-12-19); nothing
+            // Slice 3/4/5/6 added exactly the user-approved boot,
+            // cleaner, privacy, and services actions (2026-12-19);
             // else may appear.
             Assert.Equal(
                 new[]
@@ -175,7 +175,8 @@ namespace Tempo.Tests
                     BatchActionAllowlist.BootScheduledTaskActionId,
                     BatchActionAllowlist.CleanSystemPurgeActionId,
                     BatchActionAllowlist.CleanDismActionId,
-                    BatchActionAllowlist.PrivacySystemTweakActionId
+                    BatchActionAllowlist.PrivacySystemTweakActionId,
+                    BatchActionAllowlist.ServiceStartupTypeActionId
                 },
                 BatchActionAllowlist.ProductionActionIds.ToArray());
         }

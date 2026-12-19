@@ -153,10 +153,10 @@ namespace Tempo.Tests
         }
 
         [Fact]
-        public void ProductionRegistry_ExactlySevenApprovedActions()
+        public void ProductionRegistry_ExactlyEightApprovedActions()
         {
             var ids = BatchActionAllowlist.ProductionActionIds;
-            Assert.Equal(7, ids.Count);
+            Assert.Equal(8, ids.Count);
             Assert.Contains(
                 BatchActionAllowlist.PrivacySystemTweakActionId, ids);
             Assert.Equal("privacy.system-tweak.set",
