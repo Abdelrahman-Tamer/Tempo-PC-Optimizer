@@ -227,4 +227,7 @@
     <system:String x:Key="TxStatusInterrupted">تمت مقاطعته</system:String>
     <system:String x:Key="TxStatusCorrupt">سجل تالف</system:String>
     <system:String x:Key="TxTitleCorrupt">سجل معاملة تالف</system:String>
+    <system:String x:Key="TxStatusCancelled">تم الإلغاء</system:String>
+    <system:String x:Key="BatchPortableWarning">Tempo شغال من مكان قابل للكتابة. لحماية كاملة، ثبته في Program Files.</system:String>
+    <system:String x:Key="TxRestorePointBatch">نقطة استعادة النظام</system:String>
 </ResourceDictionary>

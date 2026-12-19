@@ -227,4 +227,7 @@
     <system:String x:Key="TxStatusInterrupted">Interrupted</system:String>
     <system:String x:Key="TxStatusCorrupt">Damaged record</system:String>
     <system:String x:Key="TxTitleCorrupt">Damaged transaction record</system:String>
+    <system:String x:Key="TxStatusCancelled">Cancelled</system:String>
+    <system:String x:Key="BatchPortableWarning">Tempo is running from a writable location. For full protection, install it in Program Files.</system:String>
+    <system:String x:Key="TxRestorePointBatch">System restore point</system:String>
 </ResourceDictionary>

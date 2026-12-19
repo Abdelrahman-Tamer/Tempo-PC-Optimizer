@@ -124,9 +124,16 @@ namespace Tempo.Services.Optimization.Transactions
                 if (gate.WasAbandoned)
                     await RecoverInterruptedCoreAsync(ct).ConfigureAwait(false);
 
-                var outcome = request.RequestRestorePoint
-                    ? _restorePoints.TryBegin("Tempo: " + request.TitleKey)
-                    : new RestorePointOutcome(RestorePointStatus.NotRequested);
+                var outcome = request.EffectiveRestorePointMode switch
+                {
+                    RestorePointMode.Immediate => _restorePoints.TryBegin(
+                        "Tempo: " + request.TitleKey),
+                    RestorePointMode.DeferredToElevatedHelper =>
+                        new RestorePointOutcome(
+                            RestorePointStatus.DeferredToElevatedHelper,
+                            Warning: "Restore point deferred to the batch helper."),
+                    _ => new RestorePointOutcome(RestorePointStatus.NotRequested)
+                };
 
                 var tx = new OptimizationTransaction(
                     Guid.NewGuid(), _sessionId, DateTimeOffset.UtcNow, null,
@@ -140,7 +147,9 @@ namespace Tempo.Services.Optimization.Transactions
                     _store.PruneRetention();
                 }, ct).ConfigureAwait(false);
 
-                return new TransactionScope(this, tx, gate);
+                return new TransactionScope(this, tx, gate,
+                    request.EffectiveRestorePointMode
+                        == RestorePointMode.Immediate);
             }
             catch
             {
@@ -185,7 +194,8 @@ namespace Tempo.Services.Optimization.Transactions
                     tx.Entries.Count(e => e.RollbackStatus == EntryRollbackStatus.SkippedNotReversible));
             }
             if (tx.Status == TransactionStatus.Pending
-                || tx.Status == TransactionStatus.Corrupt)
+                || tx.Status == TransactionStatus.Corrupt
+                || tx.Status == TransactionStatus.Cancelled)
                 throw new InvalidOperationException(
                     "Transaction cannot be rolled back in state " + tx.Status + ".");
 
@@ -277,6 +287,61 @@ namespace Tempo.Services.Optimization.Transactions
         public async Task<int> RecoverInterruptedAsync(CancellationToken ct = default)
             => await RecoverInterruptedCoreAsync(ct).ConfigureAwait(false);
 
+        public async Task<bool> CompletePendingAsync(Guid transactionId,
+            RestorePointOutcome? restorePoint,
+            IReadOnlyList<ExternalStepUpdate> updates,
+            CancellationToken ct = default)
+        {
+            return await WithStoreLockAsync(() =>
+            {
+                var tx = _store.Load(transactionId);
+                if (tx == null || tx.Status != TransactionStatus.Pending)
+                    return false;
+                var entries = tx.Entries.ToList();
+                bool anyFailed = false;
+                foreach (var update in updates)
+                {
+                    int index = entries.FindIndex(e =>
+                        e.ActionId == update.ActionId
+                        && e.TargetId == update.TargetId);
+                    if (index < 0)
+                        continue;
+                    entries[index] = update.Applied
+                        ? entries[index] with
+                        {
+                            StepStatus = EntryStepStatus.Applied,
+                            AfterState = update.AfterState
+                        }
+                        : entries[index] with
+                        {
+                            StepStatus = EntryStepStatus.Failed,
+                            Error = update.Error
+                        };
+                    anyFailed |= !update.Applied;
+                }
+                bool anyRecorded = entries.Any(
+                    e => e.StepStatus == EntryStepStatus.Recorded);
+                if (anyFailed || anyRecorded)
+                {
+                    entries = entries.Select(e =>
+                        e.StepStatus == EntryStepStatus.Recorded
+                            ? e with { StepStatus = EntryStepStatus.NotAttempted }
+                            : e).ToList();
+                }
+                var completed = tx with
+                {
+                    Entries = entries,
+                    Status = anyFailed || anyRecorded
+                        ? TransactionStatus.PartiallyApplied
+                        : TransactionStatus.Committed,
+                    CommittedUtc = DateTimeOffset.UtcNow,
+                    RestorePoint = restorePoint ?? tx.RestorePoint
+                };
+                _store.Save(completed);
+                return true;
+            }, ct).ConfigureAwait(false);
+        }
+
         private async Task<int> RecoverInterruptedCoreAsync(CancellationToken ct)
         {
             return await WithStoreLockAsync(() =>
@@ -325,15 +390,18 @@ namespace Tempo.Services.Optimization.Transactions
             private readonly NamedMutexGate _gate;
             private OptimizationTransaction _tx;
             private bool _completed;
+            private readonly bool _restorePointOwnedByScope;
 
             internal TransactionScope(
                 OptimizationTransactionEngine engine,
                 OptimizationTransaction tx,
-                NamedMutexGate gate)
+                NamedMutexGate gate,
+                bool restorePointOwnedByScope)
             {
                 _engine = engine;
                 _tx = tx;
                 _gate = gate;
+                _restorePointOwnedByScope = restorePointOwnedByScope;
             }
 
             public Guid TransactionId => _tx.TransactionId;
@@ -369,6 +437,18 @@ namespace Tempo.Services.Optimization.Transactions
                     anyFailed && e.StepStatus == EntryStepStatus.Recorded
                         ? e with { StepStatus = EntryStepStatus.NotAttempted }
                         : e).ToList();
+                if (_tx.RestorePoint.Status
+                    == RestorePointStatus.DeferredToElevatedHelper)
+                {
+                    // Deferred outcome never recorded: report honestly
+                    // instead of leaving a dangling deferred state.
+                    _tx = _tx with
+                    {
+                        RestorePoint = new RestorePointOutcome(
+                            RestorePointStatus.Failed,
+                            Warning: "Deferred restore point result was never recorded.")
+                    };
+                }
                 _tx = _tx with
                 {
                     Entries = entries,
@@ -378,8 +458,50 @@ namespace Tempo.Services.Optimization.Transactions
                     CommittedUtc = DateTimeOffset.UtcNow
                 };
                 await PersistAsync(ct).ConfigureAwait(false);
-                if (_tx.RestorePoint.SequenceNumber is long seq)
+                if (_restorePointOwnedByScope
+                    && _tx.RestorePoint.SequenceNumber is long seq)
                     _engine._restorePoints.TryEnd(seq);
+                _completed = true;
+                ReleaseGate();
+                return _tx.Status;
+            }
+
+            public async Task RecordRestorePointResultAsync(
+                RestorePointOutcome outcome, CancellationToken ct = default)
+            {
+                EnsureOpen();
+                if (_tx.RestorePoint.Status
+                    != RestorePointStatus.DeferredToElevatedHelper)
+                    throw new InvalidOperationException(
+                        "Restore point was not deferred for this transaction.");
+                _tx = _tx with { RestorePoint = outcome };
+                await PersistAsync(ct).ConfigureAwait(false);
+            }
+
+            public async Task<TransactionStatus> CancelAsync(string reason,
+                CancellationToken ct = default)
+            {
+                EnsureOpen();
+                var entries = _tx.Entries.Select(e =>
+                    e.StepStatus == EntryStepStatus.Recorded
+                        ? e with
+                        {
+                            StepStatus = EntryStepStatus.NotAttempted,
+                            Error = reason
+                        }
+                        : e).ToList();
+                _tx = _tx with
+                {
+                    Entries = entries,
+                    Status = TransactionStatus.Cancelled,
+                    CommittedUtc = DateTimeOffset.UtcNow,
+                    RestorePoint = _tx.RestorePoint.Status
+                        == RestorePointStatus.DeferredToElevatedHelper
+                        ? new RestorePointOutcome(
+                            RestorePointStatus.NotRequested, Warning: reason)
+                        : _tx.RestorePoint
+                };
+                await PersistAsync(ct).ConfigureAwait(false);
                 _completed = true;
                 ReleaseGate();
                 return _tx.Status;

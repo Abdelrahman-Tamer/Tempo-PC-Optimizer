@@ -13,7 +13,8 @@ namespace Tempo.Services.Optimization.Transactions
         RolledBack,
         RollbackFailed,
         Interrupted,
-        Corrupt
+        Corrupt,
+        Cancelled
     }
 
     public enum EntryStepStatus
@@ -37,7 +38,15 @@ namespace Tempo.Services.Optimization.Transactions
         CreatedOrRecent,
         SkippedNotElevated,
         SkippedDisabled,
-        Failed
+        Failed,
+        DeferredToElevatedHelper
+    }
+
+    public enum RestorePointMode
+    {
+        NotRequested,
+        Immediate,
+        DeferredToElevatedHelper
     }
 
     /// <summary>Typed state value. Missing means the value did not exist;
@@ -74,7 +83,24 @@ namespace Tempo.Services.Optimization.Transactions
         string TitleKey,
         IReadOnlyDictionary<string, string>? TitleArgs,
         string SourceSlice,
-        bool RequestRestorePoint = true);
+        bool RequestRestorePoint = true,
+        RestorePointMode? RestorePointMode = null)
+    {
+        public RestorePointMode EffectiveRestorePointMode =>
+            RestorePointMode ?? (RequestRestorePoint
+                ? Transactions.RestorePointMode.Immediate
+                : Transactions.RestorePointMode.NotRequested);
+    }
+
+    /// <summary>One externally-executed step outcome (Batch Elevated
+    /// Helper) imported into a Pending transaction during orphan-result
+    /// recovery.</summary>
+    public sealed record ExternalStepUpdate(
+        string ActionId,
+        string TargetId,
+        bool Applied,
+        StateValue? AfterState,
+        string? Error);
 
     public sealed record OptimizationTransaction(
         Guid TransactionId,
@@ -145,6 +171,16 @@ namespace Tempo.Services.Optimization.Transactions
         /// (remaining Recorded steps become NotAttempted). No automatic
         /// rollback: the user explicitly chooses.</summary>
         Task<TransactionStatus> CommitAsync(CancellationToken ct = default);
+
+        /// <summary>Record the deferred restore-point outcome returned
+        /// by the Batch Elevated Helper, once, before Commit.</summary>
+        Task RecordRestorePointResultAsync(RestorePointOutcome outcome,
+            CancellationToken ct = default);
+
+        /// <summary>Close as Cancelled (e.g. UAC refused): nothing was
+        /// applied, the record is kept, retention applies normally.</summary>
+        Task<TransactionStatus> CancelAsync(string reason,
+            CancellationToken ct = default);
     }
 
     public interface IOptimizationTransactionEngine
@@ -158,5 +194,13 @@ namespace Tempo.Services.Optimization.Transactions
         /// session become Interrupted (nothing applied) or PartiallyApplied
         /// (some entries applied). Never auto-rolls back.</summary>
         Task<int> RecoverInterruptedAsync(CancellationToken ct = default);
+
+        /// <summary>Complete a Pending transaction from an external
+        /// result (orphan batch result after a crash). Returns false
+        /// when the transaction is not Pending.</summary>
+        Task<bool> CompletePendingAsync(Guid transactionId,
+            RestorePointOutcome? restorePoint,
+            IReadOnlyList<ExternalStepUpdate> updates,
+            CancellationToken ct = default);
     }
 }

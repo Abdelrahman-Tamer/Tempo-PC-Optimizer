@@ -56,3 +56,64 @@ toggle (P1 #15).
   user. They contain no paths or personal data.
 - Full closure of the elevated-helper surface (signed helper in
   Program Files) remains deferred to ADR 0005 / v3.0.
+
+## Update — Slice 2: Batch Elevated Helper (v3/dev)
+
+Status: Accepted (Gemini Phase B amendments; user permission gate
+approved 2026-12-19). One UAC prompt executes a whole batch plan;
+there is still no permanent service and no `requireAdministrator` UI.
+
+- **Commands:** `--run-batch <planGuid:N> <planSha256>` and the rare
+  bootstrap fallback `--init-batch-channel` join the four legacy
+  commands, which are untouched and unmigrated. Exit codes 40–49:
+  40 plan missing/expired, 41 hash mismatch, 42 plan rejected
+  (contract/allowlist/red-list), 43 step failed with result written,
+  44 result write failed, 45 channel unavailable.
+- **Plan channel:** `%ProgramData%\Tempo\batch\plan-{guid}.json`,
+  written by the interactive app with `CreateNew` + flush. The helper
+  re-hashes the file and compares (fixed-time) against the launch
+  argument before parsing; any edit between UAC consent and read
+  refuses the batch. Plans expire after 5 minutes, cap at 256 KB and
+  64 steps, and are deleted by the helper. No separate bootstrap UAC
+  in the normal flow: the interactive app creates the directory and
+  the helper restricts its ACL after consent (Administrators/SYSTEM
+  full; Authenticated Users create-file + traverse + read-attributes
+  only — no list, no delete-child, nothing inherits onto files).
+  `--init-batch-channel` runs only when directory creation is denied,
+  e.g. the legacy read-only channel ACL already exists.
+- **Allowlist:** closed `BatchActionId` enum; the sole production
+  action in Slice 2 is `system.restore-point.create` (step 0 inside
+  the same UAC, honest CreatedOrRecent/SkippedDisabled/Failed, the
+  creation-frequency value is never written). Test actions
+  (`batch.test.*`) are banned from the Release binary — they exist
+  only as fake handlers injected by tests, and the production
+  registry rejects them. No arbitrary registry path, shell command,
+  file path, or service name exists in the contract; parameters are
+  primitive JSON validated per handler, whole-plan, before execution.
+- **Red-list:** `HardcodedRedList` inside the helper rejects targets
+  or string parameters naming Defender/Update/Firewall/networking/
+  audio/core services, protected registry areas, pagefile, or banned
+  operations, even if a future allowlist entry were careless.
+- **Optimistic concurrency:** each step carries `expectedBefore` from
+  the write-ahead ledger entry; the helper re-reads current state and
+  rejects the step (`state-changed`) instead of mutating over a state
+  the user never previewed. First failure stops the batch; remaining
+  steps are `NotAttempted`; no silent auto-rollback.
+- **Ledger boundary:** the helper never reads or writes
+  `%LocalAppData%` or the transaction ledger (ADR 0008). It writes
+  `result-{guid}.json` (per-step before/after/status) in the batch
+  channel; the interactive app records it. UAC refusal closes the
+  transaction as `Cancelled` with the record kept. A result orphaned
+  by an interactive crash is imported by GUID at next startup before
+  crash recovery; timeout leaves the transaction Pending for that
+  recovery and never claims success.
+- **Deferred restore point:** `RestorePointMode.DeferredToElevatedHelper`
+  in `BeginAsync` + `RecordRestorePointResultAsync` before commit; an
+  unrecorded deferred outcome commits honestly as Failed.
+- **Portable warning:** running outside Program Files warns (does not
+  block) until Slice 12 ships the signed Program Files helper.
+- **Manual check (not CI-provable):** the batch-directory ACL with two
+  different accounts (interactive user vs. different UAC admin) must
+  be verified on a real Windows machine: plan creation, result read,
+  and plan deletion. CI proves the contract, hash, allowlist,
+  red-list, reparse refusal, and ledger integration with ACLs off.

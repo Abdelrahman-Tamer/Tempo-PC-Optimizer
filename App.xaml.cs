@@ -16,6 +16,7 @@ using System.Xml;
 using Microsoft.Win32;
 using Tempo.Models;
 using Tempo.Services;
+using Tempo.Services.Elevation;
 
 namespace Tempo
 {
@@ -237,6 +238,21 @@ namespace Tempo
                 {
                     Environment.Exit(13);
                 }
+            }
+            else if (command.Equals("--run-batch", StringComparison.OrdinalIgnoreCase))
+            {
+                // GUID + plan hash only (validated above); all batch
+                // logic and the action allowlist live in
+                // Services/Elevation, not in this God class.
+                if (!ElevatedIpcChannel.TryParseCorrelationId(args[1], out Guid planId))
+                {
+                    Environment.Exit(12);
+                }
+                Environment.Exit(BatchElevatedRunner.Run(planId, args[2]));
+            }
+            else if (command.Equals("--init-batch-channel", StringComparison.OrdinalIgnoreCase))
+            {
+                Environment.Exit(BatchElevatedRunner.RunInitChannel());
             }
             else if (command.Equals("--clean-system-temp", StringComparison.OrdinalIgnoreCase))
             {
@@ -499,7 +515,9 @@ namespace Tempo
                 if (firstArg.Equals("--set-approved", StringComparison.OrdinalIgnoreCase) ||
                     firstArg.Equals("--measure-boot", StringComparison.OrdinalIgnoreCase) ||
                     firstArg.Equals("--trim", StringComparison.OrdinalIgnoreCase) ||
-                    firstArg.Equals("--clean-system-temp", StringComparison.OrdinalIgnoreCase))
+                    firstArg.Equals("--clean-system-temp", StringComparison.OrdinalIgnoreCase) ||
+                    firstArg.Equals("--run-batch", StringComparison.OrdinalIgnoreCase) ||
+                    firstArg.Equals("--init-batch-channel", StringComparison.OrdinalIgnoreCase))
                 {
                     HandleElevatedChildCommand(e.Args);
                     return;
