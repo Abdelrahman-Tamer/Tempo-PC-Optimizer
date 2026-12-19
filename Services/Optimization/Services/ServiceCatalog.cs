@@ -403,7 +403,7 @@ namespace Tempo.Services.Optimization.Services
                 if (!QueryServiceConfig(service, buffer, needed,
                         out _))
                     throw Win32("QueryServiceConfig");
-                var config = Marshal.PtrToStructure<QueryServiceConfig>(
+                var config = Marshal.PtrToStructure<QueryServiceConfigData>(
                     buffer);
                 switch (config.dwStartType)
                 {
@@ -505,7 +505,7 @@ namespace Tempo.Services.Optimization.Services
                 + Marshal.GetLastWin32Error());
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct QueryServiceConfig
+        private struct QueryServiceConfigData
         {
             public uint dwServiceType;
             public uint dwStartType;
