@@ -510,4 +510,22 @@
     <system:String x:Key="HomeItems">items to review</system:String>
     <system:String x:Key="HomeChanges">improvements ready</system:String>
     <system:String x:Key="HomeNoSpace">No extra space found</system:String>
+    <system:String x:Key="ShellHome">Home</system:String>
+    <system:String x:Key="ShellCleanup">Cleanup &amp; storage</system:String>
+    <system:String x:Key="ShellStartupPerformance">Startup &amp; performance</system:String>
+    <system:String x:Key="ShellPrivacy">Privacy &amp; services</system:String>
+    <system:String x:Key="ShellGaming">Gaming</system:String>
+    <system:String x:Key="ShellApps">Apps</system:String>
+    <system:String x:Key="ShellRestore">Restore history</system:String>
+    <system:String x:Key="ShellSettings">Settings</system:String>
+    <system:String x:Key="ShellFeedback">Feedback</system:String>
+    <system:String x:Key="ShellOverview">Overview</system:String>
+    <system:String x:Key="ShellSmartCare">Smart Care</system:String>
+    <system:String x:Key="ShellBenchmarks">Benchmarks</system:String>
+    <system:String x:Key="ShellHardware">Hardware</system:String>
+    <system:String x:Key="ShellRunningApps">Running apps</system:String>
+    <system:String x:Key="ShellWinGetApps">Install &amp; updates</system:String>
+    <system:String x:Key="ShellMinimize">Minimize</system:String>
+    <system:String x:Key="ShellClose">Close</system:String>
+    <system:String x:Key="ShellToolbar">Mini bar</system:String>
 </ResourceDictionary>

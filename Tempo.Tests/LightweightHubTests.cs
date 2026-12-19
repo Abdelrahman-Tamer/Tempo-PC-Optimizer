@@ -51,18 +51,18 @@ namespace Tempo.Tests
             string code = RepoFile("MainWindow.xaml.cs");
             Assert.Contains("EnsureSlot(SlotSmartCare", code);
             Assert.Contains("SelectHubSection", code);
-            // 44px hub tap targets, wrapping nav (RTL-safe).
-            // UX1 moved the size into the shared HubNavButton style;
+            // 44px shell tap targets (RTL-safe sidebar).
+            // R1 moved navigation into SidebarNavButton;
             // verify both the style definition and its actual use.
             string theme = RepoFile("Resources", "Theme.xaml");
             int styleStart = theme.IndexOf(
-                "x:Key=\"HubNavButton\"", StringComparison.Ordinal);
+                "x:Key=\"SidebarNavButton\"", StringComparison.Ordinal);
             Assert.True(styleStart >= 0,
-                "HubNavButton style missing from Theme.xaml");
+                "SidebarNavButton style missing from Theme.xaml");
             int styleEnd = theme.IndexOf(
                 "</Style>", styleStart, StringComparison.Ordinal);
             Assert.True(styleEnd > styleStart,
-                "HubNavButton style is not closed");
+                "SidebarNavButton style is not closed");
             string hubNavStyle = theme.Substring(
                 styleStart, styleEnd - styleStart);
             Assert.Contains(
@@ -71,10 +71,10 @@ namespace Tempo.Tests
             Assert.True(
                 xaml.Split(new[]
                 {
-                    "Style=\"{StaticResource HubNavButton}\""
-                }, StringSplitOptions.None).Length - 1 >= 5,
-                "MainWindow must use HubNavButton for all hub sections");
-            Assert.Contains("<WrapPanel", xaml);
+                    "Style=\"{StaticResource SidebarNavButton}\""
+                }, StringSplitOptions.None).Length - 1 >= 9,
+                "MainWindow must use SidebarNavButton for all shell sections");
+            Assert.Contains("ShellSubNav", xaml);
         }
 
         [Fact]

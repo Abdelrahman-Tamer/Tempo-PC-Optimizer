@@ -6,14 +6,14 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Tempo Diagnostic"
-        Width="440" Height="700"
+        Width="960" Height="680" MinWidth="460" MinHeight="600"
         WindowStyle="None"
-        AllowsTransparency="True"
-        Background="Transparent"
-        ResizeMode="NoResize"
+        AllowsTransparency="False"
+        Background="{StaticResource BgDark}"
+        ResizeMode="CanResizeWithGrip"
         ShowInTaskbar="True"
         Topmost="False"
-        FontFamily="Segoe UI Variable Display, IBM Plex Sans, Segoe UI, sans-serif">
+        FontFamily="Segoe UI Variable Display, IBM Plex Sans Arabic, Segoe UI, sans-serif" FontSize="13">
 
     <Window.Resources>
         <!-- Startup App Item Template (Shared for Security and Regular Groups) -->
@@ -115,13 +115,13 @@
                                 </Border>
                             </Button>
 
-                            <Button x:Name="BtnQuickToolbar" Style="{StaticResource WindowControlBtn}" Click="BtnLaunchToolbar_Click" ToolTip="{DynamicResource BtnTooltipToolbar}">
+                            <Button x:Name="BtnQuickToolbar" AutomationProperties.Name="{DynamicResource ShellToolbar}" Style="{StaticResource WindowControlBtn}" Click="BtnLaunchToolbar_Click" ToolTip="{DynamicResource BtnTooltipToolbar}">
                                 <Path FlowDirection="LeftToRight" Data="M3,5 L21,5 L21,9 L3,9 Z M3,11 L21,11 L21,13 L3,13 Z" Fill="{StaticResource TextSecondary}" Width="12" Height="12" Stretch="Uniform"/>
                             </Button>
-                            <Button x:Name="BtnMinimize" Style="{StaticResource WindowControlBtn}" Click="BtnMinimize_Click" ToolTip="{DynamicResource BtnTooltipMinimize}">
+                            <Button x:Name="BtnMinimize" AutomationProperties.Name="{DynamicResource ShellMinimize}" Style="{StaticResource WindowControlBtn}" Click="BtnMinimize_Click" ToolTip="{DynamicResource BtnTooltipMinimize}">
                                 <Path FlowDirection="LeftToRight" Data="M0,0 L10,0" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5" SnapsToDevicePixels="True"/>
                             </Button>
-                            <Button x:Name="BtnCloseApp" Style="{StaticResource WindowCloseBtn}" Click="BtnCloseApp_Click" ToolTip="{DynamicResource BtnTooltipClose}">
+                            <Button x:Name="BtnCloseApp" AutomationProperties.Name="{DynamicResource ShellClose}" Style="{StaticResource WindowCloseBtn}" Click="BtnCloseApp_Click" ToolTip="{DynamicResource BtnTooltipClose}">
                                 <Path FlowDirection="LeftToRight" Data="M0,0 L9,9 M9,0 L0,9" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5" SnapsToDevicePixels="True"/>
                             </Button>
                         </StackPanel>
@@ -131,83 +131,81 @@
                 <!-- BODY: Navigation Rail (Column 0) + Content Stage (Column 1) -->
                 <Grid x:Name="MainContentGrid" Grid.Row="1">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="56"/>
+                        <ColumnDefinition x:Name="SidebarColumn" Width="220"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- NAVIGATION RAIL (Column 0: Left in LTR, Right in RTL) -->
+                    <!-- NAVIGATION SIDEBAR: 6 sections + footer; compact mode collapses labels in code. -->
                     <Border x:Name="BorderNavRail" Grid.Column="0" Background="{StaticResource SurfaceLow}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="0,0,1,0" CornerRadius="0,0,0,10">
                         <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-
-                            <StackPanel Grid.Row="0" Margin="0,6,0,0">
-                                <!-- Overview Tab (نظرة) -->
-                                <Button x:Name="BtnNavOverview" Style="{StaticResource NavRailButton}" Click="TabNavOverview_Click" ToolTip="{DynamicResource NavTooltipOverview}">
-                                    <Grid Width="56" Height="54">
-                                        <Rectangle x:Name="IndOverview" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Right" RadiusX="1.5" RadiusY="1.5" Visibility="Visible"/>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Path FlowDirection="LeftToRight" x:Name="IconNavOverview" Data="M12,4 A8,8 0 0,0 4,12 C4,14.2 4.9,16.2 6.3,17.7 L12,12 L17.7,17.7 C19.1,16.2 20,14.2 20,12 A8,8 0 0,0 12,4 Z M12,10 A2,2 0 1,1 12,14 A2,2 0 0,1 12,10 Z" Fill="{StaticResource PrimaryAccent}" Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center"/>
-                                            <TextBlock x:Name="TxtNavOverview" Text="{DynamicResource NavOverview}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccent}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
-                                        </StackPanel>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Margin="0,12,0,0">
+                                <Button x:Name="BtnShellHome" Style="{StaticResource SidebarNavButton}" Tag="Home" Click="ShellSection_Click" ToolTip="{DynamicResource ShellHome}" AutomationProperties.Name="{DynamicResource ShellHome}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellHome" Data="M12,3 L3,11 L5,11 L5,21 L10,21 L10,15 L14,15 L14,21 L19,21 L19,11 L21,11 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellHome" Text="{DynamicResource ShellHome}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellHome" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
                                     </Grid>
-                                </Button>
-
-                                <!-- Optimize Tab (تحسين) -->
-                                <Button x:Name="BtnNavOptimize" Style="{StaticResource NavRailButton}" Click="TabNavOptimize_Click" ToolTip="{DynamicResource NavTooltipOptimize}">
-                                    <Grid Width="56" Height="54">
-                                        <Rectangle x:Name="IndOptimize" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Right" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Path FlowDirection="LeftToRight" x:Name="IconNavOptimize" Data="M13,2 L3,14 L12,14 L11,22 L21,10 L12,10 Z" Fill="{StaticResource TextSecondary}" Width="16" Height="18" Stretch="Uniform" HorizontalAlignment="Center"/>
-                                            <TextBlock x:Name="TxtNavOptimize" Text="{DynamicResource NavOptimize}" FontSize="10" FontWeight="Normal" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
-                                        </StackPanel>
+                                </Button><Button x:Name="BtnShellCleanup" Style="{StaticResource SidebarNavButton}" Tag="Cleanup" Click="ShellSection_Click" ToolTip="{DynamicResource ShellCleanup}" AutomationProperties.Name="{DynamicResource ShellCleanup}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellCleanup" Data="M15,4 L20,4 L20,6 L19,6 L19,19 C19,20.1 18.1,21 17,21 L7,21 C5.9,21 5,20.1 5,19 L5,6 L4,6 L4,4 L9,4 L10,3 L14,3 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellCleanup" Text="{DynamicResource ShellCleanup}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellCleanup" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
                                     </Grid>
-                                </Button>
-
-                                <!-- Diagnostic Tab (فحص) -->
-                                <Button x:Name="BtnNavDiagnostic" Style="{StaticResource NavRailButton}" Click="TabNavDiagnostic_Click" ToolTip="{DynamicResource NavTooltipDiagnostic}">
-                                    <Grid Width="56" Height="54">
-                                        <Rectangle x:Name="IndDiagnostic" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Right" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Path FlowDirection="LeftToRight" x:Name="IconNavDiagnostic" Data="M19,3 L5,3 C3.9,3 3,3.9 3,5 L3,19 C3,20.1 3.9,21 5,21 L19,21 C20.1,21 21,20.1 21,19 L21,5 C21,3.9 20.1,3 19,3 Z M9,17 L7,17 L7,10 L9,10 L9,17 Z M13,17 L11,17 L11,7 L13,7 L13,17 Z M17,17 L15,17 L15,13 L17,13 L17,17 Z" Fill="{StaticResource TextSecondary}" Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center"/>
-                                            <TextBlock x:Name="TxtNavDiagnostic" Text="{DynamicResource NavDiagnostic}" FontSize="10" FontWeight="Normal" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
-                                        </StackPanel>
+                                </Button><Button x:Name="BtnShellStartup" Style="{StaticResource SidebarNavButton}" Tag="StartupPerformance" Click="ShellSection_Click" ToolTip="{DynamicResource ShellStartupPerformance}" AutomationProperties.Name="{DynamicResource ShellStartupPerformance}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellStartup" Data="M13,2 L3,14 L12,14 L11,22 L21,10 L12,10 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellStartup" Text="{DynamicResource ShellStartupPerformance}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellStartup" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
                                     </Grid>
-                                </Button>
-
-                                <!-- Processes & RAM Tab (التطبيقات) -->
-                                <Button x:Name="BtnNavProcesses" Style="{StaticResource NavRailButton}" Click="TabNavProcesses_Click" ToolTip="{DynamicResource NavTooltipProcesses}">
-                                    <Grid Width="56" Height="54">
-                                        <Rectangle x:Name="IndProcesses" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Right" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Path FlowDirection="LeftToRight" x:Name="IconNavProcesses" Data="M3,5 C3,3.9 3.9,3 5,3 L19,3 C20.1,3 21,3.9 21,5 L21,19 C21,20.1 20.1,21 19,21 L5,21 C3.9,21 3,20.1 3,19 L3,5 Z M5,5 L5,8 L19,8 L19,5 L5,5 Z M5,10 L5,19 L19,19 L19,10 L5,10 Z M7,12 L11,12 L11,14 L7,14 L7,12 Z M13,12 L17,12 L17,14 L13,14 L13,12 Z" Fill="{StaticResource TextSecondary}" Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center"/>
-                                            <TextBlock x:Name="TxtNavProcesses" Text="{DynamicResource NavProcesses}" FontSize="10" FontWeight="Normal" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
-                                        </StackPanel>
+                                </Button><Button x:Name="BtnShellPrivacy" Style="{StaticResource SidebarNavButton}" Tag="Privacy" Click="ShellSection_Click" ToolTip="{DynamicResource ShellPrivacy}" AutomationProperties.Name="{DynamicResource ShellPrivacy}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellPrivacy" Data="M12,1 L3,5 L3,11 C3,16.55 6.84,21.74 12,23 C17.16,21.74 21,16.55 21,11 L21,5 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellPrivacy" Text="{DynamicResource ShellPrivacy}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellPrivacy" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
+                                    </Grid>
+                                </Button><Button x:Name="BtnShellGaming" Style="{StaticResource SidebarNavButton}" Tag="Gaming" Click="ShellSection_Click" ToolTip="{DynamicResource ShellGaming}" AutomationProperties.Name="{DynamicResource ShellGaming}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellGaming" Data="M7,7 L17,7 C20,7 22,10 22,14 C22,18 19,20 16,18 L14,16 L10,16 L8,18 C5,20 2,18 2,14 C2,10 4,7 7,7 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellGaming" Text="{DynamicResource ShellGaming}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellGaming" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
+                                    </Grid>
+                                </Button><Button x:Name="BtnShellApps" Style="{StaticResource SidebarNavButton}" Tag="Apps" Click="ShellSection_Click" ToolTip="{DynamicResource ShellApps}" AutomationProperties.Name="{DynamicResource ShellApps}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellApps" Data="M3,3 L10,3 L10,10 L3,10 Z M14,3 L21,3 L21,10 L14,10 Z M3,14 L10,14 L10,21 L3,21 Z M14,14 L21,14 L21,21 L14,21 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellApps" Text="{DynamicResource ShellApps}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellApps" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
                                     </Grid>
                                 </Button>
                             </StackPanel>
-
-                            <!-- Settings & Feedback Buttons pinned to bottom -->
-                            <StackPanel Grid.Row="2" Margin="0,0,0,8">
-                                <Button x:Name="BtnNavSettings" Style="{StaticResource NavRailButton}" Height="48" Click="TabNavSettings_Click" ToolTip="{DynamicResource NavTooltipSettings}">
-                                    <Grid Width="56" Height="48">
-                                        <Rectangle x:Name="IndSettings" Width="3" Height="22" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Right" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Path FlowDirection="LeftToRight" x:Name="IconNavSettings" Data="M19.14,12.94 C19.17,12.63 19.2,12.32 19.2,12 C19.2,11.68 19.17,11.37 19.14,11.06 L21.16,9.48 C21.34,9.34 21.39,9.08 21.28,8.88 L19.36,5.55 C19.25,5.35 19.01,5.27 18.8,5.35 L16.42,6.31 C15.93,5.93 15.39,5.62 14.81,5.39 L14.45,2.86 C14.41,2.63 14.21,2.46 13.97,2.46 L10.03,2.46 C9.79,2.46 9.59,2.63 9.55,2.86 L9.19,5.39 C8.61,5.62 8.07,5.93 7.58,6.31 L5.2,5.35 C4.99,5.27 4.75,5.35 4.64,5.55 L2.72,8.88 C2.61,9.08 2.66,9.34 2.84,9.48 L4.86,11.06 C4.83,11.37 4.8,11.68 4.8,12 C4.8,12.32 4.83,12.63 4.86,12.94 L2.84,14.52 C2.66,14.66 2.61,14.92 2.72,15.12 L4.64,18.45 C4.75,18.65 4.99,18.73 5.2,18.65 L7.58,17.69 C8.07,18.07 8.61,18.38 9.19,18.61 L9.55,21.14 C9.59,21.37 9.79,21.54 10.03,21.54 L13.97,21.54 C14.21,21.54 14.41,21.37 14.45,21.14 L14.81,18.61 C15.39,18.38 15.93,18.07 16.42,17.69 L18.8,18.65 C19.01,18.73 19.25,18.65 19.36,18.45 L21.28,15.12 C21.39,14.92 21.34,14.66 21.16,14.52 L19.14,12.94 Z M12,15.5 C10.07,15.5 8.5,13.93 8.5,12 C8.5,10.07 10.07,8.5 12,8.5 C13.93,8.5 15.5,10.07 15.5,12 C15.5,13.93 13.93,15.5 12,15.5 Z" Fill="{StaticResource TextSecondary}" Width="15" Height="15" Stretch="Uniform" HorizontalAlignment="Center"/>
-                                            <TextBlock x:Name="TxtNavSettings" Text="{DynamicResource NavSettings}" FontSize="9.5" FontWeight="Normal" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                                        </StackPanel>
+                            <StackPanel Grid.Row="2" Margin="0,0,0,12">
+                                <Border Height="1" Background="{StaticResource BorderMuted}" Margin="16,8"/>
+                                <Button x:Name="BtnShellRestore" Style="{StaticResource SidebarNavButton}" Tag="Restore" Click="ShellSection_Click" ToolTip="{DynamicResource ShellRestore}" AutomationProperties.Name="{DynamicResource ShellRestore}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellRestore" Data="M12,5 C16,5 19,8 19,12 C19,16 16,19 12,19 C8,19 5,16 5,12 L3,12 L6,7 L9,12 L7,12 C7,9 9,7 12,7 C15,7 17,9 17,12 C17,15 15,17 12,17 L12,19 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellRestore" Text="{DynamicResource ShellRestore}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellRestore" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
                                     </Grid>
-                                </Button>
-                                <Button x:Name="BtnNavFeedback" Style="{StaticResource NavRailButton}" Height="48" Click="TabNavFeedback_Click" ToolTip="{DynamicResource NavTooltipFeedback}">
-                                    <Grid Width="56" Height="48">
-                                        <Rectangle x:Name="IndFeedback" Width="3" Height="22" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Right" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Path FlowDirection="LeftToRight" x:Name="IconNavFeedback" Data="M20,2 H4 C2.9,2 2,2.9 2,4 V22 L6,18 H20 C21.1,18 22,17.1 22,16 V4 C22,2.9 21.1,2 20,2 Z M18,14 H6 V12 H18 V14 Z M18,10 H6 V8 H18 V10 Z" Fill="{StaticResource TextSecondary}" Width="15" Height="15" Stretch="Uniform" HorizontalAlignment="Center"/>
-                                            <TextBlock x:Name="TxtNavFeedback" Text="{DynamicResource NavFeedback}" FontSize="9.5" FontWeight="Normal" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                                        </StackPanel>
+                                </Button><Button x:Name="BtnShellSettings" Style="{StaticResource SidebarNavButton}" Tag="Settings" Click="ShellSection_Click" ToolTip="{DynamicResource ShellSettings}" AutomationProperties.Name="{DynamicResource ShellSettings}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellSettings" Data="M19.14,12.94 C19.17,12.63 19.2,12.32 19.2,12 C19.2,11.68 19.17,11.37 19.14,11.06 L21.16,9.48 C21.34,9.34 21.39,9.08 21.28,8.88 L19.36,5.55 C19.25,5.35 19.01,5.27 18.8,5.35 L16.42,6.31 C15.93,5.93 15.39,5.62 14.81,5.39 L14.45,2.86 C14.41,2.63 14.21,2.46 13.97,2.46 L10.03,2.46 C9.79,2.46 9.59,2.63 9.55,2.86 L9.19,5.39 C8.61,5.62 8.07,5.93 7.58,6.31 L5.2,5.35 C4.99,5.27 4.75,5.35 4.64,5.55 L2.72,8.88 C2.61,9.08 2.66,9.34 2.84,9.48 L4.86,11.06 C4.83,11.37 4.8,11.68 4.8,12 C4.8,12.32 4.83,12.63 4.86,12.94 L2.84,14.52 C2.66,14.66 2.61,14.92 2.72,15.12 L4.64,18.45 C4.75,18.65 4.99,18.73 5.2,18.65 L7.58,17.69 C8.07,18.07 8.61,18.38 9.19,18.61 L9.55,21.14 C9.59,21.37 9.79,21.54 10.03,21.54 L13.97,21.54 C14.21,21.54 14.41,21.37 14.45,21.14 L14.81,18.61 C15.39,18.38 15.93,18.07 16.42,17.69 L18.8,18.65 C19.01,18.73 19.25,18.65 19.36,18.45 L21.28,15.12 C21.39,14.92 21.34,14.66 21.16,14.52 Z M12,15.5 C10.07,15.5 8.5,13.93 8.5,12 C8.5,10.07 10.07,8.5 12,8.5 C13.93,8.5 15.5,10.07 15.5,12 C15.5,13.93 13.93,15.5 12,15.5 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellSettings" Text="{DynamicResource ShellSettings}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellSettings" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
+                                    </Grid>
+                                </Button><Button x:Name="BtnShellFeedback" Style="{StaticResource SidebarNavButton}" Tag="Feedback" Click="ShellSection_Click" ToolTip="{DynamicResource ShellFeedback}" AutomationProperties.Name="{DynamicResource ShellFeedback}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Path FlowDirection="LeftToRight" x:Name="IconShellFeedback" Data="M20,2 H4 C2.9,2 2,2.9 2,4 V22 L6,18 H20 C21.1,18 22,17.1 22,16 V4 C22,2.9 21.1,2 20,2 Z" Fill="{StaticResource TextSecondary}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" x:Name="TxtShellFeedback" Text="{DynamicResource ShellFeedback}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Rectangle x:Name="IndShellFeedback" Grid.ColumnSpan="2" Width="3" Height="24" Fill="{StaticResource PrimaryCobalt}" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -215,8 +213,17 @@
                     </Border>
 
                     <!-- CONTENT STAGE (Column 0 in RTL = Main content area) -->
-                    <ScrollViewer x:Name="MainContentScrollViewer" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,12">
-                        <StackPanel>
+                    <ScrollViewer x:Name="MainContentScrollViewer" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,20">
+                        <StackPanel x:Name="ContentHost" MaxWidth="1040" HorizontalAlignment="Center">
+                            <WrapPanel x:Name="ShellSubNav" Margin="0,0,0,16">
+                                <Button x:Name="BtnSubOverview" Style="{StaticResource ShellSubNavButton}" Content="{DynamicResource ShellOverview}" Tag="Overview" Click="ShellSubSection_Click" AutomationProperties.Name="{DynamicResource ShellOverview}"/>
+                                <Button x:Name="BtnSubSmartCare" Style="{StaticResource ShellSubNavButton}" Content="{DynamicResource ShellSmartCare}" Tag="SmartCare" Click="ShellSubSection_Click" AutomationProperties.Name="{DynamicResource ShellSmartCare}"/>
+                                <Button x:Name="BtnSubStartup" Style="{StaticResource ShellSubNavButton}" Content="{DynamicResource ShellStartupPerformance}" Tag="Startup" Click="ShellSubSection_Click" AutomationProperties.Name="{DynamicResource ShellStartupPerformance}"/>
+                                <Button x:Name="BtnSubBenchmarks" Style="{StaticResource ShellSubNavButton}" Content="{DynamicResource ShellBenchmarks}" Tag="Benchmarks" Click="ShellSubSection_Click" AutomationProperties.Name="{DynamicResource ShellBenchmarks}"/>
+                                <Button x:Name="BtnSubHardware" Style="{StaticResource ShellSubNavButton}" Content="{DynamicResource ShellHardware}" Tag="Hardware" Click="ShellSubSection_Click" AutomationProperties.Name="{DynamicResource ShellHardware}"/>
+                                <Button x:Name="BtnSubWinGet" Style="{StaticResource ShellSubNavButton}" Content="{DynamicResource ShellWinGetApps}" Tag="WinGet" Click="ShellSubSection_Click" AutomationProperties.Name="{DynamicResource ShellWinGetApps}"/>
+                                <Button x:Name="BtnSubProcesses" Style="{StaticResource ShellSubNavButton}" Content="{DynamicResource ShellRunningApps}" Tag="Processes" Click="ShellSubSection_Click" AutomationProperties.Name="{DynamicResource ShellRunningApps}"/>
+                            </WrapPanel>
                             <!-- ============================================== -->
                             <!-- TAB 1: OVERVIEW (نظرة عامة)                     -->
                             <!-- ============================================== -->
@@ -423,14 +430,6 @@
                                         <Button Grid.Column="1" x:Name="BtnScanAll" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource BtnScanAllText}" Click="BtnScanAll_Click"/>
                                     </Grid>
                                 </Border>
-
-                                <WrapPanel Margin="0,0,0,16">
-                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubHome}" Tag="SmartCare" Click="HubSection_Click"/>
-                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubCleanBoot}" Tag="CleanBoot" Click="HubSection_Click"/>
-                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubGamingSleep}" Tag="GamingSleep" Click="HubSection_Click"/>
-                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubApps}" Tag="Apps" Click="HubSection_Click"/>
-                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubAdvanced}" Tag="Advanced" Click="HubSection_Click"/>
-                                </WrapPanel>
                                 <ContentControl x:Name="SlotSmartCare"/>
                                 <ContentControl x:Name="SlotGaming"/>
                                 <ContentControl x:Name="SlotWinGet"/>

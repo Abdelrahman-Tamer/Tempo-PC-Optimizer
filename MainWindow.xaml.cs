@@ -156,8 +156,10 @@ namespace Tempo
         private bool _isPinned = false;
         private int _telemetryTickCount = 0;
 
-        private const double DashboardWidth = 440.0;
-        private const double DashboardHeight = 700.0;
+        private const double DashboardWidth = 960.0;
+        private const double DashboardHeight = 680.0;
+        private double _dashboardWidth = DashboardWidth;
+        private double _dashboardHeight = DashboardHeight;
         // Floating Companion Bar Dimensions (Clean Minimalist Pill with KPI Gauges)
         private const double BarWidthH = 375.0;
         private const double BarHeightH = 38.0;
@@ -167,6 +169,15 @@ namespace Tempo
         public MainWindow()
         {
             InitializeComponent();
+            SizeChanged += (_, _) => ApplyShellResponsiveLayout();
+            PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape && _currentView == AppViewMode.Dashboard)
+                {
+                    WindowState = WindowState.Minimized;
+                    e.Handled = true;
+                }
+            };
 
             LoadAppIconAndLogos();
 
@@ -240,8 +251,8 @@ namespace Tempo
 
                 if (e.ClickCount == 2)
                 {
-                    PositionAtBottomRight();
-                    SaveWindowPosition();
+                    WindowState = WindowState == WindowState.Maximized
+                        ? WindowState.Normal : WindowState.Maximized;
                 }
                 else if (e.ChangedButton == MouseButton.Left)
                 {
@@ -447,8 +458,8 @@ namespace Tempo
                         // the correct monitor (not the primary which is the HWND default at startup).
                         var wa = GetWorkAreaForPoint(x, y);
                         // Clamp coordinates so window is guaranteed to be fully on-screen
-                        double clampedX = Math.Max(wa.left, Math.Min(x, wa.right - DashboardWidth));
-                        double clampedY = Math.Max(wa.top, Math.Min(y, wa.bottom - DashboardHeight));
+                        double clampedX = Math.Max(wa.left, Math.Min(x, wa.right - _dashboardWidth));
+                        double clampedY = Math.Max(wa.top, Math.Min(y, wa.bottom - _dashboardHeight));
                         this.Left = clampedX;
                         this.Top = clampedY;
                         return;
@@ -509,8 +520,8 @@ namespace Tempo
             var wa = GetCurrentMonitorWorkArea();
             const double margin = 6.0;
 
-            this.Left = wa.right - DashboardWidth - margin;
-            this.Top = wa.bottom - DashboardHeight - margin;
+            this.Left = wa.right - _dashboardWidth - margin;
+            this.Top = wa.bottom - _dashboardHeight - margin;
             SaveWindowPosition();
         }
 
@@ -602,10 +613,14 @@ namespace Tempo
             this.ShowInTaskbar = true;
             this.Topmost = false;
             this.Opacity = 1.0;
-            this.Width = DashboardWidth;
-            this.Height = DashboardHeight;
+            MinWidth = 460;
+            MinHeight = 600;
+            ResizeMode = ResizeMode.CanResizeWithGrip;
+            this.Width = _dashboardWidth;
+            this.Height = _dashboardHeight;
 
             RestoreSavedDashboardPosition();
+            ApplyShellResponsiveLayout();
             SelectTab("Overview");
             UpdateToolbarSettingsUI();
         }
@@ -640,6 +655,9 @@ namespace Tempo
             this.ShowInTaskbar = false;
             this.Topmost = true;
             this.Opacity = 1.0;
+            MinWidth = 0;
+            MinHeight = 0;
+            ResizeMode = ResizeMode.NoResize;
 
             var wa = GetCurrentMonitorWorkArea();
 
@@ -741,87 +759,230 @@ namespace Tempo
             }
         }
 
-        public void SelectTab(string tabName)
+        private string _shellSection = "Home";
+        private string _shellSubSection = "Overview";
+
+        private Button[] ShellButtons() => new[]
         {
-            // 1. Instantly toggle visibility (0ms UI latency)
+            BtnShellHome, BtnShellCleanup, BtnShellStartup,
+            BtnShellPrivacy, BtnShellGaming, BtnShellApps,
+            BtnShellRestore, BtnShellSettings, BtnShellFeedback,
+        };
+
+        private System.Windows.Shapes.Rectangle[] ShellIndicators() => new[]
+        {
+            IndShellHome, IndShellCleanup, IndShellStartup,
+            IndShellPrivacy, IndShellGaming, IndShellApps,
+            IndShellRestore, IndShellSettings, IndShellFeedback,
+        };
+
+        private void ShellSection_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string section)
+                SelectShellSection(section);
+        }
+
+        private void ShellSubSection_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string sub)
+                SelectShellSection(_shellSection, sub);
+        }
+
+        internal void SelectShellSection(string section,
+            string? subSection = null)
+        {
+            _shellSection = section;
+            _shellSubSection = subSection ?? section switch
+            {
+                "Home" => "Overview",
+                "StartupPerformance" => "Startup",
+                "Apps" => "WinGet",
+                _ => section,
+            };
+
             PanelOverview.Visibility = Visibility.Collapsed;
             PanelOptimize.Visibility = Visibility.Collapsed;
             PanelDiagnostic.Visibility = Visibility.Collapsed;
             PanelProcesses.Visibility = Visibility.Collapsed;
             PanelSettings.Visibility = Visibility.Collapsed;
             PanelFeedback.Visibility = Visibility.Collapsed;
-
-            // 2. Reset Indicators and colors
-            IndOverview.Visibility = Visibility.Collapsed;
-            IndOptimize.Visibility = Visibility.Collapsed;
-            IndDiagnostic.Visibility = Visibility.Collapsed;
-            IndProcesses.Visibility = Visibility.Collapsed;
-            IndSettings.Visibility = Visibility.Collapsed;
-            IndFeedback.Visibility = Visibility.Collapsed;
-
-            var muted = (SolidColorBrush)FindResource("TextSecondary");
-            var accent = (SolidColorBrush)FindResource("PrimaryAccent");
-
-            IconNavOverview.Fill = muted; TxtNavOverview.Foreground = muted;
-            IconNavOptimize.Fill = muted; TxtNavOptimize.Foreground = muted;
-            IconNavDiagnostic.Fill = muted; TxtNavDiagnostic.Foreground = muted;
-            IconNavProcesses.Fill = muted; TxtNavProcesses.Foreground = muted;
-            IconNavSettings.Fill = muted; TxtNavSettings.Foreground = muted;
-            IconNavFeedback.Fill = muted; TxtNavFeedback.Foreground = muted;
-
             _processesRefreshTimer?.Stop();
 
-            switch (tabName)
+            switch (_shellSubSection)
             {
                 case "Overview":
-                case "Home":
                     PanelOverview.Visibility = Visibility.Visible;
-                    IndOverview.Visibility = Visibility.Visible;
-                    IconNavOverview.Fill = accent; TxtNavOverview.Foreground = accent;
                     break;
-
-                case "Optimize":
+                case "SmartCare":
+                    PanelOptimize.Visibility = Visibility.Visible;
+                    SelectHubSection("SmartCare");
+                    break;
                 case "Cleanup":
                     PanelOptimize.Visibility = Visibility.Visible;
-                    IndOptimize.Visibility = Visibility.Visible;
-                    IconNavOptimize.Fill = accent; TxtNavOptimize.Foreground = accent;
-                    SelectHubSection(_hubSection);
+                    SelectHubSection("CleanBoot");
                     if (!IsShowcaseMode) LoadRecycleBinInfo();
                     break;
-
-                case "Diagnostic":
-                case "Performance":
+                case "Startup":
+                case "Restore":
+                case "Settings":
+                    PanelSettings.Visibility = Visibility.Visible;
+                    EnsureSlot(SlotRestoreHistory,
+                        () => new RestoreHistoryView());
+                    EnsureSlot(SlotBootInspector,
+                        () => new BootInspectorView());
+                    if (!IsShowcaseMode) LoadStartupApps();
+                    if (_shellSubSection == "Restore")
+                        MainContentScrollViewer.ScrollToTop();
+                    break;
+                case "Benchmarks":
+                    PanelOptimize.Visibility = Visibility.Visible;
+                    SelectHubSection("BenchmarksHistory");
+                    break;
+                case "Hardware":
                     PanelDiagnostic.Visibility = Visibility.Visible;
-                    IndDiagnostic.Visibility = Visibility.Visible;
-                    IconNavDiagnostic.Fill = accent; TxtNavDiagnostic.Foreground = accent;
                     if (!IsShowcaseMode) LoadStorageDrivesFast();
                     break;
-
+                case "Privacy":
+                    PanelOptimize.Visibility = Visibility.Visible;
+                    SelectHubSection("PrivacyServices");
+                    break;
+                case "Gaming":
+                    PanelOptimize.Visibility = Visibility.Visible;
+                    SelectHubSection("GamingSleep");
+                    break;
+                case "WinGet":
+                    PanelOptimize.Visibility = Visibility.Visible;
+                    SelectHubSection("Apps");
+                    break;
                 case "Processes":
-                case "Apps":
                     PanelProcesses.Visibility = Visibility.Visible;
-                    IndProcesses.Visibility = Visibility.Visible;
-                    IconNavProcesses.Fill = accent; TxtNavProcesses.Foreground = accent;
                     if (!IsShowcaseMode)
                     {
                         LoadRunningProcessesFast();
                         _processesRefreshTimer?.Start();
                     }
                     break;
-
-                case "Settings":
-                    PanelSettings.Visibility = Visibility.Visible;
-                    IndSettings.Visibility = Visibility.Visible;
-                    IconNavSettings.Fill = accent; TxtNavSettings.Foreground = accent;
-                    EnsureSlot(SlotRestoreHistory, () => new RestoreHistoryView());
-                    EnsureSlot(SlotBootInspector, () => new BootInspectorView());
-                    if (!IsShowcaseMode) LoadStartupApps();
-                    break;
-
                 case "Feedback":
                     PanelFeedback.Visibility = Visibility.Visible;
-                    IndFeedback.Visibility = Visibility.Visible;
-                    IconNavFeedback.Fill = accent; TxtNavFeedback.Foreground = accent;
+                    break;
+            }
+
+            UpdateShellSelection();
+        }
+
+        private void UpdateShellSelection()
+        {
+            var muted = (SolidColorBrush)FindResource("TextSecondary");
+            var accent = (SolidColorBrush)FindResource("PrimaryAccent");
+            var selectedBg = (SolidColorBrush)FindResource("SurfaceHigh");
+            foreach (var button in ShellButtons())
+            {
+                bool selected = (button.Tag as string) == _shellSection;
+                button.Background = selected
+                    ? selectedBg : Brushes.Transparent;
+                if (button.Content is Grid grid)
+                {
+                    foreach (var child in grid.Children)
+                    {
+                        if (child is System.Windows.Shapes.Path icon)
+                            icon.Fill = selected ? accent : muted;
+                        else if (child is TextBlock label)
+                            label.Foreground = selected ? accent : muted;
+                        else if (child is System.Windows.Shapes.Rectangle ind)
+                            ind.Visibility = selected
+                                ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                }
+            }
+
+            var subButtons = new[]
+            {
+                BtnSubOverview, BtnSubSmartCare, BtnSubStartup,
+                BtnSubBenchmarks, BtnSubHardware, BtnSubWinGet,
+                BtnSubProcesses,
+            };
+            foreach (var button in subButtons)
+            {
+                string tag = button.Tag as string ?? "";
+                bool relevant = _shellSection switch
+                {
+                    "Home" => tag is "Overview" or "SmartCare",
+                    "StartupPerformance" =>
+                        tag is "Startup" or "Benchmarks" or "Hardware",
+                    "Apps" => tag is "WinGet" or "Processes",
+                    _ => false,
+                };
+                button.Visibility = relevant
+                    ? Visibility.Visible : Visibility.Collapsed;
+                bool selected = tag == _shellSubSection;
+                button.Background = selected
+                    ? (SolidColorBrush)FindResource("PrimaryCobalt")
+                    : (SolidColorBrush)FindResource("SurfaceContainer");
+                button.Foreground = selected
+                    ? Brushes.White : muted;
+            }
+            ShellSubNav.Visibility = subButtons.Any(
+                b => b.Visibility == Visibility.Visible)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        internal void ApplyShellResponsiveLayout()
+        {
+            if (SidebarColumn == null || ContentHost == null) return;
+            if (_currentView == AppViewMode.Dashboard &&
+                WindowState == WindowState.Normal &&
+                ActualWidth >= 460 && ActualHeight >= 600)
+            {
+                _dashboardWidth = ActualWidth;
+                _dashboardHeight = ActualHeight;
+            }
+
+            bool compact = ActualWidth < 680;
+            SidebarColumn.Width = new GridLength(compact ? 64 : 220);
+            foreach (var label in new[]
+            {
+                TxtShellHome, TxtShellCleanup, TxtShellStartup,
+                TxtShellPrivacy, TxtShellGaming, TxtShellApps,
+                TxtShellRestore, TxtShellSettings, TxtShellFeedback,
+            })
+                label.Visibility = compact
+                    ? Visibility.Collapsed : Visibility.Visible;
+
+            double available = Math.Max(320,
+                ActualWidth - (compact ? 64 : 220) - 48);
+            ContentHost.Width = Math.Min(1040, available);
+        }
+
+        public void SelectTab(string tabName)
+        {
+            switch (tabName)
+            {
+                case "Overview":
+                case "Home":
+                    SelectShellSection("Home", "Overview");
+                    break;
+                case "Optimize":
+                case "Cleanup":
+                    SelectShellSection("Cleanup");
+                    break;
+                case "Diagnostic":
+                case "Performance":
+                    SelectShellSection("StartupPerformance", "Hardware");
+                    break;
+                case "Processes":
+                    SelectShellSection("Apps", "Processes");
+                    break;
+                case "Apps":
+                    SelectShellSection("Apps", "WinGet");
+                    break;
+                case "Settings":
+                    SelectShellSection("Settings");
+                    break;
+                case "Feedback":
+                    SelectShellSection("Feedback");
+                    break;
+                default:
+                    SelectShellSection("Home", "Overview");
                     break;
             }
         }
@@ -2780,10 +2941,8 @@ namespace Tempo
             }
 
             var indAlign = isAr ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            if (IndOverview != null) IndOverview.HorizontalAlignment = indAlign;
-            if (IndOptimize != null) IndOptimize.HorizontalAlignment = indAlign;
-            if (IndDiagnostic != null) IndDiagnostic.HorizontalAlignment = indAlign;
-            if (IndSettings != null) IndSettings.HorizontalAlignment = indAlign;
+            foreach (var ind in ShellIndicators())
+                ind.HorizontalAlignment = indAlign;
 
             // Highlight active language button in Settings
             var activeBg = (Brush)FindResource("PrimaryCobalt");

@@ -510,4 +510,22 @@
     <system:String x:Key="HomeItems">عنصر للمراجعة</system:String>
     <system:String x:Key="HomeChanges">تحسين جاهز</system:String>
     <system:String x:Key="HomeNoSpace">لا توجد مساحة زائدة</system:String>
+    <system:String x:Key="ShellHome">الرئيسية</system:String>
+    <system:String x:Key="ShellCleanup">التنظيف والتخزين</system:String>
+    <system:String x:Key="ShellStartupPerformance">بدء التشغيل والأداء</system:String>
+    <system:String x:Key="ShellPrivacy">الخصوصية والخدمات</system:String>
+    <system:String x:Key="ShellGaming">وضع الألعاب</system:String>
+    <system:String x:Key="ShellApps">التطبيقات</system:String>
+    <system:String x:Key="ShellRestore">سجل التراجع</system:String>
+    <system:String x:Key="ShellSettings">الإعدادات</system:String>
+    <system:String x:Key="ShellFeedback">الملاحظات</system:String>
+    <system:String x:Key="ShellOverview">نظرة عامة</system:String>
+    <system:String x:Key="ShellSmartCare">العناية الذكية</system:String>
+    <system:String x:Key="ShellBenchmarks">قياسات الأداء</system:String>
+    <system:String x:Key="ShellHardware">الجهاز</system:String>
+    <system:String x:Key="ShellRunningApps">التطبيقات المفتوحة</system:String>
+    <system:String x:Key="ShellWinGetApps">التثبيت والتحديثات</system:String>
+    <system:String x:Key="ShellMinimize">تصغير</system:String>
+    <system:String x:Key="ShellClose">إغلاق</system:String>
+    <system:String x:Key="ShellToolbar">الشريط المصغر</system:String>
 </ResourceDictionary>
