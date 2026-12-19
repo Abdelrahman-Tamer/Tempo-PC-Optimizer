@@ -134,6 +134,9 @@ namespace Tempo.Tests
         [InlineData("-Git.Git", false)]
         [InlineData("--source", false)]
         [InlineData("Git.Git|calc", false)]
+        [InlineData("Git..Git", false)]
+        [InlineData("Git...Git", false)]
+        [InlineData("..", false)]
         [InlineData("Git.Git$(x)", false)]
         [InlineData("", false)]
         [InlineData(null, false)]
@@ -338,7 +341,8 @@ namespace Tempo.Tests
             var runner = new FakeRunner
             {
                 Handler = args => args[0] == "--version"
-                    ? new WingetRunResult(0, new[] { "v1.9.0" })
+                    ? new WingetRunResult(0,
+                        new[] { "-", "████ 50%", " v1.9.0 " })
                     : new WingetRunResult(0, Table(
                         "Git  Git.Git  2.40.0  2.47.0  winget",
                         "Store  9XYZ.App  1.0  2.0  msstore"))
@@ -347,11 +351,110 @@ namespace Tempo.Tests
                 new FakeEngine());
             var scan = await executor.ScanAsync(consent: true);
             Assert.True(scan.Available);
+            Assert.Equal("v1.9.0", scan.Version);
             Assert.Single(scan.Installed);
             Assert.Equal("Git.Git", scan.Installed[0].Id);
             var noConsent = await executor.ScanAsync(
                 consent: false);
             Assert.Empty(noConsent.Installed);
+        }
+
+        [Fact]
+        public void Drain_RawLinesPreserveSeparatorUiSanitized()
+        {
+            var lines = new List<string>();
+            var ui = new List<string>();
+            var gate = new object();
+            foreach (string line in new[]
+            {
+                "-",
+                "Name  Id  Version  Available  Source",
+                "-------------------------------------",
+                "Git  Git.Git  2.40.0  2.47.0  winget"
+            })
+                WindowsWingetRunner.CollectLine(
+                    line, lines, gate, ui.Add);
+            // Parser sees the raw separator; UI log does not
+            // see spinner frames or the separator.
+            Assert.Contains(
+                "-------------------------------------", lines);
+            Assert.DoesNotContain("-", ui);
+            Assert.DoesNotContain(
+                "-------------------------------------", ui);
+            var packages =
+                WingetOutputParser.ParseTable(lines);
+            Assert.Single(packages);
+            Assert.Equal("Git.Git", packages[0].Id);
+        }
+
+        [Fact]
+        public async Task ViewModel_UpgradeRowsExcludeUnsafe()
+        {
+            var runner = new FakeRunner
+            {
+                Handler = args => args[0] switch
+                {
+                    "--version" => new WingetRunResult(0,
+                        new[] { "v1.9.0" }),
+                    "upgrade" => new WingetRunResult(0, Table(
+                        "Git  Git.Git  2.40.0  2.47.0  winget",
+                        "VC Runtime  "
+                            + "Microsoft.VCRedist.2015+.x64  "
+                            + "14.0  14.1  winget",
+                        "Mystery  Mystery.App  Unknown  2.0  "
+                            + "winget",
+                        "Future  Future.App  1.0  Unknown  "
+                            + "winget",
+                        "Empty  Empty.App  1.0  winget")),
+                    _ => new WingetRunResult(0, Table(
+                        "Git  Git.Git  2.40.0  winget"))
+                }
+            };
+            var vm = new WinGetHubViewModel(
+                new WinGetExecutor(runner, new FakeEngine()));
+            vm.Consent = true;
+            await vm.RefreshAsync();
+            Assert.Single(vm.UpgradeRows);
+            Assert.Equal("Git.Git",
+                vm.UpgradeRows[0].Operation.Id);
+        }
+
+        [Fact]
+        public async Task ViewModel_SummarySurvivesRefresh()
+        {
+            int upgradeCalls = 0;
+            var runner = new FakeRunner();
+            runner.Handler = args =>
+            {
+                if (args[0] == "--version")
+                    return new WingetRunResult(0,
+                        new[] { "v1.9.0" });
+                if (args[0] == "upgrade")
+                {
+                    upgradeCalls++;
+                    return new WingetRunResult(0,
+                        upgradeCalls == 1
+                            ? Table("Git  Git.Git  2.40.0  "
+                                + "2.47.0  winget")
+                            : Table());
+                }
+                if (args[0] == "list")
+                    return new WingetRunResult(0, Table(
+                        "Git  Git.Git  2.47.0  winget"));
+                return new WingetRunResult(0,
+                    new[] { "done" });
+            };
+            var vm = new WinGetHubViewModel(
+                new WinGetExecutor(runner, new FakeEngine()));
+            vm.Consent = true;
+            await vm.RefreshAsync();
+            Assert.Single(vm.UpgradeRows);
+            vm.UpgradeRows[0].IsSelected = true;
+            vm.BuildPreview();
+            await vm.ApplyAsync();
+            Assert.Contains("Upgrade verified", vm.StatusText);
+            Assert.Contains("winget v1.9.0", vm.StatusText);
+            Assert.Empty(vm.UpgradeRows);
         }
 
         [Fact]

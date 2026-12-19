@@ -35,8 +35,9 @@ namespace Tempo.Services.Optimization.WinGet
         IReadOnlyList<DiscoveredPackage> Upgrades);
 
     /// <summary>Exact package ID gate. Anything with shell
-    /// metacharacters, spaces, or a leading dash is rejected
-    /// before it can reach an argument list.</summary>
+    /// metacharacters, spaces, a leading dash, or consecutive
+    /// dots is rejected before it can reach an argument
+    /// list.</summary>
     public static class WingetId
     {
         private static readonly Regex Pattern = new Regex(
@@ -44,7 +45,9 @@ namespace Tempo.Services.Optimization.WinGet
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         public static bool IsValid(string? id)
-            => id != null && Pattern.IsMatch(id);
+            => id != null && Pattern.IsMatch(id)
+                && !id.Contains("..",
+                    StringComparison.Ordinal);
     }
 
     /// <summary>Packages the hub must never uninstall: runtimes,
@@ -226,6 +229,20 @@ namespace Tempo.Services.Optimization.WinGet
 
         public bool IsAvailable => File.Exists(WingetPath);
 
+        // Raw lines are preserved for the parser: the table
+        // header separator is all dashes, and sanitizing it
+        // here would make every real table unparseable.
+        // Sanitizing applies to the UI log only.
+        internal static void CollectLine(string line,
+            List<string> lines, object gate,
+            Action<string>? onLine)
+        {
+            lock (gate) lines.Add(line);
+            string? clean =
+                WingetOutputParser.SanitizeLine(line);
+            if (clean != null) onLine?.Invoke(clean);
+        }
+
         public async Task<WingetRunResult> RunAsync(
             IReadOnlyList<string> args, TimeSpan timeout,
             Action<string>? onLine = null,
@@ -257,13 +274,7 @@ namespace Tempo.Services.Optimization.WinGet
                 string? line;
                 while ((line = await reader.ReadLineAsync()
                            .ConfigureAwait(false)) != null)
-                {
-                    string? clean =
-                        WingetOutputParser.SanitizeLine(line);
-                    if (clean == null) continue;
-                    lock (gate) lines.Add(clean);
-                    onLine?.Invoke(clean);
-                }
+                    CollectLine(line, lines, gate, onLine);
             }
             var drainOut = DrainAsync(process.StandardOutput);
             var drainErr = DrainAsync(process.StandardError);
@@ -340,7 +351,10 @@ namespace Tempo.Services.Optimization.WinGet
             var version = await _runner.RunAsync(
                 new[] { "--version" }, TimeSpan.FromSeconds(30),
                 null, ct).ConfigureAwait(false);
-            string versionText = version.Lines.FirstOrDefault()
+            // Raw drain: skip spinner/progress frames.
+            string versionText = version.Lines
+                .Select(WingetOutputParser.SanitizeLine)
+                .FirstOrDefault(l => l != null)
                 ?? string.Empty;
             if (!consent)
                 return new WingetScan(true, versionText,

@@ -143,6 +143,11 @@ namespace Tempo.ViewModels
             OnPropertyChanged(nameof(HasPreview));
         }
 
+        private static bool IsUnknownVersion(string version)
+            => string.IsNullOrWhiteSpace(version)
+                || string.Equals(version.Trim(), "Unknown",
+                    StringComparison.OrdinalIgnoreCase);
+
         public async Task RefreshAsync()
         {
             if (IsBusy) return;
@@ -163,6 +168,16 @@ namespace Tempo.ViewModels
                 UpgradeRows.Clear();
                 foreach (var pkg in scan.Upgrades)
                 {
+                    // Never offer upgrades for denylisted
+                    // packages or rows winget could not
+                    // version: Unknown/empty available is
+                    // not an actionable upgrade.
+                    if (WingetDenylist.IsDenied(pkg.Id,
+                            pkg.Name)
+                        || IsUnknownVersion(pkg.Version)
+                        || IsUnknownVersion(
+                            pkg.AvailableVersion))
+                        continue;
                     UpgradeRows.Add(new WingetRow(
                         new WingetOperation(
                             WingetOperationKind.Upgrade, pkg.Id,
@@ -271,12 +286,17 @@ namespace Tempo.ViewModels
                 var results = await _executor.ExecuteQueueAsync(
                     _preview, _consent, _interactive,
                     AppendLog, _cts.Token);
-                StatusText = string.Join("\n",
+                string summary = string.Join("\n",
                     results.Select(r => (r.Success ? "✓ " : "✗ ")
                         + r.Status));
+                StatusText = summary;
                 Invalidate();
                 IsBusy = false;
                 await RefreshAsync();
+                // Refresh overwrites StatusText with the scan
+                // summary; keep the operation result visible.
+                if (!StatusText.Contains(summary))
+                    StatusText = summary + "\n" + StatusText;
             }
             catch (Exception ex)
                 when (ex is not OutOfMemoryException)
