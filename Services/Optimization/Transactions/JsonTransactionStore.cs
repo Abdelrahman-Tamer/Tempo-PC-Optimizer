@@ -91,9 +91,12 @@ namespace Tempo.Services.Optimization.Transactions
         internal OptimizationTransaction? Load(Guid id)
         {
             string path = PathFor(id);
+            if (ElevatedIpcChannel.HasReparsePointInPath(path))
+                throw new InvalidOperationException(
+                    "Refusing transaction ledger read: reparse point in path " + path);
             if (!File.Exists(path))
                 return null;
-            return TryLoadFile(path, quarantineOnFailure: true);
+            return TryLoadFile(path, quarantineOnFailure: true, out _);
         }
 
         internal IReadOnlyList<OptimizationTransaction> LoadAll()
@@ -102,11 +105,12 @@ namespace Tempo.Services.Optimization.Transactions
             var result = new List<OptimizationTransaction>();
             foreach (string file in Directory.GetFiles(_directory, "tx-*.json"))
             {
-                var tx = TryLoadFile(file, quarantineOnFailure: true);
+                var tx = TryLoadFile(file, quarantineOnFailure: true,
+                    out var lastWriteUtc);
                 if (tx != null)
                     result.Add(tx);
                 else
-                    result.Add(CorruptPlaceholder(file));
+                    result.Add(CorruptPlaceholder(file, lastWriteUtc));
             }
             return result.OrderByDescending(t => t.CreatedUtc).ToList();
         }
@@ -138,8 +142,13 @@ namespace Tempo.Services.Optimization.Transactions
             }
         }
 
-        private OptimizationTransaction? TryLoadFile(string path, bool quarantineOnFailure)
+        private OptimizationTransaction? TryLoadFile(string path,
+            bool quarantineOnFailure, out DateTimeOffset lastWriteUtc)
         {
+            lastWriteUtc = DateTimeOffset.MinValue;
+            if (ElevatedIpcChannel.HasReparsePointInPath(path))
+                throw new InvalidOperationException(
+                    "Refusing transaction ledger read: reparse point in path " + path);
             try
             {
                 string json = File.ReadAllText(path, Encoding.UTF8);
@@ -153,10 +162,25 @@ namespace Tempo.Services.Optimization.Transactions
                     throw new InvalidDataException("Transaction content hash mismatch.");
                 return dto.ToTransaction();
             }
-            catch (Exception ex) when (ex is JsonException or InvalidDataException
-                                       or IOException or UnauthorizedAccessException
+            catch (Exception ex) when (ex is JsonException
+                                       or InvalidDataException
                                        or FormatException)
             {
+                // Corruption only. IOException/UnauthorizedAccess are
+                // transient (locked file, AV scan, ACL hiccup): they
+                // propagate instead of quarantining a healthy ledger
+                // file out from under its owner.
+                // Capture the timestamp before the quarantine move:
+                // afterwards the original path no longer exists.
+                try
+                {
+                    lastWriteUtc = new DateTimeOffset(
+                        File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
+                }
+                catch (Exception stampEx) when (stampEx is IOException
+                    or UnauthorizedAccessException)
+                {
+                }
                 if (quarantineOnFailure)
                     Quarantine(path);
                 return null;
@@ -174,15 +198,13 @@ namespace Tempo.Services.Optimization.Transactions
             catch (UnauthorizedAccessException) { }
         }
 
-        private static OptimizationTransaction CorruptPlaceholder(string file)
+        private static OptimizationTransaction CorruptPlaceholder(
+            string file, DateTimeOffset created)
         {
             Guid id = Guid.Empty;
             string name = Path.GetFileNameWithoutExtension(file);
             if (name.StartsWith("tx-", StringComparison.Ordinal))
                 Guid.TryParseExact(name.Substring(3), "N", out id);
-            DateTimeOffset created = DateTimeOffset.MinValue;
-            try { created = new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero); }
-            catch { }
             return new OptimizationTransaction(
                 id, Guid.Empty, created, null, "TxTitleCorrupt", null, "unknown",
                 TransactionStatus.Corrupt, "unknown",

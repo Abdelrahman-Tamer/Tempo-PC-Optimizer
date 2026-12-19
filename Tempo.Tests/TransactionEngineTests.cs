@@ -46,6 +46,9 @@ namespace Tempo.Tests
                 = new Dictionary<string, StateValue>();
             internal int Calls;
             internal bool FailNext;
+            internal List<string> Order { get; } = new List<string>();
+            internal ManualResetEventSlim? BlockEntered;
+            internal ManualResetEventSlim? BlockRelease;
 
             public string ActionId => "test.value";
 
@@ -53,6 +56,12 @@ namespace Tempo.Tests
                 StateChangeEntry entry, CancellationToken ct)
             {
                 Calls++;
+                Order.Add(entry.TargetId);
+                if (BlockEntered != null)
+                {
+                    BlockEntered.Set();
+                    BlockRelease?.Wait(TimeSpan.FromSeconds(30));
+                }
                 if (FailNext)
                 {
                     FailNext = false;
@@ -72,6 +81,12 @@ namespace Tempo.Tests
             => new OptimizationTransactionEngine(
                 restorer == null ? null : new IStateRestorer[] { restorer },
                 new FakeRestorePoints(rp), _root, _mutexName);
+
+        private OptimizationTransactionEngine EngineWith(
+            FakeRestorePoints restorePoints, FakeRestorer? restorer = null)
+            => new OptimizationTransactionEngine(
+                restorer == null ? null : new IStateRestorer[] { restorer },
+                restorePoints, _root, _mutexName);
 
         private static TransactionRequest Request()
             => new TransactionRequest("TxStatusCommitted", null, "slice-1-test");
@@ -357,5 +372,193 @@ namespace Tempo.Tests
             Assert.Equal(TransactionStatus.RollbackFailed, result.Status);
             Assert.Equal(1, result.FailedCount);
         }
+        [Fact]
+        public async Task Rollback_HoldsGate_BeginDuringRollbackRejected()
+        {
+            var restorer = new FakeRestorer();
+            var engine = Engine(restorer);
+            Guid id;
+            await using (var scope = await engine.BeginAsync(Request()))
+            {
+                id = scope.TransactionId;
+                await scope.RecordAsync(Entry("a", new StateValue.Text("before")));
+                await scope.MarkAppliedAsync("test.value", "a", new StateValue.Text("after"));
+                await scope.CommitAsync();
+            }
+
+            restorer.BlockEntered = new ManualResetEventSlim(false);
+            restorer.BlockRelease = new ManualResetEventSlim(false);
+            var rollback = engine.RollbackAsync(id);
+            Assert.True(restorer.BlockEntered.Wait(TimeSpan.FromSeconds(10)));
+            try
+            {
+                var other = Engine(new FakeRestorer());
+                await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => other.BeginAsync(Request()));
+            }
+            finally
+            {
+                restorer.BlockRelease.Set();
+            }
+            var result = await rollback;
+            Assert.Equal(TransactionStatus.RolledBack, result.Status);
+        }
+
+        [Fact]
+        public async Task RecoverAndComplete_DoNotTouchLivePendingOfOtherInstance()
+        {
+            var engine = Engine(new FakeRestorer());
+            await using var scope = await engine.BeginAsync(Request());
+            await scope.RecordAsync(Entry("a", new StateValue.Text("before")));
+
+            var other = Engine(new FakeRestorer());
+            Assert.Equal(0, await other.RecoverInterruptedAsync());
+            Assert.False(await other.CompletePendingAsync(
+                scope.TransactionId, null, Array.Empty<ExternalStepUpdate>()));
+            var tx = await other.GetAsync(scope.TransactionId);
+            Assert.Equal(TransactionStatus.Pending, tx!.Status);
+        }
+
+        [Fact]
+        public async Task DisposeWithoutCommit_ClosesOwnedRestorePoint()
+        {
+            var restorePoints = new FakeRestorePoints(
+                RestorePointStatus.CreatedOrRecent);
+            var engine = EngineWith(restorePoints, new FakeRestorer());
+            var scope = await engine.BeginAsync(Request());
+            await scope.DisposeAsync();
+            Assert.Equal(1, restorePoints.EndCalls);
+            // Second dispose does not end twice.
+            await scope.DisposeAsync();
+            Assert.Equal(1, restorePoints.EndCalls);
+        }
+
+        [Fact]
+        public async Task BeginFailureAfterRestorePoint_ClosesIt()
+        {
+            // A file where the Tempo directory must be makes the ledger
+            // save fail after the Immediate restore point has begun.
+            File.WriteAllText(Path.Combine(_root, "Tempo"), "blocked");
+            var restorePoints = new FakeRestorePoints(
+                RestorePointStatus.CreatedOrRecent);
+            var engine = EngineWith(restorePoints, new FakeRestorer());
+            await Assert.ThrowsAnyAsync<Exception>(
+                () => engine.BeginAsync(Request()));
+            Assert.Equal(1, restorePoints.EndCalls);
+        }
+
+        [Fact]
+        public async Task Rollback_RestoresInLifoOrder()
+        {
+            var restorer = new FakeRestorer();
+            var engine = Engine(restorer);
+            Guid id;
+            await using (var scope = await engine.BeginAsync(Request()))
+            {
+                id = scope.TransactionId;
+                foreach (string target in new[] { "a", "b", "c" })
+                {
+                    await scope.RecordAsync(Entry(target, new StateValue.Text("before")));
+                    await scope.MarkAppliedAsync("test.value", target,
+                        new StateValue.Text("after"));
+                }
+                await scope.CommitAsync();
+            }
+            await engine.RollbackAsync(id);
+            Assert.Equal(new[] { "c", "b", "a" }, restorer.Order);
+        }
+
+        [Fact]
+        public async Task Rollback_RecordedEntryIsRestoredIdempotently()
+        {
+            // Recorded = write-ahead persisted, mutation may or may not
+            // have happened before MarkApplied. Rollback restores Before
+            // anyway; restorers are idempotent by contract.
+            var restorer = new FakeRestorer();
+            restorer.State["a"] = new StateValue.Text("before");
+            var engine = Engine(restorer);
+            Guid id;
+            await using (var scope = await engine.BeginAsync(Request()))
+            {
+                id = scope.TransactionId;
+                await scope.RecordAsync(Entry("a", new StateValue.Text("before")));
+                await scope.CommitAsync();
+            }
+            var result = await engine.RollbackAsync(id);
+            Assert.Equal(TransactionStatus.RolledBack, result.Status);
+            Assert.Equal(1, result.RestoredCount);
+            Assert.Equal(new StateValue.Text("before"), restorer.State["a"]);
+        }
+
+        [Fact]
+        public async Task TransientIoFailure_DoesNotQuarantineLedger()
+        {
+            var engine = Engine(new FakeRestorer());
+            await using (var scope = await engine.BeginAsync(Request()))
+            {
+                await scope.RecordAsync(Entry("a", new StateValue.Text("before")));
+                await scope.CommitAsync();
+            }
+            string dir = Path.Combine(_root, "Tempo", "transactions");
+            string file = Directory.GetFiles(dir, "tx-*.json").Single();
+            using (new FileStream(file, FileMode.Open, FileAccess.Read,
+                       FileShare.None))
+            {
+                await Assert.ThrowsAnyAsync<IOException>(
+                    () => engine.ListAsync());
+            }
+            Assert.True(File.Exists(file));
+            Assert.Empty(Directory.GetFiles(dir, "*.corrupt-*"));
+            Assert.Single(await engine.ListAsync());
+        }
+
+        [Fact]
+        public void Retention_NonClosedSurvive_RolledBackPrunedBeforeCommitted()
+        {
+            var store = new JsonTransactionStore(_root);
+            var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            int minute = 0;
+            Guid Save(TransactionStatus status)
+            {
+                var tx = new OptimizationTransaction(
+                    Guid.NewGuid(), Guid.NewGuid(),
+                    start.AddMinutes(minute++), null, "TxStatusCommitted",
+                    null, "retention-test", status, "test",
+                    new RestorePointOutcome(RestorePointStatus.NotRequested),
+                    Array.Empty<StateChangeEntry>());
+                store.Save(tx);
+                return tx.TransactionId;
+            }
+
+            var committed = new List<Guid>();
+            for (int i = 0; i < 48; i++)
+                committed.Add(Save(TransactionStatus.Committed));
+            var rolledBack = new List<Guid>
+            {
+                Save(TransactionStatus.RolledBack),
+                Save(TransactionStatus.RolledBack)
+            };
+            var nonClosed = new List<Guid>
+            {
+                Save(TransactionStatus.Pending),
+                Save(TransactionStatus.PartiallyApplied),
+                Save(TransactionStatus.RollbackFailed),
+                Save(TransactionStatus.Interrupted)
+            };
+
+            store.PruneRetention();
+
+            var remaining = store.LoadAll()
+                .Select(t => t.TransactionId).ToHashSet();
+            Assert.Equal(JsonTransactionStore.RetentionLimit, remaining.Count);
+            Assert.All(nonClosed, id => Assert.Contains(id, remaining));
+            // RolledBack pruned first even though newer than Committed,
+            // then the oldest Committed fill the rest of the excess.
+            Assert.All(rolledBack, id => Assert.DoesNotContain(id, remaining));
+            Assert.DoesNotContain(committed[0], remaining);
+            Assert.DoesNotContain(committed[1], remaining);
+            Assert.Contains(committed[2], remaining);
+        }
+
     }
 }
