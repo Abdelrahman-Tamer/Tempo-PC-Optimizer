@@ -228,7 +228,7 @@
     <system:String x:Key="TxStatusCorrupt">Damaged record</system:String>
     <system:String x:Key="TxTitleCorrupt">Damaged transaction record</system:String>
     <system:String x:Key="TxStatusCancelled">Cancelled</system:String>
-    <system:String x:Key="BatchPortableWarning">Tempo is running from a writable location. For full protection, install it in Program Files.</system:String>
+    <system:String x:Key="BatchPortableWarning">System actions require Tempo installed in Program Files. The portable copy cannot elevate; user-scope features still work.</system:String>
     <system:String x:Key="TxRestorePointBatch">System restore point</system:String>
     <system:String x:Key="BootInspectorTitle">Deep Boot Inspector</system:String>
     <system:String x:Key="BootInspectorDesc">Every startup source in one place: publisher, signature and safety class. Changes are recorded and fully reversible; nothing is deleted.</system:String>

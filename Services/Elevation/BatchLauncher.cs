@@ -47,12 +47,17 @@ namespace Tempo.Services.Elevation
         public async Task<BatchProcessResult> LaunchAsync(
             IReadOnlyList<string> args, TimeSpan timeout, CancellationToken ct)
         {
-            string exe = Environment.ProcessPath
-                ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
-                    "Tempo.exe");
+            // Slice 12: never self-elevate. Only the verified
+            // Program Files helper may run elevated; portable
+            // copies are refused before any UAC prompt.
+            var verdict = HelperTrust.Verify();
+            if (!verdict.Allowed || verdict.HelperPath == null)
+                return new BatchProcessResult(false, false, null,
+                    verdict.Reason ?? "Elevated helper is unavailable.");
             var startInfo = new ProcessStartInfo
             {
-                FileName = exe,
+                FileName = verdict.HelperPath,
+                WorkingDirectory = Environment.SystemDirectory,
                 UseShellExecute = true,
                 Verb = "runas"
             };
@@ -146,9 +151,10 @@ namespace Tempo.Services.Elevation
                     : requested;
         }
 
-        /// <summary>Portable warning (not a block) until Slice 12 signs
-        /// the helper in Program Files: running from a user-writable
-        /// location means the EXE itself could be replaced.</summary>
+        /// <summary>True outside Program Files: since Slice 12 the
+        /// portable copy has no elevated helper, so system actions
+        /// are refused (HelperTrust) while user-scope features work.
+        /// Kept as the outcome flag callers already surface.</summary>
         public bool NeedsPortableWarning()
         {
             string exe = _exePathOverride ?? Environment.ProcessPath
@@ -316,6 +322,17 @@ namespace Tempo.Services.Elevation
                     + launch.ExitCode + ").", ct).ConfigureAwait(false);
                 return new BatchLaunchOutcome(BatchLaunchStatus.Rejected,
                     launch.ExitCode, launch.Error, null, portableWarning);
+            }
+            if (launch.ExitCode == null && launch.Error != null)
+            {
+                // Helper trust refusal / launch failure: nothing ran.
+                BatchPlanStore.DeletePlan(plan.PlanId, _rootOverride);
+                if (scope != null) DeletePendingMarker();
+                await CancelScopeAsync(scope, launch.Error, ct)
+                    .ConfigureAwait(false);
+                return new BatchLaunchOutcome(
+                    BatchLaunchStatus.FailedToLaunch, null, launch.Error,
+                    null, portableWarning);
             }
             if (launch.ExitCode != BatchElevatedRunner.ExitOk
                 && launch.ExitCode != BatchElevatedRunner.ExitStepFailed)

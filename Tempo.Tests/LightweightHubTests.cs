@@ -32,7 +32,7 @@ namespace Tempo.Tests
             Assert.DoesNotContain("--set-approved", app);
             Assert.DoesNotContain("--measure-boot", app);
             Assert.DoesNotContain("--clean-system-temp", app);
-            Assert.Contains("--run-batch", app);
+            Assert.DoesNotContain("--run-batch", app);
         }
 
         [Fact]

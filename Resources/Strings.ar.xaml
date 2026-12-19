@@ -228,7 +228,7 @@
     <system:String x:Key="TxStatusCorrupt">سجل تالف</system:String>
     <system:String x:Key="TxTitleCorrupt">سجل معاملة تالف</system:String>
     <system:String x:Key="TxStatusCancelled">تم الإلغاء</system:String>
-    <system:String x:Key="BatchPortableWarning">Tempo شغال من مكان قابل للكتابة. لحماية كاملة، ثبته في Program Files.</system:String>
+    <system:String x:Key="BatchPortableWarning">إجراءات النظام تتطلب تثبيت Tempo في Program Files. النسخة المحمولة لا تستطيع التصعيد؛ ميزات المستخدم تعمل عادي.</system:String>
     <system:String x:Key="TxRestorePointBatch">نقطة استعادة النظام</system:String>
     <system:String x:Key="BootInspectorTitle">فاحص الإقلاع العميق</system:String>
     <system:String x:Key="BootInspectorDesc">كل مصادر بدء التشغيل في مكان واحد: الناشر والتوقيع وتصنيف الأمان. التغييرات مسجلة وقابلة للاسترجاع بالكامل، ولا يُحذف شيء.</system:String>
