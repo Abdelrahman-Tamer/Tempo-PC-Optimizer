@@ -537,7 +537,7 @@ namespace Tempo
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                LogError("SmartCareScan", ex);
+                LogError("SmartCareScan", ex.ToString());
             }
         }
 
