@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
+using Tempo.Services.Elevation;
 using Tempo.Services.Optimization.Transactions;
 
 namespace Tempo.ViewModels
@@ -50,7 +51,22 @@ namespace Tempo.ViewModels
             try
             {
                 if (recoverFirst)
+                {
+                    // Orphan batch results first (helper finished, app
+                    // died before reading), then crash recovery for the
+                    // rest. Best effort: history must still load.
+                    try
+                    {
+                        await BatchLauncher.RecoverOrphanResultsAsync(_engine)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is System.IO.IOException
+                        or UnauthorizedAccessException
+                        or InvalidOperationException)
+                    {
+                    }
                     await _engine.RecoverInterruptedAsync().ConfigureAwait(false);
+                }
                 var items = await _engine.ListAsync().ConfigureAwait(false);
                 Transactions.Clear();
                 foreach (var item in items)

@@ -120,7 +120,9 @@ namespace Tempo.Services.Optimization.Transactions
             // Only closed transactions are pruned, RolledBack first, then
             // oldest Committed. Pending/PartiallyApplied/RollbackFailed/
             // Interrupted/Corrupt are never deleted automatically.
+            // Cancelled records prune normally (nothing was applied).
             var candidates = all.Where(t => t.Status == TransactionStatus.RolledBack)
+                .Concat(all.Where(t => t.Status == TransactionStatus.Cancelled))
                 .Concat(all.Where(t => t.Status == TransactionStatus.Committed))
                 .ToList();
             foreach (var tx in candidates.Take(excess))

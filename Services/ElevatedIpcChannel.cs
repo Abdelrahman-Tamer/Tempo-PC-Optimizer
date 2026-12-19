@@ -343,6 +343,19 @@ namespace Tempo.Services
                 return args.Length == 3
                     && (args[2].Equals("SSD", StringComparison.OrdinalIgnoreCase)
                         || args[2].Equals("HDD", StringComparison.OrdinalIgnoreCase));
+            if (command.Equals("--run-batch", StringComparison.OrdinalIgnoreCase))
+            {
+                // Plan GUID (names the plan file) + SHA-256 of its exact
+                // bytes. No path, action, or parameter is accepted on
+                // the command line; the allowlist lives in the helper.
+                return args.Length == 3
+                    && ElevatedIpcChannel.TryParseCorrelationId(args[1], out _)
+                    && IsSha256Hex(args[2]);
+            }
+            if (command.Equals("--init-batch-channel", StringComparison.OrdinalIgnoreCase))
+                // Rare bootstrap fallback only: creates the batch
+                // directory and restricts its ACL, nothing else.
+                return args.Length == 1;
             if (command.Equals("--clean-system-temp", StringComparison.OrdinalIgnoreCase))
             {
                 // Correlation ID (GUID "N") names the result file; no
@@ -355,6 +368,19 @@ namespace Tempo.Services
                     && args[2].Equals("include-sensitive", StringComparison.OrdinalIgnoreCase);
             }
             return false;
+        }
+
+        private static bool IsSha256Hex(string? text)
+        {
+            if (text == null || text.Length != 64)
+                return false;
+            foreach (char c in text)
+            {
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+                if (!hex)
+                    return false;
+            }
+            return true;
         }
 
         /// <summary>
