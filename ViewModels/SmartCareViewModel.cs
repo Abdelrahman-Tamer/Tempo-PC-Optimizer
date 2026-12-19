@@ -150,6 +150,26 @@ namespace Tempo.ViewModels
         }
 
         public bool HasPreview => _preview != null && !_preview.IsEmpty;
+        public string SpaceSummary { get; private set; } = string.Empty;
+        public string StartupSummary { get; private set; } = string.Empty;
+        public string PrivacySummary { get; private set; } = string.Empty;
+        private void SetSummaries(string space, string startup, string privacy)
+        {
+            SpaceSummary = space; StartupSummary = startup; PrivacySummary = privacy;
+            OnPropertyChanged(nameof(SpaceSummary));
+            OnPropertyChanged(nameof(StartupSummary));
+            OnPropertyChanged(nameof(PrivacySummary));
+        }
+        private static string FormatBytes(long bytes)
+        {
+            if (bytes <= 0) return LocalizationManager.GetString(
+                "HomeNoSpace", "No extra space found");
+            string[] units = { "B", "KB", "MB", "GB" };
+            double value = bytes; int unit = 0;
+            while (value >= 1024 && unit < units.Length - 1)
+            { value /= 1024; unit++; }
+            return value.ToString("0.#") + " " + units[unit];
+        }
 
         private void InvalidatePreview()
         {
@@ -227,6 +247,14 @@ namespace Tempo.ViewModels
                     Rows.Add(row);
                 }
                 InvalidatePreview();
+                SetSummaries(
+                    LocalizationManager.GetString("HomeBeforeScan",
+                        "Run the scan to see results here"),
+                    _scan.Boot.ReviewableCount + " " +
+                        LocalizationManager.GetString("HomeItems",
+                            "items to review"),
+                    LocalizationManager.GetString("HomeBeforeScan",
+                        "Run the scan to see results here"));
                 BootText = _scan.Boot.Error != null
                     ? LocalizationManager.GetString(
                         "SmartCareBootError",
@@ -273,6 +301,13 @@ namespace Tempo.ViewModels
                     + "logical bytes. Services/privacy restore "
                     + "from Restore History."));
                 PreviewText = string.Join("\n", lines);
+                SetSummaries(FormatBytes(_preview.Cleaner.TotalBytes),
+                    _preview.Boot.ReviewableCount + " " +
+                        LocalizationManager.GetString("HomeItems",
+                            "items to review"),
+                    _preview.Profile.Lines.Count + " " +
+                        LocalizationManager.GetString("HomeChanges",
+                            "improvements ready"));
                 StatusText = _preview.IsEmpty
                     ? LocalizationManager.GetString(
                         "SmartCareSelectFirst",

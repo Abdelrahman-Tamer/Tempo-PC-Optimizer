@@ -719,6 +719,14 @@ namespace Tempo
                     EnsureSlot(SlotWinGet, () => new WinGetHubView());
                     SlotWinGet.Visibility = Visibility.Visible;
                     break;
+                case "Advanced":
+                    EnsureSlot(SlotPrivacy, () => new PrivacyTweaksView());
+                    EnsureSlot(SlotServices, () => new ServicesProfilesView());
+                    EnsureSlot(SlotBenchmarks, () => new BenchmarksView());
+                    SlotPrivacy.Visibility = Visibility.Visible;
+                    SlotServices.Visibility = Visibility.Visible;
+                    SlotBenchmarks.Visibility = Visibility.Visible;
+                    break;
                 case "BenchmarksHistory":
                     EnsureSlot(SlotBenchmarks, () => new BenchmarksView());
                     SlotBenchmarks.Visibility = Visibility.Visible;

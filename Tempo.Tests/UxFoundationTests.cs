@@ -1,0 +1,54 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace Tempo.Tests
+{
+    public class UxFoundationTests
+    {
+        private static string Root() => Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory, "..", "..", "..", ".."));
+        private static string Read(params string[] parts) =>
+            File.ReadAllText(Path.Combine(new[] { Root() }.Concat(parts).ToArray()));
+
+        [Fact]
+        public void Hub_HasFivePlainSections()
+        {
+            string xaml = Read("MainWindow.xaml");
+            var tags = Regex.Matches(xaml,
+                    "HubNavButton[^>]*Tag=\"([^\"]+)\"")
+                .Select(m => m.Groups[1].Value).ToArray();
+            Assert.Equal(new[] { "SmartCare", "CleanBoot",
+                "GamingSleep", "Apps", "Advanced" }, tags);
+        }
+
+        [Fact]
+        public void Home_IsScanSummaryExecuteWithDetailsCollapsed()
+        {
+            string xaml = Read("Views", "SmartCareView.xaml");
+            Assert.Contains("HomeScan", xaml);
+            Assert.Contains("HomeExecute", xaml);
+            Assert.Equal(3, Regex.Matches(xaml, "Txt(Space|Startup|Privacy)Summary").Count);
+            Assert.Contains("<Expander Header=\"{DynamicResource HomeDetails}\"", xaml);
+            Assert.DoesNotContain("SmartCarePreview}\" Padding", xaml);
+        }
+
+        [Fact]
+        public void HomeStrings_ExistInArabicAndEnglish()
+        {
+            string ar = Read("Resources", "Strings.ar.xaml");
+            string en = Read("Resources", "Strings.en.xaml");
+            foreach (string key in new[] { "HubHome", "HubAdvanced",
+                "HomeScan", "HomeExecute", "HomeSpace", "HomeStartup",
+                "HomePrivacy", "HomeDetails" })
+            {
+                Assert.Contains("x:Key=\"" + key + "\"", ar);
+                Assert.Contains("x:Key=\"" + key + "\"", en);
+            }
+            Assert.Contains("افحص جهازي", ar);
+            Assert.Contains("نفّذ التحسينات الآمنة", ar);
+        }
+    }
+}
