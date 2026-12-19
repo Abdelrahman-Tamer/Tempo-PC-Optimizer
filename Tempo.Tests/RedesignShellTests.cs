@@ -92,5 +92,47 @@ namespace Tempo.Tests
             Assert.Contains("EnsureSlot(SlotRestoreHistory", code);
             Assert.Contains("EnsureSlot(SlotBootInspector", code);
         }
+        [Fact]
+        public void Storage_U2ControlsGroupsDriveBarAndStickyBar()
+        {
+            string xaml = Read("MainWindow.xaml");
+            string code = Read("MainWindow.xaml.cs");
+            string controls = Read("Resources", "Controls.xaml");
+            string view = Read("Views", "SmartCleanerView.xaml");
+            string viewCode = Read("Views", "SmartCleanerView.xaml.cs");
+            string vm = Read("ViewModels", "SmartCleanerViewModel.cs");
+            Assert.Contains("Title=\"Tempo PC Optimizer\"", xaml);
+            Assert.Contains("UseLayoutRounding=\"True\"", xaml);
+            Assert.Contains("isMainPage", code);
+            Assert.Contains("BtnShellBack.Visibility = isMainPage", code);
+            foreach (string key in new[]
+            {
+                "StickyActionBar", "ThemedTextBox",
+                "TempoSegmentedButton", "TempoSecondaryButton",
+            })
+                Assert.Contains("x:Key=\"" + key + "\"", controls);
+            Assert.Contains("Height=\"32\"", controls);
+            Assert.DoesNotContain("Value=\"12.5\"", controls);
+            Assert.DoesNotContain("Value=\"13.5\"", controls);
+            Assert.DoesNotContain("Value=\"10.5\"", controls);
+            Assert.Contains("ProgDriveUsed", view);
+            Assert.Contains("SystemList", view);
+            Assert.Contains("BrowsersList", view);
+            Assert.Contains("UserList", view);
+            Assert.Contains("StickyActionBar", view);
+            Assert.Contains("CleanerScanPreview", view);
+            Assert.Contains("Typography.NumeralAlignment=\"Tabular\"", view);
+            Assert.Contains("CleanerCleanedInline", viewCode);
+            Assert.Contains("GroupKey", vm);
+            Assert.Contains("SizeText", vm);
+            foreach (string lang in new[] { "en", "ar" })
+            {
+                string strings = Read("Resources",
+                    "Strings." + lang + ".xaml");
+                Assert.Contains("CleanerGroupBrowsers", strings);
+                Assert.Contains("CleanerDriveFreeFormat", strings);
+            }
+        }
+
     }
 }
