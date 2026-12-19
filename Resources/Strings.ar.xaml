@@ -213,4 +213,18 @@
     <system:String x:Key="TxtTempDetailsCleaned">تم تنظيف الملفات المؤقتة</system:String>
     <system:String x:Key="TxtBrowserDetailsCleaned">تم تنظيف كاش المتصفح</system:String>
     <system:String x:Key="TxtDevDetailsCleaned">تم تنظيف كاش المطورين</system:String>
+    <system:String x:Key="RestoreHistoryTitle">سجل الاستعادة</system:String>
+    <system:String x:Key="RestoreHistoryDesc">كل تغيير تحسين بيتسجل بحالته الأصلية. استرجع أي تغيير بضغطة واحدة.</system:String>
+    <system:String x:Key="RestoreHistoryEmpty">لا توجد تغييرات مسجلة بعد.</system:String>
+    <system:String x:Key="RestoreHistoryRefresh">تحديث</system:String>
+    <system:String x:Key="RestoreHistoryRollback">استعادة</system:String>
+    <system:String x:Key="RestoreHistoryConfirm">استرجاع الحالة الأصلية لهذا التغيير؟ المداخل غير القابلة للعكس تظل موثقة فقط.</system:String>
+    <system:String x:Key="TxStatusPending">قيد التنفيذ</system:String>
+    <system:String x:Key="TxStatusCommitted">تم التطبيق</system:String>
+    <system:String x:Key="TxStatusPartiallyApplied">طُبق جزئيًا</system:String>
+    <system:String x:Key="TxStatusRolledBack">تمت الاستعادة</system:String>
+    <system:String x:Key="TxStatusRollbackFailed">فشلت الاستعادة</system:String>
+    <system:String x:Key="TxStatusInterrupted">تمت مقاطعته</system:String>
+    <system:String x:Key="TxStatusCorrupt">سجل تالف</system:String>
+    <system:String x:Key="TxTitleCorrupt">سجل معاملة تالف</system:String>
 </ResourceDictionary>
