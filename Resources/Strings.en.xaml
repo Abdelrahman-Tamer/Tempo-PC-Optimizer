@@ -503,9 +503,9 @@
     <system:String x:Key="HomeExecute">Apply safe improvements</system:String>
     <system:String x:Key="HomeSpace">Space you can free</system:String>
     <system:String x:Key="HomeStartup">Startup programs</system:String>
-    <system:String x:Key="HomePrivacy">Privacy & performance</system:String>
+    <system:String x:Key="HomePrivacy">Privacy &amp; performance</system:String>
     <system:String x:Key="HomeDetails">Show details</system:String>
-    <system:String x:Key="HomeMore">Quiet background apps & weekly reminder</system:String>
+    <system:String x:Key="HomeMore">Quiet background apps &amp; weekly reminder</system:String>
     <system:String x:Key="HomeBeforeScan">Run the scan to see results here</system:String>
     <system:String x:Key="HomeItems">items to review</system:String>
     <system:String x:Key="HomeChanges">improvements ready</system:String>
