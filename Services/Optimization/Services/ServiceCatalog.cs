@@ -479,13 +479,13 @@ namespace Tempo.Services.Optimization.Services
                 if (!EnumDependentServices(service, ServiceStateAll,
                         buffer, needed, out _, out count))
                     return names;
-                int stride = Marshal.SizeOf<EnumServiceStatusProcess>();
+                int stride = Marshal.SizeOf<EnumServiceStatus>();
                 for (uint i = 0; i < count; i++)
                 {
                     var entry = Marshal.PtrToStructure<
-                        EnumServiceStatusProcess>(
+                        EnumServiceStatus>(
                         IntPtr.Add(buffer, (int)(i * stride)));
-                    if (entry.ServiceStatusProcess.dwCurrentState
+                    if (entry.ServiceStatus.dwCurrentState
                         == ServiceRunning
                         && entry.lpServiceName != null)
                     {
@@ -539,12 +539,29 @@ namespace Tempo.Services.Optimization.Services
             public uint dwServiceFlags;
         }
 
+        // EnumDependentServices returns ENUM_SERVICE_STATUS, whose
+        // embedded SERVICE_STATUS has seven DWORDs — not the
+        // nine-DWORD SERVICE_STATUS_PROCESS that QueryServiceStatusEx
+        // returns. Using the process variant here would stride past
+        // every entry after the first and misread dependents.
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct ServiceStatus
+        {
+            public uint dwServiceType;
+            public uint dwCurrentState;
+            public uint dwControlsAccepted;
+            public uint dwWin32ExitCode;
+            public uint dwServiceSpecificExitCode;
+            public uint dwCheckPoint;
+            public uint dwWaitHint;
+        }
+
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct EnumServiceStatusProcess
+        internal struct EnumServiceStatus
         {
             public string? lpServiceName;
             public string? lpDisplayName;
-            public ServiceStatusProcess ServiceStatusProcess;
+            public ServiceStatus ServiceStatus;
         }
 
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode,

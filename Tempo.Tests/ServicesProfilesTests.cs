@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -513,6 +514,45 @@ namespace Tempo.Tests
             row.IsSelected = false;
             Assert.False(vm.HasPreview);
             Assert.Equal(string.Empty, vm.PreviewText);
+        }
+
+        [Fact]
+        public void EnumDependentServices_StructLayoutMatchesWin32()
+        {
+            // ENUM_SERVICE_STATUS = two LPWSTR pointers + SERVICE_STATUS
+            // (seven DWORDs). The nine-DWORD SERVICE_STATUS_PROCESS
+            // belongs to QueryServiceStatusEx only; using it here
+            // strides past every dependent after the first.
+            Assert.Equal(7 * sizeof(uint),
+                Marshal.SizeOf<WindowsServiceStore.ServiceStatus>());
+            int pointer = IntPtr.Size;
+            int unpadded = 2 * pointer + 7 * sizeof(uint);
+            int expectedStride = (unpadded + pointer - 1) / pointer
+                * pointer;
+            Assert.Equal(expectedStride,
+                Marshal.SizeOf<WindowsServiceStore.EnumServiceStatus>());
+            Assert.Equal(2 * pointer, (int)Marshal.OffsetOf<
+                WindowsServiceStore.EnumServiceStatus>("ServiceStatus"));
+            Assert.Equal(2 * pointer + sizeof(uint),
+                (int)Marshal.OffsetOf<
+                    WindowsServiceStore.EnumServiceStatus>(
+                        "ServiceStatus")
+                + (int)Marshal.OffsetOf<
+                    WindowsServiceStore.ServiceStatus>(
+                        "dwCurrentState"));
+        }
+
+        [Fact]
+        public void RestoreHistory_RegistersAllStateRestorers()
+        {
+            string source = File.ReadAllText(Path.Combine(
+                AppContext.BaseDirectory, "..", "..", "..", "..",
+                "ViewModels", "RestoreHistoryViewModel.cs"));
+            Assert.Contains("BootStateRestorers.CreateAll()", source);
+            Assert.Contains("PrivacyStateRestorers.CreateAll()", source);
+            Assert.Contains("ServiceStateRestorers.CreateAll()", source);
+            Assert.Contains("new PrivacyTraces().CreateRestorer()",
+                source);
         }
 
         [Fact]
