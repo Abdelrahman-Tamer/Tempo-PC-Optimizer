@@ -113,6 +113,12 @@ namespace Tempo.Services.Elevation
         public static readonly TimeSpan DefaultTimeout =
             TimeSpan.FromMinutes(3);
         public static readonly TimeSpan MaxTimeout = TimeSpan.FromMinutes(3);
+        /// <summary>DISM-only ceiling (Slice 4): component cleanup on
+        /// HDD legitimately takes far longer. Every other batch keeps
+        /// the 3-minute cap; the timeout only stops waiting, it never
+        /// kills the elevated child.</summary>
+        public static readonly TimeSpan LongMaxTimeout =
+            TimeSpan.FromMinutes(20);
 
         private readonly string? _rootOverride;
         private readonly IBatchProcessLauncher _processLauncher;
@@ -124,7 +130,8 @@ namespace Tempo.Services.Elevation
             IBatchProcessLauncher? processLauncher = null,
             Func<DateTimeOffset>? clock = null,
             string? exePathOverride = null,
-            TimeSpan? timeout = null)
+            TimeSpan? timeout = null,
+            bool allowLongTimeout = false)
         {
             _rootOverride = rootOverride;
             _processLauncher = processLauncher
@@ -132,7 +139,8 @@ namespace Tempo.Services.Elevation
             _clock = clock ?? (() => DateTimeOffset.UtcNow);
             _exePathOverride = exePathOverride;
             TimeSpan requested = timeout ?? DefaultTimeout;
-            _timeout = requested > MaxTimeout ? MaxTimeout
+            TimeSpan cap = allowLongTimeout ? LongMaxTimeout : MaxTimeout;
+            _timeout = requested > cap ? cap
                 : requested < TimeSpan.FromSeconds(30)
                     ? TimeSpan.FromSeconds(30)
                     : requested;

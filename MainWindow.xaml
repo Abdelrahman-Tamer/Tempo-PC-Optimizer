@@ -881,67 +881,7 @@
                                     </Grid>
                                 </Border>
 
-                                <!-- Module 1: Temp & Prefetch (آمن تماماً) -->
-                                <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TileTempTitle}" Foreground="{StaticResource TextPrimary}" FontSize="11" FontWeight="Medium"/>
-                                            <DockPanel Margin="0,3,0,0" LastChildFill="True">
-                                                <Border DockPanel.Dock="Left" Background="#1510B981" BorderBrush="#3010B981" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,6,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource TxtTempCleanFast}" Foreground="{StaticResource TealHealth}" FontSize="9" FontWeight="SemiBold"/>
-                                                </Border>
-                                                <TextBlock x:Name="TxtTempDetails" Text="{DynamicResource TxtTempDetailsDefault}" Foreground="{StaticResource TextMuted}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                                            </DockPanel>
-                                            <CheckBox x:Name="ChkSensitiveOptIn" Content="{DynamicResource ChkSensitiveSystemClean}" Foreground="{StaticResource TextMuted}" FontSize="10" Margin="0,6,0,0" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource BtnCleanSafe}" Click="BtnQuickClean_Click"/>
-                                    </Grid>
-                                </Border>
-
-                                <!-- Module 2: Recycle Bin (شرط أمان: حذف نهائي مع تأكيد) -->
-                                <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TileRecycleTitle}" Foreground="{StaticResource TextPrimary}" FontSize="11" FontWeight="Medium"/>
-                                            <DockPanel Margin="0,3,0,0" LastChildFill="True">
-                                                <Border DockPanel.Dock="Left" Background="#20F59E0B" BorderBrush="#50F59E0B" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,6,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource TxtRecycleWarn}" Foreground="{StaticResource AmberWarn}" FontSize="9" FontWeight="SemiBold"/>
-                                                </Border>
-                                                <TextBlock x:Name="TxtRecycleBinDetails" Text="{DynamicResource TxtZeroItemsPlaceholder}" Foreground="{StaticResource TextMuted}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                                            </DockPanel>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource ActionBtnWarningStencil}" Content="{DynamicResource TxtPurge}" Click="BtnEmptyRecycleBin_Click"/>
-                                    </Grid>
-                                </Border>
-
-                                <!-- Module 3: Browser Cache (شرط أمان: إغلاق المتصفح) -->
-                                <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TileBrowserTitle}" Foreground="{StaticResource TextPrimary}" FontSize="11" FontWeight="Medium"/>
-                                            <DockPanel Margin="0,3,0,0" LastChildFill="True">
-                                                <Border DockPanel.Dock="Left" Background="#20F59E0B" BorderBrush="#50F59E0B" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,6,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource TxtBrowserWarn}" Foreground="{StaticResource AmberWarn}" FontSize="9" FontWeight="SemiBold"/>
-                                                </Border>
-                                                <TextBlock x:Name="TxtBrowserDetails" Text="{DynamicResource TxtBrowserDetailsDefault}" Foreground="{StaticResource TextMuted}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                                            </DockPanel>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource ActionBtnWarningStencil}" Content="{DynamicResource TxtPurge}" Click="BtnBrowserClean_Click"/>
-                                    </Grid>
-                                </Border>
-
+                                <views:SmartCleanerView/>
                                 <!-- Module 4: Dev Caches (شرط أمان: تأكيد تفريغ كاش المطورين) -->
                                 <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
                                     <Grid>

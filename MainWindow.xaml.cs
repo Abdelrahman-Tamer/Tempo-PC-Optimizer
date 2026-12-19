@@ -1090,7 +1090,6 @@ namespace Tempo
                 var info = await Task.Run(() => _cleanupService.QueryRecycleBin());
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    TxtRecycleBinDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{info.ItemCount} عنصر (\u200E{info.TotalSizeMb:F1} MB\u200E)" : $"{info.ItemCount} items (\u200E{info.TotalSizeMb:F1} MB\u200E)";
                     TxtRecRecycleBinSize.Text = $"{info.TotalSizeMb:F1} MB";
                 });
             }
@@ -1520,9 +1519,6 @@ namespace Tempo
                 var summary = await Task.Run(() => _cleanupService.ScanAllCaches());
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    TxtTempDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{summary.TempFiles} ملف مؤقت (\u200E{summary.TempMb:F1} MB\u200E)" : $"{summary.TempFiles} temp files (\u200E{summary.TempMb:F1} MB\u200E)";
-                    TxtRecycleBinDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{summary.RecycleBinItems} عنصر (\u200E{summary.RecycleBinMb:F1} MB\u200E)" : $"{summary.RecycleBinItems} items (\u200E{summary.RecycleBinMb:F1} MB\u200E)";
-                    TxtBrowserDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"Chrome & Edge ({summary.BrowserCacheFiles} ملف، \u200E{summary.BrowserCacheMb:F1} MB\u200E)" : $"Chrome & Edge ({summary.BrowserCacheFiles} files, \u200E{summary.BrowserCacheMb:F1} MB\u200E)";
                     TxtDevDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"npm, NuGet, pip ({summary.DevCacheFiles} ملف، \u200E{summary.DevCacheMb:F1} MB\u200E)" : $"npm, NuGet, pip ({summary.DevCacheFiles} files, \u200E{summary.DevCacheMb:F1} MB\u200E)";
                     TxtScanSummary.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"المخلفات: \u200E{summary.TotalMb:F1} MB\u200E ({summary.TotalItems} ملف)" : $"Found: \u200E{summary.TotalMb:F1} MB\u200E ({summary.TotalItems} files)";
                     TxtTargetFilesSize.Text = $"{summary.TotalMb:F1} MB";
@@ -1545,7 +1541,7 @@ namespace Tempo
 
         private async void BtnQuickClean_Click(object sender, RoutedEventArgs e)
         {
-            bool includeSensitive = ChkSensitiveOptIn?.IsChecked == true;
+            bool includeSensitive = false; // Slice 4: sensitive categories are opt-in in Smart Cleaner
             if (includeSensitive)
             {
                 bool isAr = LocalizationManager.CurrentLanguage == "ar";
@@ -1567,12 +1563,6 @@ namespace Tempo
                 ShowToast(res.Message, false);
                 LoadRecycleBinInfo();
                 if (TxtRecTempSize != null) TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
-                if (TxtTempDetails != null)
-                {
-                    TxtTempDetails.Text = LocalizationManager.GetString(
-                        "TxtTempDetailsCleaned",
-                        LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف الملفات المؤقتة" : "Temporary files cleaned");
-                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1645,12 +1635,6 @@ namespace Tempo
             {
                 var res = await Task.Run(() => _cleanupService.BrowserCacheFlush());
                 ShowToast(res.Message, !res.Success);
-                if (TxtBrowserDetails != null)
-                {
-                    TxtBrowserDetails.Text = LocalizationManager.GetString(
-                        "TxtBrowserDetailsCleaned",
-                        LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف كاش المتصفح" : "Browser cache cleaned");
-                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

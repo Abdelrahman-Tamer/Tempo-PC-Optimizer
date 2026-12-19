@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Tempo.Services.Elevation;
 using Tempo.Services.Optimization.Boot;
+using Tempo.Services.Optimization.Cleaner;
 using Tempo.Services.Optimization.Transactions;
 
 namespace Tempo.ViewModels
@@ -20,7 +21,9 @@ namespace Tempo.ViewModels
         public RestoreHistoryViewModel(IOptimizationTransactionEngine? engine = null)
         {
             _engine = engine ?? new OptimizationTransactionEngine(
-                BootStateRestorers.CreateAll());
+                System.Linq.Enumerable.Concat(
+                    BootStateRestorers.CreateAll(),
+                    new[] { new PrivacyTraces().CreateRestorer() }));
         }
 
         public ObservableCollection<TransactionSummary> Transactions { get; }
