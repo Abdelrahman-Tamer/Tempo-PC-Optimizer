@@ -114,11 +114,12 @@ namespace Tempo.Services.Optimization.Privacy
                     "Unknown system tweak target.");
             string mode = step.Parameters["mode"].GetString()
                 ?? string.Empty;
+            string error = string.Empty;
             if (!TweakSnapshotCodec.TryDecode(
                     step.Parameters["desiredState"].GetString(),
                     out var desired)
                 || !TweakSnapshotCodec.ValidateDesired(tweak, desired,
-                    mode == "apply", out string error))
+                    mode == "apply", out error))
             {
                 throw new BatchStepException("invalid-desired-state",
                     error.Length == 0
