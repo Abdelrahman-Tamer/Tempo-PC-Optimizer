@@ -71,9 +71,9 @@
     </Style>
 
     <Style x:Key="RailNavButton" TargetType="Button">
-        <Setter Property="Width" Value="52"/><Setter Property="Height" Value="52"/>
-        <Setter Property="MinWidth" Value="52"/><Setter Property="MinHeight" Value="52"/>
-        <Setter Property="Margin" Value="6,2"/>
+        <Setter Property="Width" Value="72"/><Setter Property="Height" Value="50"/>
+        <Setter Property="MinWidth" Value="72"/><Setter Property="MinHeight" Value="50"/>
+        <Setter Property="Margin" Value="0"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
         <Setter Property="BorderThickness" Value="0"/>
@@ -81,12 +81,12 @@
         <Setter Property="FocusVisualStyle" Value="{StaticResource TempoFocusVisual}"/>
         <Setter Property="Template"><Setter.Value>
             <ControlTemplate TargetType="Button">
-                <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8">
-                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="0">
+                    <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                 </Border>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource CardHover}"/></Trigger>
-                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoft}"/></Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource CardHover}"/></Trigger>
                     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource CardHover}"/></Trigger>
                     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.45"/></Trigger>
                 </ControlTemplate.Triggers>

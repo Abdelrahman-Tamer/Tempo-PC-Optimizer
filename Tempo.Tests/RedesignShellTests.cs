@@ -19,9 +19,9 @@ namespace Tempo.Tests
         {
             string xaml = Read("MainWindow.xaml");
             string code = Read("MainWindow.xaml.cs");
-            Assert.Contains("Width=\"468\" Height=\"720\"", xaml);
-            Assert.Contains("MinWidth=\"448\" MinHeight=\"620\" MaxWidth=\"560\"", xaml);
-            Assert.Contains("x:Name=\"SidebarColumn\" Width=\"64\"", xaml);
+            Assert.Contains("Width=\"480\" Height=\"720\"", xaml);
+            Assert.Contains("MinWidth=\"460\" MinHeight=\"620\" MaxWidth=\"560\"", xaml);
+            Assert.Contains("x:Name=\"SidebarColumn\" Width=\"72\"", xaml);
             Assert.Contains("RailNavButton", xaml);
             Assert.Contains("TempoSubPageHeader", xaml);
             Assert.Contains("BtnShellBack", xaml);
@@ -38,9 +38,9 @@ namespace Tempo.Tests
             string controls = Read("Resources", "Controls.xaml");
             Assert.Contains("Theme.Dark.xaml", app);
             Assert.Contains("Controls.xaml", app);
-            foreach (string hex in new[] { "#F3F5F9", "#EAEFF6", "#FFFFFF", "#2563EB", "#0F172A" })
+            foreach (string hex in new[] { "#D7E1F0", "#E9EFF9", "#FFFFFF", "#1473D9", "#0F1C2E" })
                 Assert.Contains(hex, light);
-            foreach (string hex in new[] { "#14161B", "#101216", "#1C1F26", "#3B82F6", "#F1F5F9" })
+            foreach (string hex in new[] { "#0A0F1A", "#101826", "#1D293D", "#1776D6", "#F5F8FF" })
                 Assert.Contains(hex, dark);
             foreach (string key in new[]
             {
@@ -53,6 +53,25 @@ namespace Tempo.Tests
             string code = Read("MainWindow.xaml.cs");
             Assert.Contains("ApplyTheme", code);
             Assert.Contains("SelectedTheme", code);
+        }
+
+        [Fact]
+        public void Shell_U1PrototypeTemplateGaugeAndFeedback()
+        {
+            string xaml = Read("MainWindow.xaml");
+            string code = Read("MainWindow.xaml.cs");
+            Assert.Contains("Tempo PC Optimizer", xaml);
+            Assert.Contains("BtnShellFeedback", xaml);
+            Assert.Contains("BtnShellSettings", xaml);
+            Assert.Contains("GaugeValue", xaml);
+            Assert.Contains("GaugeNeedle", xaml);
+            Assert.Contains("TxtTempoScore", xaml);
+            Assert.Contains("UpdateTempoGauge(100 - loadPercent)", code);
+            Assert.Contains("OverviewBoosted", code);
+            // Active nav: no filled pill, full-height flush indicator.
+            Assert.Contains("button.Background = Brushes.Transparent;", code);
+            Assert.Contains("VerticalAlignment=\"Stretch\" Visibility=\"Collapsed\"", xaml);
+            Assert.DoesNotContain("Height=\"18\" Fill=\"{DynamicResource Accent}\"", xaml);
         }
 
         [Fact]

@@ -14,14 +14,14 @@ namespace Tempo.Tests
             File.ReadAllText(Path.Combine(new[] { Root() }.Concat(parts).ToArray()));
 
         [Fact]
-        public void Shell_HasFiveSectionsAndSettingsFooter()
+        public void Shell_HasFiveSectionsSettingsAndFeedbackFooter()
         {
             string xaml = Read("MainWindow.xaml");
             var tags = Regex.Matches(xaml,
                     "RailNavButton[^>]*Tag=\"([^\"]+)\"")
                 .Select(m => m.Groups[1].Value).ToArray();
             Assert.Equal(new[] { "Home", "Protection", "Storage",
-                "Apps", "Toolbox", "Settings" }, tags);
+                "Apps", "Toolbox", "Settings", "Feedback" }, tags);
         }
 
         [Fact]

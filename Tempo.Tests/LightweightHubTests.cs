@@ -66,7 +66,7 @@ namespace Tempo.Tests
             string hubNavStyle = theme.Substring(
                 styleStart, styleEnd - styleStart);
             Assert.Contains(
-                "<Setter Property=\"MinHeight\" Value=\"52\"/>",
+                "<Setter Property=\"MinHeight\" Value=\"50\"/>",
                 hubNavStyle);
             Assert.True(
                 xaml.Split(new[]

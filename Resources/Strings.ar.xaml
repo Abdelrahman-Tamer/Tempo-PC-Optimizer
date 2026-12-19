@@ -533,4 +533,9 @@
     <system:String x:Key="ShellToolbox">الأدوات</system:String>
     <system:String x:Key="ShellBack">رجوع</system:String>
     <system:String x:Key="ShellTheme">تبديل الفاتح / الداكن</system:String>
+    <system:String x:Key="OverviewHeroTitle">جهازك على إيقاعه.</system:String>
+    <system:String x:Key="OverviewHeroSub">خطوة واحدة صادقة: حرّر مساحة، هدّي الخلفية، وكل تغيير قابل للتراجع.</system:String>
+    <system:String x:Key="OverviewTempoScore">نقاط Tempo</system:String>
+    <system:String x:Key="OverviewBoosting">جارٍ العمل…</system:String>
+    <system:String x:Key="OverviewBoosted">تم تعزيز الأداء</system:String>
 </ResourceDictionary>
