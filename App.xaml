@@ -5,9 +5,11 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Resources/Theme.Dark.xaml"/>
                 <ResourceDictionary Source="Resources/Theme.xaml"/>
+                <ResourceDictionary Source="Resources/Controls.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-            <FontFamily x:Key="AppFont">Segoe UI Variable Display, IBM Plex Sans, Segoe UI, sans-serif</FontFamily>
+            <FontFamily x:Key="AppFont">Segoe UI Variable Display, IBM Plex Sans Arabic, Segoe UI, sans-serif</FontFamily>
             <FontFamily x:Key="MonoFont">JetBrains Mono, Consolas, Courier New, monospace</FontFamily>
         </ResourceDictionary>
     </Application.Resources>

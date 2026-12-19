@@ -14,15 +14,14 @@ namespace Tempo.Tests
             File.ReadAllText(Path.Combine(new[] { Root() }.Concat(parts).ToArray()));
 
         [Fact]
-        public void Shell_HasSixSectionsAndFooter()
+        public void Shell_HasFiveSectionsAndSettingsFooter()
         {
             string xaml = Read("MainWindow.xaml");
             var tags = Regex.Matches(xaml,
-                    "SidebarNavButton[^>]*Tag=\"([^\"]+)\"")
+                    "RailNavButton[^>]*Tag=\"([^\"]+)\"")
                 .Select(m => m.Groups[1].Value).ToArray();
-            Assert.Equal(new[] { "Home", "Cleanup",
-                "StartupPerformance", "Privacy", "Gaming", "Apps",
-                "Restore", "Settings", "Feedback" }, tags);
+            Assert.Equal(new[] { "Home", "Protection", "Storage",
+                "Apps", "Toolbox", "Settings" }, tags);
         }
 
         [Fact]
@@ -41,7 +40,7 @@ namespace Tempo.Tests
         {
             string ar = Read("Resources", "Strings.ar.xaml");
             string en = Read("Resources", "Strings.en.xaml");
-            foreach (string key in new[] { "ShellHome", "ShellCleanup",
+            foreach (string key in new[] { "ShellHome", "ShellProtection", "ShellStorage", "ShellToolbox", "ShellBack", "ShellTheme", "ShellCleanup",
                 "ShellStartupPerformance", "ShellPrivacy", "ShellGaming",
                 "ShellApps", "ShellRestore", "ShellSettings",
                 "HomeScan", "HomeExecute", "HomeSpace", "HomeStartup",

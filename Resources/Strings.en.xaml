@@ -528,4 +528,9 @@
     <system:String x:Key="ShellMinimize">Minimize</system:String>
     <system:String x:Key="ShellClose">Close</system:String>
     <system:String x:Key="ShellToolbar">Mini bar</system:String>
+    <system:String x:Key="ShellProtection">Protection</system:String>
+    <system:String x:Key="ShellStorage">Storage</system:String>
+    <system:String x:Key="ShellToolbox">Toolbox</system:String>
+    <system:String x:Key="ShellBack">Back</system:String>
+    <system:String x:Key="ShellTheme">Switch light / dark theme</system:String>
 </ResourceDictionary>

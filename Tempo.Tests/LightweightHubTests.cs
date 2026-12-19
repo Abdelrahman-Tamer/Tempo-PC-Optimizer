@@ -54,26 +54,26 @@ namespace Tempo.Tests
             // 44px shell tap targets (RTL-safe sidebar).
             // R1 moved navigation into SidebarNavButton;
             // verify both the style definition and its actual use.
-            string theme = RepoFile("Resources", "Theme.xaml");
+            string theme = RepoFile("Resources", "Controls.xaml");
             int styleStart = theme.IndexOf(
-                "x:Key=\"SidebarNavButton\"", StringComparison.Ordinal);
+                "x:Key=\"RailNavButton\"", StringComparison.Ordinal);
             Assert.True(styleStart >= 0,
-                "SidebarNavButton style missing from Theme.xaml");
+                "RailNavButton style missing from Controls.xaml");
             int styleEnd = theme.IndexOf(
                 "</Style>", styleStart, StringComparison.Ordinal);
             Assert.True(styleEnd > styleStart,
-                "SidebarNavButton style is not closed");
+                "RailNavButton style is not closed");
             string hubNavStyle = theme.Substring(
                 styleStart, styleEnd - styleStart);
             Assert.Contains(
-                "<Setter Property=\"MinHeight\" Value=\"44\"/>",
+                "<Setter Property=\"MinHeight\" Value=\"52\"/>",
                 hubNavStyle);
             Assert.True(
                 xaml.Split(new[]
                 {
-                    "Style=\"{StaticResource SidebarNavButton}\""
-                }, StringSplitOptions.None).Length - 1 >= 9,
-                "MainWindow must use SidebarNavButton for all shell sections");
+                    "Style=\"{StaticResource RailNavButton}\""
+                }, StringSplitOptions.None).Length - 1 >= 6,
+                "MainWindow must use RailNavButton for all shell sections");
             Assert.Contains("ShellSubNav", xaml);
         }
 

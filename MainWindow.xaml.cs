@@ -101,6 +101,7 @@ namespace Tempo
         public bool IsToolbarEnabled { get; set; } = true;
         public DockPosition ToolbarDock { get; set; } = DockPosition.TopToolbar;
         public string SelectedLanguage { get; set; } = "en"; // Default is English!
+        public string SelectedTheme { get; set; } = "dark";
     }
 
     public partial class MainWindow : Window
@@ -144,6 +145,7 @@ namespace Tempo
         public bool _isToolbarEnabled { get; set; } = true;
         public DockPosition _toolbarDock { get; set; } = DockPosition.TopToolbar;
         public string _selectedLanguage { get; set; } = "en";
+        public string _selectedTheme { get; set; } = "dark";
         public bool IsShowcaseMode { get; set; } = false;
         private bool _isPeeked = false;
         // Single-flight telemetry gate: flag resets in finally, so an
@@ -156,8 +158,8 @@ namespace Tempo
         private bool _isPinned = false;
         private int _telemetryTickCount = 0;
 
-        private const double DashboardWidth = 960.0;
-        private const double DashboardHeight = 680.0;
+        private const double DashboardWidth = 468.0;
+        private const double DashboardHeight = 720.0;
         private double _dashboardWidth = DashboardWidth;
         private double _dashboardHeight = DashboardHeight;
         // Floating Companion Bar Dimensions (Clean Minimalist Pill with KPI Gauges)
@@ -172,10 +174,12 @@ namespace Tempo
             SizeChanged += (_, _) => ApplyShellResponsiveLayout();
             PreviewKeyDown += (_, e) =>
             {
-                if (e.Key == Key.Escape && _currentView == AppViewMode.Dashboard)
+                if (e.Key == Key.Escape && _currentView == AppViewMode.Dashboard &&
+                    Keyboard.FocusedElement is not TextBox &&
+                    Keyboard.FocusedElement is not PasswordBox)
                 {
-                    WindowState = WindowState.Minimized;
-                    e.Handled = true;
+                    // PR-D1: Escape navigates back, never minimizes.
+                    if (NavigateBack()) e.Handled = true;
                 }
             };
 
@@ -187,6 +191,7 @@ namespace Tempo
             this.Closed += Window_Closed;
 
             LoadSettings();
+            ApplyTheme(_selectedTheme);
             LocalizationManager.Initialize(_selectedLanguage);
             LocalizationManager.LanguageChanged += OnLanguageChanged;
             InitSystemTray();
@@ -520,8 +525,8 @@ namespace Tempo
             var wa = GetCurrentMonitorWorkArea();
             const double margin = 6.0;
 
-            this.Left = wa.right - _dashboardWidth - margin;
-            this.Top = wa.bottom - _dashboardHeight - margin;
+            this.Left = wa.right - this.Width - margin;
+            this.Top = wa.bottom - this.Height - margin;
             SaveWindowPosition();
         }
 
@@ -613,11 +618,12 @@ namespace Tempo
             this.ShowInTaskbar = true;
             this.Topmost = false;
             this.Opacity = 1.0;
-            MinWidth = 460;
-            MinHeight = 600;
+            MinWidth = 448;
+            MinHeight = 620;
+            MaxWidth = 560;
             ResizeMode = ResizeMode.CanResizeWithGrip;
-            this.Width = _dashboardWidth;
-            this.Height = _dashboardHeight;
+            this.Width = Math.Clamp(_dashboardWidth, 448, 560);
+            this.Height = Math.Max(620, _dashboardHeight);
 
             RestoreSavedDashboardPosition();
             ApplyShellResponsiveLayout();
@@ -657,6 +663,7 @@ namespace Tempo
             this.Opacity = 1.0;
             MinWidth = 0;
             MinHeight = 0;
+            MaxWidth = double.PositiveInfinity;
             ResizeMode = ResizeMode.NoResize;
 
             var wa = GetCurrentMonitorWorkArea();
@@ -764,16 +771,14 @@ namespace Tempo
 
         private Button[] ShellButtons() => new[]
         {
-            BtnShellHome, BtnShellCleanup, BtnShellStartup,
-            BtnShellPrivacy, BtnShellGaming, BtnShellApps,
-            BtnShellRestore, BtnShellSettings, BtnShellFeedback,
+            BtnShellHome, BtnShellPrivacy, BtnShellCleanup,
+            BtnShellApps, BtnShellGaming, BtnShellSettings,
         };
 
         private System.Windows.Shapes.Rectangle[] ShellIndicators() => new[]
         {
-            IndShellHome, IndShellCleanup, IndShellStartup,
-            IndShellPrivacy, IndShellGaming, IndShellApps,
-            IndShellRestore, IndShellSettings, IndShellFeedback,
+            IndShellHome, IndShellPrivacy, IndShellCleanup,
+            IndShellApps, IndShellGaming, IndShellSettings,
         };
 
         private void ShellSection_Click(object sender, RoutedEventArgs e)
@@ -795,7 +800,9 @@ namespace Tempo
             _shellSubSection = subSection ?? section switch
             {
                 "Home" => "Overview",
-                "StartupPerformance" => "Startup",
+                "Protection" => "Privacy",
+                "Storage" => "Cleanup",
+                "Toolbox" => "Gaming",
                 "Apps" => "WinGet",
                 _ => section,
             };
@@ -870,8 +877,90 @@ namespace Tempo
             UpdateShellSelection();
         }
 
+
+        internal void ApplyTheme(string theme)
+        {
+            _selectedTheme = string.Equals(theme, "light",
+                StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
+            try
+            {
+                var app = System.Windows.Application.Current;
+                if (app == null) return;
+                string uri = "pack://application:,,,/Tempo;component/Resources/Theme."
+                    + (_selectedTheme == "light" ? "Light" : "Dark") + ".xaml";
+                var dict = new ResourceDictionary
+                { Source = new Uri(uri, UriKind.RelativeOrAbsolute) };
+                var merged = app.Resources.MergedDictionaries;
+                int idx = -1;
+                for (int i = 0; i < merged.Count; i++)
+                {
+                    string src = merged[i].Source?.OriginalString ?? "";
+                    if (src.Contains("Theme.Light") || src.Contains("Theme.Dark"))
+                    { idx = i; break; }
+                }
+                if (idx >= 0) merged[idx] = dict; else merged.Insert(0, dict);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            { LogError("ApplyTheme", ex); }
+        }
+
+        public void BtnThemeToggle_Click(object sender, RoutedEventArgs e)
+        {
+            ApplyTheme(_selectedTheme == "light" ? "dark" : "light");
+            SaveSettings();
+            UpdateShellSelection();
+        }
+
+        public void BtnShellBack_Click(object sender, RoutedEventArgs e)
+            => NavigateBack();
+
+        internal bool NavigateBack()
+        {
+            string homeSub = _shellSection switch
+            {
+                "Home" => "Overview",
+                "Protection" => "Privacy",
+                "Storage" => "Cleanup",
+                "Toolbox" => "Gaming",
+                "Apps" => "WinGet",
+                "Settings" => "Settings",
+                _ => "Overview",
+            };
+            if (_shellSubSection != homeSub)
+            { SelectShellSection(_shellSection, homeSub); return true; }
+            if (_shellSection != "Home")
+            { SelectShellSection("Home", "Overview"); return true; }
+            return false;
+        }
+
+        private void UpdateSubPageTitle()
+        {
+            if (TxtSubPageTitle == null) return;
+            string key = _shellSubSection switch
+            {
+                "Overview" => "ShellHome",
+                "SmartCare" => "ShellSmartCare",
+                "Privacy" => "ShellProtection",
+                "Cleanup" => "ShellStorage",
+                "Gaming" => "ShellGaming",
+                "Startup" => "ShellStartupPerformance",
+                "Benchmarks" => "ShellBenchmarks",
+                "Hardware" => "ShellHardware",
+                "WinGet" => "ShellWinGetApps",
+                "Processes" => "ShellRunningApps",
+                "Restore" => "ShellRestore",
+                "Feedback" => "ShellFeedback",
+                _ => "ShellSettings",
+            };
+            TxtSubPageTitle.Text = LocalizationManager.GetString(key, key);
+            if (BtnShellBack != null)
+                BtnShellBack.Content =
+                    LocalizationManager.CurrentLanguage == "ar" ? "\u2192" : "\u2190";
+        }
+
         private void UpdateShellSelection()
         {
+            UpdateSubPageTitle();
             var muted = (SolidColorBrush)FindResource("TextSecondary");
             var accent = (SolidColorBrush)FindResource("PrimaryAccent");
             var selectedBg = (SolidColorBrush)FindResource("SurfaceHigh");
@@ -899,7 +988,8 @@ namespace Tempo
             {
                 BtnSubOverview, BtnSubSmartCare, BtnSubStartup,
                 BtnSubBenchmarks, BtnSubHardware, BtnSubWinGet,
-                BtnSubProcesses,
+                BtnSubProcesses, BtnSubGaming, BtnSubRestore,
+                BtnSubSettings, BtnSubFeedback,
             };
             foreach (var button in subButtons)
             {
@@ -907,9 +997,11 @@ namespace Tempo
                 bool relevant = _shellSection switch
                 {
                     "Home" => tag is "Overview" or "SmartCare",
-                    "StartupPerformance" =>
-                        tag is "Startup" or "Benchmarks" or "Hardware",
+                    "Toolbox" => tag is "Gaming" or "Startup"
+                        or "Benchmarks" or "Hardware",
                     "Apps" => tag is "WinGet" or "Processes",
+                    "Settings" => tag is "Settings" or "Restore"
+                        or "Feedback",
                     _ => false,
                 };
                 button.Visibility = relevant
@@ -931,26 +1023,15 @@ namespace Tempo
             if (SidebarColumn == null || ContentHost == null) return;
             if (_currentView == AppViewMode.Dashboard &&
                 WindowState == WindowState.Normal &&
-                ActualWidth >= 460 && ActualHeight >= 600)
+                ActualWidth >= 448 && ActualHeight >= 620)
             {
-                _dashboardWidth = ActualWidth;
+                _dashboardWidth = Math.Clamp(ActualWidth, 448, 560);
                 _dashboardHeight = ActualHeight;
             }
-
-            bool compact = ActualWidth < 680;
-            SidebarColumn.Width = new GridLength(compact ? 64 : 220);
-            foreach (var label in new[]
-            {
-                TxtShellHome, TxtShellCleanup, TxtShellStartup,
-                TxtShellPrivacy, TxtShellGaming, TxtShellApps,
-                TxtShellRestore, TxtShellSettings, TxtShellFeedback,
-            })
-                label.Visibility = compact
-                    ? Visibility.Collapsed : Visibility.Visible;
-
-            double available = Math.Max(320,
-                ActualWidth - (compact ? 64 : 220) - 48);
-            ContentHost.Width = Math.Min(1040, available);
+            // PR-D1: fixed 64px icon rail at every width.
+            SidebarColumn.Width = new GridLength(64);
+            double available = Math.Max(320, ActualWidth - 64 - 28);
+            ContentHost.Width = available;
         }
 
         public void SelectTab(string tabName)
@@ -963,11 +1044,11 @@ namespace Tempo
                     break;
                 case "Optimize":
                 case "Cleanup":
-                    SelectShellSection("Cleanup");
+                    SelectShellSection("Storage");
                     break;
                 case "Diagnostic":
                 case "Performance":
-                    SelectShellSection("StartupPerformance", "Hardware");
+                    SelectShellSection("Toolbox", "Hardware");
                     break;
                 case "Processes":
                     SelectShellSection("Apps", "Processes");
@@ -2413,6 +2494,7 @@ namespace Tempo
                         _isToolbarEnabled = s.IsToolbarEnabled;
                         _toolbarDock = s.ToolbarDock;
                         _selectedLanguage = string.IsNullOrWhiteSpace(s.SelectedLanguage) ? "en" : s.SelectedLanguage;
+                        _selectedTheme = string.IsNullOrWhiteSpace(s.SelectedTheme) ? "dark" : s.SelectedTheme;
                         return;
                     }
                 }
@@ -2434,7 +2516,8 @@ namespace Tempo
                 {
                     IsToolbarEnabled = _isToolbarEnabled,
                     ToolbarDock = _toolbarDock,
-                    SelectedLanguage = _selectedLanguage
+                    SelectedLanguage = _selectedLanguage,
+                    SelectedTheme = _selectedTheme
                 };
                 File.WriteAllText(GetSettingsFilePath(), JsonSerializer.Serialize(s));
             }
