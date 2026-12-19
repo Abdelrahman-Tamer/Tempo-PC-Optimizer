@@ -83,17 +83,74 @@ namespace Tempo.Services
             => Math.Min(Math.Max(0, availAfter - availBefore),
                         Math.Max(0, trimmedWorkingSetBytes));
 
-        /// <summary>
-        /// Drive action whose label matches the defrag.exe command
-        /// actually executed (P2 #22): HDD runs traditional defrag
-        /// (/D) and is labeled Defrag; SSD runs retrim (/L) and is
-        /// labeled Retrim. Unknown media gets no action at all. The
-        /// old code labeled HDD "Defrag" but always ran /L (retrim),
-        /// which does nothing useful on a spinning disk.
-        /// </summary>
+        public static bool IsSafePath(string path)
+            => IsSafePath(path, includeSensitiveSystemLocations: false);
 
-        // defrag /D on a large HDD legitimately takes far longer than
-        // an SSD retrim; the watchdog must reflect the executed action.
+        /// <summary>
+        /// Allowlist guard (P0 #2/#3): a path is deletable only when it sits
+        /// strictly under a known Temp/Cache root. Sensitive system locations
+        /// (Prefetch, Windows Update download cache, CBS logs, Minidump, WER)
+        /// are allowed only when the caller explicitly opted in. Anything else
+        /// (work folders, UNC shares, drive roots, personal folders) is refused.
+        /// </summary>
+        public static bool IsSafePath(string path, bool includeSensitiveSystemLocations)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            try
+            {
+                string trimmed = path.Trim();
+                // UNC paths are never cleanup targets.
+                if (trimmed.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+
+                string fullPath = Path.GetFullPath(trimmed).TrimEnd('\\', '/');
+
+                // A reparse point (symlink/junction) itself is never deleted.
+                if (File.Exists(fullPath) || Directory.Exists(fullPath))
+                {
+                    var attr = File.GetAttributes(fullPath);
+                    if ((attr & FileAttributes.ReparsePoint) != 0)
+                        return false;
+                }
+
+                // ReadyBoot inside Prefetch is never deletable, even with opt-in.
+                if (fullPath.IndexOf(@"\Prefetch\ReadyBoot", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return false;
+
+                // Source/project files and VCS segments stay protected even in Temp.
+                string ext = Path.GetExtension(fullPath);
+                var forbiddenExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ".cs", ".xaml", ".csproj", ".sln", ".config", ".cpp", ".h", ".py", ".java", ".go", ".rs"
+                };
+                if (forbiddenExts.Contains(ext)) return false;
+
+                var segments = fullPath.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (var segment in segments)
+                {
+                    if (segment.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
+                        segment.Equals(".vs", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+
+                foreach (string root in GetAllowedCleanupRoots(includeSensitiveSystemLocations))
+                {
+                    string cleanRoot = root.TrimEnd('\\', '/');
+                    // Strictly below an allowlisted root; the root itself stays.
+                    if (fullPath.StartsWith(cleanRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                        fullPath.StartsWith(cleanRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+            {
+                return false;
+            }
+        }
 
         /// <summary>
         /// A TEMP/TMP value is trusted only when it points at (or under) the
