@@ -392,7 +392,8 @@ namespace Tempo.Tests
         [Fact]
         public async Task DeferredRestorePoint_RecordedBeforeCommit()
         {
-            var engine = Engine();
+            var restorePoints = new FakeRestorePoints();
+            var engine = Engine(restorePoints);
             Guid id;
             await using (var scope = await engine.BeginAsync(DeferredRequest()))
             {
@@ -409,6 +410,9 @@ namespace Tempo.Tests
             Assert.Equal(RestorePointStatus.CreatedOrRecent,
                 tx!.RestorePoint.Status);
             Assert.Equal(99, tx.RestorePoint.SequenceNumber);
+            // Helper owns TryEnd for deferred points; interactive
+            // engine must not end it a second time on commit.
+            Assert.Equal(0, restorePoints.EndCalls);
         }
 
         [Fact]

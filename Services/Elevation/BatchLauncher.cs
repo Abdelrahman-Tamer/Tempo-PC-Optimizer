@@ -207,6 +207,9 @@ namespace Tempo.Services.Elevation
                 }
                 if (init.ExitCode != BatchElevatedRunner.ExitOk)
                 {
+                    await scope.CancelAsync(
+                        "Batch channel setup failed before launch.", ct)
+                        .ConfigureAwait(false);
                     return new BatchLaunchOutcome(
                         BatchLaunchStatus.FailedToLaunch, init.ExitCode,
                         init.Error ?? "Batch channel setup failed.", null,
@@ -220,6 +223,9 @@ namespace Tempo.Services.Elevation
                     or UnauthorizedAccessException
                     or InvalidOperationException)
                 {
+                    await scope.CancelAsync(
+                        "Batch plan could not be written: " + ex.Message,
+                        ct).ConfigureAwait(false);
                     return new BatchLaunchOutcome(
                         BatchLaunchStatus.FailedToLaunch, null, ex.Message,
                         null, portableWarning);
@@ -228,6 +234,9 @@ namespace Tempo.Services.Elevation
             catch (Exception ex) when (ex is IOException
                 or InvalidOperationException)
             {
+                await scope.CancelAsync(
+                    "Batch plan could not be written: " + ex.Message, ct)
+                    .ConfigureAwait(false);
                 return new BatchLaunchOutcome(BatchLaunchStatus.FailedToLaunch,
                     null, ex.Message, null, portableWarning);
             }
@@ -426,10 +435,11 @@ namespace Tempo.Services.Elevation
         {
             var candidates = new List<BatchResult>();
             if (TryReadPendingMarker(rootOverride, out var markerPlanId,
-                    out _)
+                    out var markerTxId)
                 && BatchPlanStore.TryReadResult(markerPlanId, out var marked,
                     rootOverride)
-                && marked != null)
+                && marked != null
+                && marked.TransactionId == markerTxId)
             {
                 candidates.Add(marked);
             }

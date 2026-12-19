@@ -147,7 +147,9 @@ namespace Tempo.Services.Optimization.Transactions
                     _store.PruneRetention();
                 }, ct).ConfigureAwait(false);
 
-                return new TransactionScope(this, tx, gate);
+                return new TransactionScope(this, tx, gate,
+                    request.EffectiveRestorePointMode
+                        == RestorePointMode.Immediate);
             }
             catch
             {
@@ -388,15 +390,18 @@ namespace Tempo.Services.Optimization.Transactions
             private readonly NamedMutexGate _gate;
             private OptimizationTransaction _tx;
             private bool _completed;
+            private readonly bool _restorePointOwnedByScope;
 
             internal TransactionScope(
                 OptimizationTransactionEngine engine,
                 OptimizationTransaction tx,
-                NamedMutexGate gate)
+                NamedMutexGate gate,
+                bool restorePointOwnedByScope)
             {
                 _engine = engine;
                 _tx = tx;
                 _gate = gate;
+                _restorePointOwnedByScope = restorePointOwnedByScope;
             }
 
             public Guid TransactionId => _tx.TransactionId;
@@ -453,7 +458,8 @@ namespace Tempo.Services.Optimization.Transactions
                     CommittedUtc = DateTimeOffset.UtcNow
                 };
                 await PersistAsync(ct).ConfigureAwait(false);
-                if (_tx.RestorePoint.SequenceNumber is long seq)
+                if (_restorePointOwnedByScope
+                    && _tx.RestorePoint.SequenceNumber is long seq)
                     _engine._restorePoints.TryEnd(seq);
                 _completed = true;
                 ReleaseGate();

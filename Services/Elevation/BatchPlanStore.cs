@@ -103,24 +103,37 @@ namespace Tempo.Services.Elevation
             string path = PlanPath(planId, rootOverride);
             if (ElevatedIpcChannel.HasReparsePointInPath(path))
                 return PlanReadOutcome.ReparseRefused;
-            if (!File.Exists(path))
-                return PlanReadOutcome.Missing;
-            var info = new FileInfo(path);
-            if (info.Length > BatchPlanContract.MaxPlanBytes)
-                return PlanReadOutcome.TooLarge;
-            using var stream = new FileStream(path, FileMode.Open,
-                FileAccess.Read, FileShare.None);
-            bytes = new byte[stream.Length];
-            int read = 0;
-            while (read < bytes.Length)
+            FileStream stream;
+            try
             {
-                int chunk = stream.Read(bytes, read, bytes.Length - read);
-                if (chunk == 0)
-                    break;
-                read += chunk;
+                stream = new FileStream(path, FileMode.Open,
+                    FileAccess.Read, FileShare.None);
             }
-            if (read != bytes.Length)
-                Array.Resize(ref bytes, read);
+            catch (FileNotFoundException)
+            {
+                return PlanReadOutcome.Missing;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return PlanReadOutcome.Missing;
+            }
+            using (stream)
+            {
+                if (stream.Length > BatchPlanContract.MaxPlanBytes)
+                    return PlanReadOutcome.TooLarge;
+                bytes = new byte[stream.Length];
+                int read = 0;
+                while (read < bytes.Length)
+                {
+                    int chunk = stream.Read(bytes, read,
+                        bytes.Length - read);
+                    if (chunk == 0)
+                        break;
+                    read += chunk;
+                }
+                if (read != bytes.Length)
+                    Array.Resize(ref bytes, read);
+            }
             return PlanReadOutcome.Ok;
         }
 
@@ -155,13 +168,34 @@ namespace Tempo.Services.Elevation
         {
             result = null;
             string path = ResultPath(planId, rootOverride);
-            if (ElevatedIpcChannel.HasReparsePointInPath(path)
-                || !File.Exists(path))
+            if (ElevatedIpcChannel.HasReparsePointInPath(path))
                 return false;
-            var info = new FileInfo(path);
-            if (info.Length > BatchPlanContract.MaxPlanBytes)
+            byte[] bytes;
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open,
+                    FileAccess.Read, FileShare.Read);
+                if (stream.Length > BatchPlanContract.MaxPlanBytes)
+                    return false;
+                bytes = new byte[stream.Length];
+                int read = 0;
+                while (read < bytes.Length)
+                {
+                    int chunk = stream.Read(bytes, read,
+                        bytes.Length - read);
+                    if (chunk == 0)
+                        break;
+                    read += chunk;
+                }
+                if (read != bytes.Length)
+                    Array.Resize(ref bytes, read);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException
+                or DirectoryNotFoundException or IOException
+                or UnauthorizedAccessException)
+            {
                 return false;
-            byte[] bytes = File.ReadAllBytes(path);
+            }
             return BatchPlanContract.TryParseResult(bytes, out result, out _)
                    && result != null && result.PlanId == planId;
         }
