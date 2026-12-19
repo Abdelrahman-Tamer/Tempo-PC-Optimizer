@@ -52,7 +52,8 @@ namespace Tempo.Services.Optimization.Boot
         bool IsGenericHost = false,
         bool IsOrphan = false,
         bool IsSystemPrincipal = false,
-        byte[]? ApprovedBytes = null)
+        byte[]? ApprovedBytes = null,
+        bool IsOtherUserPrincipal = false)
     {
         public string Id => Source + "|" + Scope + "|" + View + "|" + Key;
 

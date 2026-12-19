@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Tempo.Services;
+using Tempo.Services.Optimization.Boot;
 using Tempo.ViewModels;
 
 namespace Tempo.Views
@@ -68,6 +69,17 @@ namespace Tempo.Views
                 ? "\n" + LocalizationManager.GetString("BootPreviewAdmin",
                     "Administrator approval will be requested once.")
                 : string.Empty;
+            bool mixed = preview.Changes.Any(c =>
+                    c.Entry.Scope == BootScope.System)
+                && preview.Changes.Any(c =>
+                    c.Entry.Scope == BootScope.User);
+            string twoTransactions = mixed
+                ? "\n" + LocalizationManager.GetString(
+                    "BootPreviewTwoTransactions",
+                    "System changes apply first as one recorded "
+                    + "transaction, then your own changes as a "
+                    + "second transaction.")
+                : string.Empty;
             string caution = preview.CautionCount > 0
                 ? "\n" + string.Format(LocalizationManager.GetString(
                     "BootPreviewCautionFormat",
@@ -75,7 +87,7 @@ namespace Tempo.Views
                 : string.Empty;
             var answer = MessageBox.Show(
                 LocalizationManager.GetString("BootPreviewTitle",
-                    "Apply boot changes?") + "\n\n" + lines + admin + caution,
+                    "Apply boot changes?") + "\n\n" + lines + admin + twoTransactions + caution,
                 LocalizationManager.GetString("BootInspectorTitle",
                     "Deep Boot Inspector"),
                 MessageBoxButton.YesNo,

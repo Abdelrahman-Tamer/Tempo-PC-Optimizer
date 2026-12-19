@@ -261,4 +261,12 @@
     <system:String x:Key="BootReasonSystemPrincipal">يعمل بصلاحية SYSTEM</system:String>
     <system:String x:Key="BootReasonSignedThirdParty">طرف ثالث موقّع</system:String>
     <system:String x:Key="TxTitleBootToggle">تغيّرت عناصر الإقلاع</system:String>
+    <system:String x:Key="BootReasonOtherUserTask">مهمة مستخدم آخر (قراءة فقط)</system:String>
+    <system:String x:Key="BootStatusApplied">اتطبقت تغييرات الإقلاع.</system:String>
+    <system:String x:Key="BootStatusPartiallyApplied">اتطبقت تغييرات الإقلاع جزئيًا.</system:String>
+    <system:String x:Key="BootStatusCancelled">أُلغيت تغييرات الإقلاع.</system:String>
+    <system:String x:Key="BootStatusRejected">رُفضت تغييرات الإقلاع.</system:String>
+    <system:String x:Key="BootStatusFailed">فشلت تغييرات الإقلاع.</system:String>
+    <system:String x:Key="BootStatusUnknownOutcome">نتيجة تغيير الإقلاع غير معروفة؛ راجع سجل الاستعادة.</system:String>
+    <system:String x:Key="BootPreviewTwoTransactions">تغييرات النظام تتطبق أولًا كمعاملة مسجلة واحدة، وبعدها تغييراتك الخاصة كمعاملة ثانية.</system:String>
 </ResourceDictionary>

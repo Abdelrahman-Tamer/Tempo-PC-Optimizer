@@ -33,6 +33,8 @@ namespace Tempo.Services.Optimization.Boot
             if (entry.Source == BootSourceKind.ScheduledTask
                 && IsMicrosoftTaskPath(entry.Key))
                 return (BootClassification.Protected, "BootReasonMicrosoftTask");
+            if (entry.IsOtherUserPrincipal)
+                return (BootClassification.Protected, "BootReasonOtherUserTask");
             if (HardcodedRedList.IsRedListed(entry.Name)
                 || HardcodedRedList.IsRedListed(entry.TargetPath)
                 || HardcodedRedList.IsRedListed(entry.Command))

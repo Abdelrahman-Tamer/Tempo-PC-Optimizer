@@ -335,6 +335,59 @@ namespace Tempo.Tests
                 BootEntryFactory.BuildApprovedBytes(null, enable)) + "\"";
 
         [Fact]
+        public async Task ScheduledTask_OtherUserIsProtectedReadOnly()
+        {
+            var tasks = new FakeTasks();
+            tasks.Tasks[@"\Contoso\Own"] = new ScheduledTaskInfo(
+                @"\Contoso\Own", "Own", true, @"DOMAIN\ali",
+                @"C:\Apps\app.exe", null, true);
+            tasks.Tasks[@"\Contoso\Bare"] = new ScheduledTaskInfo(
+                @"\Contoso\Bare", "Bare", true, "ali",
+                @"C:\Apps\app.exe", null, true);
+            tasks.Tasks[@"\Contoso\Sid"] = new ScheduledTaskInfo(
+                @"\Contoso\Sid", "Sid", true, "S-1-5-21-1-2-3-1001",
+                @"C:\Apps\app.exe", null, true);
+            // Suffix lookalike: wali ends with ali but is not ali.
+            tasks.Tasks[@"\Contoso\Other"] = new ScheduledTaskInfo(
+                @"\Contoso\Other", "Other", true, @"DOMAIN\wali",
+                @"C:\Apps\app.exe", null, true);
+            tasks.Tasks[@"\Contoso\Sys"] = new ScheduledTaskInfo(
+                @"\Contoso\Sys", "Sys", true, "SYSTEM",
+                @"C:\Apps\app.exe", null, true);
+
+            var source = new ScheduledTaskBootSource(
+                tasks, "ali", "S-1-5-21-1-2-3-1001");
+            var entries = await source.ReadAsync(
+                CancellationToken.None);
+            var byName = entries.ToDictionary(e => e.Name,
+                e => e with
+                {
+                    Publisher = new PublisherInfo(
+                        BootSignatureStatus.SignedThirdParty, "Contoso")
+                });
+
+            foreach (string own in new[] { "Own", "Bare", "Sid" })
+            {
+                Assert.Equal(BootScope.User, byName[own].Scope);
+                Assert.False(byName[own].IsOtherUserPrincipal);
+            }
+            var other = byName["Other"];
+            Assert.True(other.IsOtherUserPrincipal);
+            Assert.Equal(BootClassification.Protected,
+                BootClassifier.Classify(other).Classification);
+            Assert.Equal("BootReasonOtherUserTask",
+                BootClassifier.Classify(other).Reason);
+            var classified = other with
+            {
+                Classification = BootClassifier.Classify(other)
+                    .Classification
+            };
+            Assert.False(classified.CanToggle);
+            Assert.False(byName["Sys"].IsOtherUserPrincipal);
+            Assert.True(byName["Sys"].IsSystemPrincipal);
+        }
+
+        [Fact]
         public void BatchHandlers_RejectProtectedAndInvalid()
         {
             var registry = new FakeRegistry();
@@ -360,7 +413,8 @@ namespace Tempo.Tests
                     ("valueName", "\"SysApp\""),
                     ("approvedBytes", ApprovedJson(false))));
             Assert.False(handlers[runStep.ActionId]
-                .ValidateParameters(runStep, out _)); // 0x06
+                .ValidateParameters(runStep, out string runError));
+            Assert.Contains("0x06", runError);
 
             var folderStep = Step(
                 BatchActionAllowlist.BootStartupFolderActionId,
@@ -369,16 +423,19 @@ namespace Tempo.Tests
                 Params(("fileName", "\"..\\\\evil.lnk\""),
                     ("approvedBytes", ApprovedJson(false))));
             Assert.False(handlers[folderStep.ActionId]
-                .ValidateParameters(folderStep, out _));
+                .ValidateParameters(folderStep, out string folderError));
+            Assert.Contains("plain file name", folderError);
 
             var taskStep = Step(
                 BatchActionAllowlist.BootScheduledTaskActionId,
                 "boot|task|system|%5CMicrosoft%5CWindows%5CX",
                 new StateValue.DWord(1),
-                Params(("taskPath", "\"\\\\\\\\Microsoft\\\\\\\\Windows\\\\\\\\X\""),
+                Params(("taskPath", "\"\\\\Microsoft\\\\Windows\\\\X\""),
                     ("enabled", "false")));
             Assert.False(handlers[taskStep.ActionId]
-                .ValidateParameters(taskStep, out _));
+                .ValidateParameters(taskStep, out string taskError));
+            Assert.Contains("Microsoft scheduled tasks are protected",
+                taskError);
         }
 
         [Fact]

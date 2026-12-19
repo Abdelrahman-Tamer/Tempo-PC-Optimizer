@@ -261,4 +261,12 @@
     <system:String x:Key="BootReasonSystemPrincipal">Runs as SYSTEM</system:String>
     <system:String x:Key="BootReasonSignedThirdParty">Signed third-party</system:String>
     <system:String x:Key="TxTitleBootToggle">Boot entries changed</system:String>
+    <system:String x:Key="BootReasonOtherUserTask">Another user's task (read-only)</system:String>
+    <system:String x:Key="BootStatusApplied">Boot changes applied.</system:String>
+    <system:String x:Key="BootStatusPartiallyApplied">Boot changes partially applied.</system:String>
+    <system:String x:Key="BootStatusCancelled">Boot changes cancelled.</system:String>
+    <system:String x:Key="BootStatusRejected">Boot changes rejected.</system:String>
+    <system:String x:Key="BootStatusFailed">Boot changes failed.</system:String>
+    <system:String x:Key="BootStatusUnknownOutcome">Boot change outcome unknown; check Restore History.</system:String>
+    <system:String x:Key="BootPreviewTwoTransactions">System changes apply first as one recorded transaction, then your own changes as a second transaction.</system:String>
 </ResourceDictionary>

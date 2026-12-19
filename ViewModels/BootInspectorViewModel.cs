@@ -126,7 +126,7 @@ namespace Tempo.ViewModels
         {
             if (_isLoaded || _isBusy)
                 return;
-            await ScanAsync().ConfigureAwait(false);
+            await ScanAsync();
         }
 
         public async Task ScanAsync()
@@ -137,8 +137,7 @@ namespace Tempo.ViewModels
             _scanCts = new CancellationTokenSource();
             try
             {
-                var result = await _inspector.ScanAsync(_scanCts.Token)
-                    .ConfigureAwait(false);
+                var result = await _inspector.ScanAsync(_scanCts.Token);
                 _allRows.Clear();
                 foreach (var entry in result.Entries)
                 {
@@ -183,9 +182,9 @@ namespace Tempo.ViewModels
             IsBusy = true;
             try
             {
-                var result = await _toggle.ApplyAsync(changes)
-                    .ConfigureAwait(false);
-                StatusText = result.Status.ToString()
+                var result = await _toggle.ApplyAsync(changes);
+                StatusText = LocalizationManager.GetString(
+                        "BootStatus" + result.Status, result.Status.ToString())
                     + (result.Error == null ? string.Empty : ": " + result.Error);
                 return result;
             }

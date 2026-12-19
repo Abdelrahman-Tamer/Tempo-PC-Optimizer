@@ -267,7 +267,11 @@ namespace Tempo.Services.Elevation
             // Local marker so orphan recovery can find the result by
             // plan GUID: the batch directory ACL deliberately denies
             // listing, so scanning it is not an option in production.
-            WritePendingMarker(plan.PlanId, transactionId);
+            // Standalone rollback (scope null) writes no marker:
+            // the original transaction's marker/recovery owns it,
+            // and deleting it here would orphan that recovery.
+            if (scope != null)
+                WritePendingMarker(plan.PlanId, transactionId);
 
             var launch = await _processLauncher.LaunchAsync(
                 new[]
@@ -278,7 +282,7 @@ namespace Tempo.Services.Elevation
             if (launch.CancelledByUser)
             {
                 BatchPlanStore.DeletePlan(plan.PlanId, _rootOverride);
-                DeletePendingMarker();
+                if (scope != null) DeletePendingMarker();
                 await CancelScopeAsync(scope, "UAC cancelled by the user.", ct)
                     .ConfigureAwait(false);
                 return new BatchLaunchOutcome(BatchLaunchStatus.Cancelled,
@@ -298,7 +302,7 @@ namespace Tempo.Services.Elevation
                 || launch.ExitCode == BatchElevatedRunner.ExitChannelUnavailable)
             {
                 BatchPlanStore.DeletePlan(plan.PlanId, _rootOverride);
-                DeletePendingMarker();
+                if (scope != null) DeletePendingMarker();
                 await CancelScopeAsync(scope, 
                     "Batch rejected before execution (exit "
                     + launch.ExitCode + ").", ct).ConfigureAwait(false);
@@ -368,7 +372,7 @@ namespace Tempo.Services.Elevation
                     ex.Message, result, portableWarning);
             }
             BatchPlanStore.DeleteResult(plan.PlanId, _rootOverride);
-            DeletePendingMarker();
+            if (scope != null) DeletePendingMarker();
             return new BatchLaunchOutcome(BatchLaunchStatus.Completed,
                 launch.ExitCode, null, result, portableWarning);
         }

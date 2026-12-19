@@ -99,9 +99,10 @@ namespace Tempo.Services.Optimization.Boot
             int index = 0;
             foreach (var change in changes)
             {
-                var (actionId, targetId, before, after) = Describe(change);
+                var (actionId, targetId, before, _) = Describe(change);
                 await scope.RecordAsync(new StateChangeEntry(
-                    actionId, targetId, before, after, IsReversible: true,
+                    actionId, targetId, before, AfterState: null,
+                    IsReversible: true,
                     DateTimeOffset.UtcNow), ct).ConfigureAwait(false);
                 steps.Add(new BatchStep("s" + (++index), actionId, targetId,
                     before, ParametersFor(change, after)));
@@ -143,7 +144,8 @@ namespace Tempo.Services.Optimization.Boot
             {
                 var (actionId, targetId, before, after) = Describe(change);
                 await scope.RecordAsync(new StateChangeEntry(
-                    actionId, targetId, before, after, IsReversible: true,
+                    actionId, targetId, before, AfterState: null,
+                    IsReversible: true,
                     DateTimeOffset.UtcNow), ct).ConfigureAwait(false);
             }
             bool anyFailed = false;
@@ -376,8 +378,7 @@ namespace Tempo.Services.Optimization.Boot
                 foreach (var entry in systemEntries)
                 {
                     steps.Add(new BatchStep("r" + (++index), entry.ActionId,
-                        entry.TargetId,
-                        entry.AfterState ?? new StateValue.Missing(),
+                        entry.TargetId, ExpectedBeforeForRestore(entry),
                         ParametersForRestore(entry)));
                 }
                 var outcome = await _batch.ExecuteStandaloneAsync(
@@ -438,6 +439,31 @@ namespace Tempo.Services.Optimization.Boot
                         throw new InvalidOperationException(
                             "Unknown boot target kind.");
                 }
+            }
+
+            /// <summary>Recorded entries have no AfterState yet
+            /// (write-ahead). A scheduled task handler requires a
+            /// DWord expectedBefore, so read the task's current
+            /// Enabled state; fall back to BeforeState, never
+            /// Missing. Other kinds keep AfterState-or-Missing.</summary>
+            private StateValue ExpectedBeforeForRestore(
+                StateChangeEntry entry)
+            {
+                if (entry.AfterState != null)
+                    return entry.AfterState;
+                if (BootTargetId.TryParse(entry.TargetId,
+                        out string kind, out _, out _, out string key)
+                    && kind == "task")
+                {
+                    var task = _tasks.TryGetTask(key);
+                    if (task != null)
+                        return new StateValue.DWord(
+                            task.Enabled ? 1u : 0u);
+                    if (entry.BeforeState is StateValue.DWord before)
+                        return before;
+                    return new StateValue.DWord(0u);
+                }
+                return new StateValue.Missing();
             }
 
             private static IReadOnlyDictionary<string, JsonElement>

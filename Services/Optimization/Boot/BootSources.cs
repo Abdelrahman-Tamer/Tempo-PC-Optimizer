@@ -73,7 +73,8 @@ namespace Tempo.Services.Optimization.Boot
             string name, BootSourceKind source, BootScope scope,
             string view, string key, string command, bool isEnabled,
             bool isSystemManaged = false, byte[]? approvedBytes = null,
-            bool isSystemPrincipal = false)
+            bool isSystemPrincipal = false,
+            bool isOtherUserPrincipal = false)
         {
             var parsed = BootCommandParser.Parse(command);
             bool orphan = parsed.IsParseable
@@ -81,7 +82,7 @@ namespace Tempo.Services.Optimization.Boot
             return new BootEntry(name, source, scope, view, key, command,
                 parsed.TargetPath, parsed.Arguments, isEnabled,
                 isSystemManaged, parsed.IsGenericHost, orphan,
-                isSystemPrincipal, approvedBytes)
+                isSystemPrincipal, approvedBytes, isOtherUserPrincipal)
             {
                 Publisher = !parsed.IsParseable
                     ? new PublisherInfo(BootSignatureStatus.Unparseable)
@@ -219,13 +220,41 @@ namespace Tempo.Services.Optimization.Boot
     {
         private readonly IScheduledTaskBootProvider _tasks;
         private readonly string _currentUser;
+        private readonly string? _currentUserSid;
 
         public ScheduledTaskBootSource(IScheduledTaskBootProvider tasks,
-            string? currentUser = null)
+            string? currentUser = null, string? currentUserSid = null)
         {
             _tasks = tasks;
             _currentUser = currentUser ?? Environment.UserName;
+            _currentUserSid = currentUserSid ?? CurrentUserSid();
         }
+
+        private static string? CurrentUserSid()
+        {
+            try
+            {
+                return System.Security.Principal.WindowsIdentity
+                    .GetCurrent().User?.Value;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Exact principal match only: bare user name,
+        /// DOMAIN\user, or the current user's SID. A suffix match
+        /// (wali for ali) is another user's task, never ours.</summary>
+        internal bool IsOwnPrincipal(string? principal)
+            => principal != null && _currentUser.Length > 0
+                && (string.Equals(principal, _currentUser,
+                        StringComparison.OrdinalIgnoreCase)
+                    || principal.EndsWith("\\" + _currentUser,
+                        StringComparison.OrdinalIgnoreCase)
+                    || (_currentUserSid != null
+                        && string.Equals(principal, _currentUserSid,
+                            StringComparison.OrdinalIgnoreCase)));
 
         public string Name => "ScheduledTasks";
 
@@ -240,9 +269,10 @@ namespace Tempo.Services.Optimization.Boot
                         continue;
                     bool systemPrincipal = IsSystemPrincipal(task.Principal);
                     bool ownTask = !systemPrincipal
-                        && task.Principal != null
-                        && task.Principal.EndsWith(_currentUser,
-                            StringComparison.OrdinalIgnoreCase);
+                        && IsOwnPrincipal(task.Principal);
+                    bool otherUserTask = !systemPrincipal
+                        && !ownTask
+                        && !string.IsNullOrWhiteSpace(task.Principal);
                     string command = "\"" + task.Command + "\""
                         + (string.IsNullOrWhiteSpace(task.Arguments)
                             ? string.Empty : " " + task.Arguments);
@@ -251,7 +281,8 @@ namespace Tempo.Services.Optimization.Boot
                         ownTask ? BootScope.User : BootScope.System,
                         ownTask ? "user" : "system",
                         task.Path, command, task.Enabled,
-                        isSystemPrincipal: systemPrincipal));
+                        isSystemPrincipal: systemPrincipal,
+                        isOtherUserPrincipal: otherUserTask));
                 }
                 return entries;
             }, ct);
