@@ -104,12 +104,12 @@ namespace Tempo.Services.Optimization.Cleaner
                 if (File.Exists(root))
                 {
                     var file = new FileInfo(root);
-                    string parent = file.DirectoryName ?? root;
-                    // Single-file roots: eligibility against parent,
-                    // but the file name itself is the allowlist entry.
+                    // Single-file roots yield root == file so the
+                    // executor re-checks with the single-file rule,
+                    // never the under-root rule.
                     if (IsEligibleSingleFile(file, cutoffHours,
                             scannedAtUtc, nowUtc))
-                        yield return (file, parent);
+                        yield return (file, root);
                     continue;
                 }
                 if (!Directory.Exists(root)) continue;
@@ -123,7 +123,7 @@ namespace Tempo.Services.Optimization.Cleaner
             }
         }
 
-        private static bool IsEligibleSingleFile(FileInfo file,
+        public static bool IsEligibleSingleFile(FileInfo file,
             int cutoffHours, DateTimeOffset scannedAtUtc,
             DateTimeOffset nowUtc)
         {

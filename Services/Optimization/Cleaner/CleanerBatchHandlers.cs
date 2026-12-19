@@ -43,9 +43,13 @@ namespace Tempo.Services.Optimization.Cleaner
             using var process = Process.Start(start)
                 ?? throw new InvalidOperationException(
                     "DISM could not be started.");
-            string output = process.StandardOutput.ReadToEnd();
-            string error = process.StandardError.ReadToEnd();
+            // Drain both pipes concurrently: reading stdout to EOF
+            // first deadlocks when DISM fills the stderr pipe buffer.
+            var errorTask = process.StandardError.ReadToEndAsync();
+            var outputTask = process.StandardOutput.ReadToEndAsync();
             process.WaitForExit();
+            string output = outputTask.GetAwaiter().GetResult();
+            string error = errorTask.GetAwaiter().GetResult();
             return (process.ExitCode,
                 (output + error).Trim());
         }

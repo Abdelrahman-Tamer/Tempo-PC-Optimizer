@@ -32,16 +32,17 @@ the legacy elevated commands stay until a later slice.
 - Windows Update download cache: files older than 24h only, the
   update service is never stopped, reboot-pending indicators reject
   the category, locked files are skipped.
-- DISM is independent opt-in, analyze first in its own transaction,
-  cleanup only after analyze succeeds, fixed
+- DISM is independent opt-in, analyze and cleanup as two steps of
+  one batch/transaction (one UAC; the runner stops at the first
+  failed step, so cleanup never follows a failed analyze), fixed
   `System32\dism.exe` with `UseShellExecute=false`, no `/ResetBase`,
   explicit 20-minute BatchLauncher long timeout (other batches keep
   the 3-minute cap), and the DISM process is never killed on timeout.
 - Scan cap 30s per category with honest partial results. Sizes are
   logical bytes, labeled as such; no freed-space promises.
 - Out of Slice 4: Dev caches (Slice 7), Windows.old, Delivery
-  Optimization, WER user archive. System WER is limited to the
-  ReportArchive/ReportQueue/Temp subtrees.
+  Optimization, WER, and Prefetch (removed from the Slice 4
+  catalog/wire enum after Gemini review).
 
 ## Consequences
 Restore History can roll back privacy traces only; deletion

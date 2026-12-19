@@ -22,10 +22,8 @@ namespace Tempo.Services.Optimization.Cleaner
         RecentJumpLists,
         SystemWindowsTemp,
         SystemUpdateDownload,
-        SystemPrefetch,
         SystemCbsLogs,
         SystemMinidump,
-        SystemWer,
         DismComponentCleanup
     }
 

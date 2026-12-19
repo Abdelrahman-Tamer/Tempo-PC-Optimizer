@@ -16,10 +16,14 @@ namespace Tempo.ViewModels
         private bool _isSelected;
         private CleanerCategoryPreview? _preview;
 
-        public CleanerCategoryRow(CleanerCategory category)
+        private readonly Action? _selectionChanged;
+
+        public CleanerCategoryRow(CleanerCategory category,
+            Action? selectionChanged = null)
         {
             Category = category;
             _isSelected = category.DefaultSelected;
+            _selectionChanged = selectionChanged;
         }
 
         public CleanerCategory Category { get; }
@@ -37,6 +41,7 @@ namespace Tempo.ViewModels
                 if (_isSelected == value) return;
                 _isSelected = value;
                 OnPropertyChanged();
+                _selectionChanged?.Invoke();
             }
         }
 
@@ -103,7 +108,7 @@ namespace Tempo.ViewModels
             _scanner = scanner ?? new CleanerScanner(_catalog);
             _executor = executor ?? new CleanerExecutor();
             foreach (var category in _catalog.Categories)
-                Rows.Add(new CleanerCategoryRow(category));
+                Rows.Add(new CleanerCategoryRow(category, InvalidatePreview));
         }
 
         public ObservableCollection<CleanerCategoryRow> Rows { get; }
@@ -122,6 +127,16 @@ namespace Tempo.ViewModels
         }
 
         public bool HasPreview => _preview != null;
+
+        // A preview is a contract for the exact selection scanned;
+        // changing selection afterwards must force a fresh scan
+        // instead of applying a stale preview.
+        private void InvalidatePreview()
+        {
+            if (_preview == null) return;
+            _preview = null;
+            OnPropertyChanged(nameof(HasPreview));
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 

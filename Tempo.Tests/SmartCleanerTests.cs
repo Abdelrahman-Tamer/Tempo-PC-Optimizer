@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Tempo.Services.Elevation;
 using Tempo.Services.Optimization.Cleaner;
 using Tempo.Services.Optimization.Transactions;
+using Tempo.ViewModels;
 using Xunit;
 
 namespace Tempo.Tests
@@ -260,9 +261,14 @@ namespace Tempo.Tests
                         Now.ToString("o"))
                 });
             handler.Apply(StepFor("win-temp"));
-            handler.Apply(StepFor("prefetch"));
+            // Prefetch/WER were removed from the catalog and wire
+            // enum after Gemini review: rejected, never deleted.
+            Assert.False(handler.ValidateParameters(
+                StepFor("prefetch"), out _));
+            Assert.False(handler.ValidateParameters(
+                StepFor("wer-system"), out _));
             Assert.False(File.Exists(old));
-            Assert.False(File.Exists(prefetch));
+            Assert.True(File.Exists(prefetch));
             Assert.True(File.Exists(readyBoot));
         }
 
@@ -312,6 +318,43 @@ namespace Tempo.Tests
                 AppContext.BaseDirectory, "..", "..", "..", "..",
                 "ViewModels", "SmartCleanerViewModel.cs"));
             Assert.DoesNotContain("ConfigureAwait(false)", source);
+        }
+
+        [Fact]
+        public async Task SelectionChange_InvalidatesPreview()
+        {
+            Seed(@"Local\Temp\a.tmp", 48);
+            var catalog = Catalog();
+            var vm = new SmartCleanerViewModel(catalog,
+                Scanner(), new CleanerExecutor(
+                    Engine(new PrivacyTraces(new FakePrivacyStore())),
+                    browserProbe: new FakeBrowserProbe(),
+                    recycleBin: new FakeRecycleBin(),
+                    privacy: new PrivacyTraces(new FakePrivacyStore()),
+                    clock: () => Now));
+            await vm.ScanAsync();
+            Assert.True(vm.HasPreview);
+            var row = vm.Rows.First(r => r.IsSelected);
+            row.IsSelected = false;
+            Assert.False(vm.HasPreview);
+        }
+
+        [Fact]
+        public async Task CookiesHistory_SingleFileRootExecutes()
+        {
+            string cookies = Seed(
+                @"Local\Google\Chrome\User Data\Default\Network\Cookies", 1);
+            var privacy = new PrivacyTraces(new FakePrivacyStore());
+            var preview = await Scanner(privacy: privacy).ScanAsync(
+                new[] { CleanerCategoryId.CookiesHistoryChrome });
+            Assert.Equal(1, preview.TotalFiles);
+            var executor = new CleanerExecutor(Engine(privacy),
+                browserProbe: new FakeBrowserProbe(),
+                recycleBin: new FakeRecycleBin(), privacy: privacy,
+                clock: () => Now);
+            var result = await executor.ExecuteAsync(preview);
+            Assert.Equal(CleanerApplyStatus.Applied, result.Status);
+            Assert.False(File.Exists(cookies));
         }
 
         [Fact]

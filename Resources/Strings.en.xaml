@@ -308,9 +308,7 @@
     <system:String x:Key="CleanerCatRecentJump">Recent files &amp; Jump Lists (permanent)</system:String>
     <system:String x:Key="CleanerCatWindowsTemp">Windows Temp (Admin, older than 24h)</system:String>
     <system:String x:Key="CleanerCatUpdateDownload">Windows Update download cache (Admin, older than 24h)</system:String>
-    <system:String x:Key="CleanerCatPrefetch">Prefetch (Admin, older than 24h)</system:String>
     <system:String x:Key="CleanerCatCbsLogs">CBS logs (Admin, older than 24h)</system:String>
     <system:String x:Key="CleanerCatMinidump">Minidump (Admin, older than 24h)</system:String>
-    <system:String x:Key="CleanerCatWer">Windows Error Reporting (Admin, older than 24h)</system:String>
     <system:String x:Key="CleanerCatDism">DISM component cleanup (Admin, analyze first, slow)</system:String>
 </ResourceDictionary>

@@ -138,8 +138,6 @@ namespace Tempo.Services.Optimization.Cleaner
             IReadOnlyList<string> Roots)> SystemCategories(
             string windowsDir, string programDataDir)
         {
-            string wer = Path.Combine(programDataDir, "Microsoft",
-                "Windows", "WER");
             return new (CleanerCategoryId, string, IReadOnlyList<string>)[]
             {
                 (CleanerCategoryId.SystemWindowsTemp, "CleanerCatWindowsTemp",
@@ -148,20 +146,10 @@ namespace Tempo.Services.Optimization.Cleaner
                     "CleanerCatUpdateDownload",
                     new[] { Path.Combine(windowsDir,
                         "SoftwareDistribution", "Download") }),
-                (CleanerCategoryId.SystemPrefetch, "CleanerCatPrefetch",
-                    new[] { Path.Combine(windowsDir, "Prefetch") }),
                 (CleanerCategoryId.SystemCbsLogs, "CleanerCatCbsLogs",
                     new[] { Path.Combine(windowsDir, "Logs", "CBS") }),
                 (CleanerCategoryId.SystemMinidump, "CleanerCatMinidump",
-                    new[] { Path.Combine(windowsDir, "Minidump") }),
-                // Only the report subtrees, never the whole WER tree.
-                (CleanerCategoryId.SystemWer, "CleanerCatWer",
-                    new[]
-                    {
-                        Path.Combine(wer, "ReportArchive"),
-                        Path.Combine(wer, "ReportQueue"),
-                        Path.Combine(wer, "Temp")
-                    })
+                    new[] { Path.Combine(windowsDir, "Minidump") })
             };
         }
 
@@ -172,10 +160,8 @@ namespace Tempo.Services.Optimization.Cleaner
             {
                 CleanerCategoryId.SystemWindowsTemp => "win-temp",
                 CleanerCategoryId.SystemUpdateDownload => "update-download",
-                CleanerCategoryId.SystemPrefetch => "prefetch",
                 CleanerCategoryId.SystemCbsLogs => "cbs-logs",
                 CleanerCategoryId.SystemMinidump => "minidump",
-                CleanerCategoryId.SystemWer => "wer-system",
                 _ => throw new ArgumentOutOfRangeException(nameof(id))
             };
 
@@ -186,10 +172,8 @@ namespace Tempo.Services.Optimization.Cleaner
                      {
                          CleanerCategoryId.SystemWindowsTemp,
                          CleanerCategoryId.SystemUpdateDownload,
-                         CleanerCategoryId.SystemPrefetch,
                          CleanerCategoryId.SystemCbsLogs,
-                         CleanerCategoryId.SystemMinidump,
-                         CleanerCategoryId.SystemWer
+                         CleanerCategoryId.SystemMinidump
                      })
             {
                 if (SystemCategoryWireName(candidate) == wire)

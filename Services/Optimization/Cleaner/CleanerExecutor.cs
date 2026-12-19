@@ -176,51 +176,47 @@ namespace Tempo.Services.Optimization.Cleaner
         private async Task<CleanerApplyResult> ExecuteDismAsync(
             List<CleanerCategoryResult> results, CancellationToken ct)
         {
-            // Analyze first, in its own transaction/UAC; cleanup only
-            // runs when analyze succeeded. DISM is independent opt-in,
-            // never merged into the fast daily cleanup batch.
-            var analyze = await ExecuteDismModeAsync("analyze", ct)
-                .ConfigureAwait(false);
-            if (analyze.Status != CleanerApplyStatus.Applied)
-            {
-                results.Add(new CleanerCategoryResult(
-                    CleanerCategoryId.DismComponentCleanup, 0, 0, 0,
-                    analyze.Error));
-                return analyze;
-            }
-            var cleanup = await ExecuteDismModeAsync("cleanup", ct)
-                .ConfigureAwait(false);
-            results.Add(new CleanerCategoryResult(
-                CleanerCategoryId.DismComponentCleanup, 0, 0, 0,
-                cleanup.Error));
-            return cleanup;
-        }
-
-        private async Task<CleanerApplyResult> ExecuteDismModeAsync(
-            string mode, CancellationToken ct)
-        {
+            // One batch, one UAC: analyze is step 1 and cleanup
+            // step 2, and the batch runner stops at the first failed
+            // step, so cleanup can never run after a failed analyze.
+            // This avoids the old analyze-UAC then cleanup-UAC flow
+            // where the user approved the second prompt without ever
+            // seeing the analyze result; both step outcomes land in
+            // the ledger and the apply result.
             await using var scope = await _engine.BeginAsync(
                 new TransactionRequest("TxTitleSmartCleaner", null,
                     "Slice4",
                     RestorePointMode: RestorePointMode.NotRequested),
                 ct).ConfigureAwait(false);
-            await scope.RecordAsync(new StateChangeEntry(
-                CleanerBatchHandlers.DismActionId, "clean:dism-" + mode,
-                new StateValue.Missing(), AfterState: null,
-                IsReversible: false, DateTimeOffset.UtcNow), ct)
-                .ConfigureAwait(false);
-            var steps = new[]
+            var steps = new List<BatchStep>();
+            int index = 0;
+            foreach (string mode in new[] { "analyze", "cleanup" })
             {
-                new BatchStep("s1", CleanerBatchHandlers.DismActionId,
+                await scope.RecordAsync(new StateChangeEntry(
+                    CleanerBatchHandlers.DismActionId,
+                    "clean:dism-" + mode, new StateValue.Missing(),
+                    AfterState: null, IsReversible: false,
+                    DateTimeOffset.UtcNow), ct).ConfigureAwait(false);
+                steps.Add(new BatchStep("s" + (++index),
+                    CleanerBatchHandlers.DismActionId,
                     "clean:dism-" + mode, new StateValue.Missing(),
                     new Dictionary<string, JsonElement>
                     {
                         ["mode"] = JsonSerializer.SerializeToElement(mode)
-                    })
-            };
+                    }));
+            }
             var outcome = await _dismBatch.ExecuteAsync(scope, steps,
                 requestRestorePoint: false, "TxRestorePointBatch", ct)
                 .ConfigureAwait(false);
+            string? error = outcome.Error;
+            if (outcome.Result != null)
+            {
+                var failed = outcome.Result.Steps.FirstOrDefault(
+                    step => step.Status != BatchStepStatus.Applied);
+                error ??= failed?.Error;
+            }
+            results.Add(new CleanerCategoryResult(
+                CleanerCategoryId.DismComponentCleanup, 0, 0, 0, error));
             return MapOutcome(outcome, scope.TransactionId);
         }
 
@@ -319,17 +315,13 @@ namespace Tempo.Services.Optimization.Cleaner
                 bool singleFileRoot = string.Equals(root, fresh.FullName,
                     StringComparison.OrdinalIgnoreCase);
                 if (!fresh.Exists
-                    || (!singleFileRoot
-                        && !CleanerFileRules.IsEligible(fresh, root,
-                            item.Category.CutoffHours,
-                            preview.ScannedAtUtc, _clock()))
                     || (singleFileRoot
-                        && (new DateTimeOffset(fresh.CreationTimeUtc,
-                                TimeSpan.Zero) > preview.ScannedAtUtc
-                            || new DateTimeOffset(fresh.LastWriteTimeUtc,
-                                TimeSpan.Zero) > preview.ScannedAtUtc
-                            || CleanerFileRules.HasReparseInPath(
-                                fresh.FullName))))
+                        ? !CleanerFileRules.IsEligibleSingleFile(fresh,
+                            item.Category.CutoffHours,
+                            preview.ScannedAtUtc, _clock())
+                        : !CleanerFileRules.IsEligible(fresh, root,
+                            item.Category.CutoffHours,
+                            preview.ScannedAtUtc, _clock())))
                 {
                     skipped++;
                     continue;

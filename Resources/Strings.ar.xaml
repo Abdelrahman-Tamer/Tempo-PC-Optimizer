@@ -308,9 +308,7 @@
     <system:String x:Key="CleanerCatRecentJump">الملفات الأخيرة وقوائم القفز (نهائي)</system:String>
     <system:String x:Key="CleanerCatWindowsTemp">Windows Temp (Admin، أقدم من 24 ساعة)</system:String>
     <system:String x:Key="CleanerCatUpdateDownload">كاش تنزيل تحديثات Windows (Admin، أقدم من 24 ساعة)</system:String>
-    <system:String x:Key="CleanerCatPrefetch">Prefetch (Admin، أقدم من 24 ساعة)</system:String>
     <system:String x:Key="CleanerCatCbsLogs">سجلات CBS (Admin، أقدم من 24 ساعة)</system:String>
     <system:String x:Key="CleanerCatMinidump">Minidump (Admin، أقدم من 24 ساعة)</system:String>
-    <system:String x:Key="CleanerCatWer">تقارير أخطاء Windows (Admin، أقدم من 24 ساعة)</system:String>
     <system:String x:Key="CleanerCatDism">تنظيف مكونات DISM (Admin، تحليل أولًا، بطيء)</system:String>
 </ResourceDictionary>
