@@ -28,6 +28,7 @@ namespace Tempo.Services.Optimization.Cleaner
         private readonly BatchLauncher _batch;
         private readonly BatchLauncher _dismBatch;
         private readonly IBrowserProcessProbe _browserProbe;
+        private readonly IDevToolProcessProbe _devProbe;
         private readonly IRecycleBinAdapter _recycleBin;
         private readonly PrivacyTraces _privacy;
         private readonly Func<DateTimeOffset> _clock;
@@ -39,7 +40,8 @@ namespace Tempo.Services.Optimization.Cleaner
             IBrowserProcessProbe? browserProbe = null,
             IRecycleBinAdapter? recycleBin = null,
             PrivacyTraces? privacy = null,
-            Func<DateTimeOffset>? clock = null)
+            Func<DateTimeOffset>? clock = null,
+            IDevToolProcessProbe? devProbe = null)
         {
             _privacy = privacy ?? new PrivacyTraces();
             _engine = engine ?? new OptimizationTransactionEngine(
@@ -50,6 +52,7 @@ namespace Tempo.Services.Optimization.Cleaner
             _browserProbe = browserProbe
                 ?? new WindowsBrowserProcessProbe();
             _recycleBin = recycleBin ?? new WindowsRecycleBinAdapter();
+            _devProbe = devProbe ?? new WindowsDevToolProcessProbe();
             _clock = clock ?? (() => DateTimeOffset.UtcNow);
         }
 
@@ -65,6 +68,13 @@ namespace Tempo.Services.Optimization.Cleaner
             }
             foreach (var item in selected)
             {
+                if (_devProbe.IsRunning(item.Category.Id))
+                {
+                    return new CleanerApplyResult(
+                        CleanerApplyStatus.Rejected, null,
+                        Array.Empty<CleanerCategoryResult>(),
+                        "Dev tool is running: " + item.Category.Id);
+                }
                 if (item.Category.BrowserKey != null
                     && _browserProbe.IsRunning(item.Category.BrowserKey))
                 {
@@ -139,18 +149,38 @@ namespace Tempo.Services.Optimization.Cleaner
                     "Slice4",
                     RestorePointMode: RestorePointMode.NotRequested),
                 ct).ConfigureAwait(false);
+            var (entries, steps) = BuildSystemSteps(preview, system, 0);
+            foreach (var entry in entries)
+                await scope.RecordAsync(entry, ct)
+                    .ConfigureAwait(false);
+            var outcome = await _batch.ExecuteAsync(scope, steps,
+                requestRestorePoint: false, "TxRestorePointBatch", ct)
+                .ConfigureAwait(false);
+            CollectBatchResults(outcome, system, results);
+            return MapOutcome(outcome, scope.TransactionId);
+        }
+
+        /// <summary>Step provider for Smart Care: same entries and
+        /// batch steps the standalone executor records, so one UAC
+        /// can carry cleaner + profile system work together.</summary>
+        internal (List<StateChangeEntry> Entries, List<BatchStep> Steps)
+            BuildSystemSteps(CleanerPreview preview,
+                IReadOnlyList<CleanerCategoryPreview> system,
+                int startIndex)
+        {
+            var entries = new List<StateChangeEntry>();
             var steps = new List<BatchStep>();
-            int index = 0;
+            int index = startIndex;
             foreach (var item in system)
             {
                 string wire = CleanerCatalog.SystemCategoryWireName(
                     item.Category.Id);
                 string before = item.FileCount + ":" + item.LogicalBytes;
-                await scope.RecordAsync(new StateChangeEntry(
+                entries.Add(new StateChangeEntry(
                     CleanerBatchHandlers.SystemPurgeActionId,
                     "clean:" + wire, new StateValue.Text(before),
                     AfterState: null, IsReversible: false,
-                    DateTimeOffset.UtcNow), ct).ConfigureAwait(false);
+                    DateTimeOffset.UtcNow));
                 steps.Add(new BatchStep("s" + (++index),
                     CleanerBatchHandlers.SystemPurgeActionId,
                     "clean:" + wire, new StateValue.Text(before),
@@ -166,12 +196,21 @@ namespace Tempo.Services.Optimization.Cleaner
                                     CultureInfo.InvariantCulture))
                     }));
             }
-            var outcome = await _batch.ExecuteAsync(scope, steps,
-                requestRestorePoint: false, "TxRestorePointBatch", ct)
-                .ConfigureAwait(false);
-            CollectBatchResults(outcome, system, results);
-            return MapOutcome(outcome, scope.TransactionId);
+            return (entries, steps);
         }
+
+        internal bool IsDevToolRunning(CleanerCategoryId id)
+            => _devProbe.IsRunning(id);
+
+        internal bool IsBrowserRunning(string browserKey)
+            => _browserProbe.IsRunning(browserKey);
+
+        internal static void CollectSystemResults(
+            BatchLaunchOutcome outcome,
+            IReadOnlyList<CleanerCategoryPreview> system,
+            List<CleanerCategoryResult> results)
+            => CollectBatchResults(outcome,
+                system.ToList(), results);
 
         private async Task<CleanerApplyResult> ExecuteDismAsync(
             List<CleanerCategoryResult> results, CancellationToken ct)
@@ -230,6 +269,22 @@ namespace Tempo.Services.Optimization.Cleaner
                     "Slice4",
                     RestorePointMode: RestorePointMode.NotRequested),
                 ct).ConfigureAwait(false);
+            bool failed = await ExecuteUserIntoScopeAsync(scope,
+                preview, user, results, ct).ConfigureAwait(false);
+            var status = await scope.CommitAsync(ct)
+                .ConfigureAwait(false);
+            return new CleanerApplyResult(
+                !failed && status == TransactionStatus.Committed
+                    ? CleanerApplyStatus.Applied
+                    : CleanerApplyStatus.PartiallyApplied,
+                scope.TransactionId, results);
+        }
+
+        internal async Task<bool> ExecuteUserIntoScopeAsync(
+            ITransactionScope scope, CleanerPreview preview,
+            IReadOnlyList<CleanerCategoryPreview> user,
+            List<CleanerCategoryResult> results, CancellationToken ct)
+        {
             foreach (var item in user)
             {
                 bool reversible = item.Category.Id
@@ -270,12 +325,7 @@ namespace Tempo.Services.Optimization.Cleaner
                         ex.Message, ct).ConfigureAwait(false);
                 }
             }
-            var status = await scope.CommitAsync(ct).ConfigureAwait(false);
-            return new CleanerApplyResult(
-                status == TransactionStatus.Committed
-                    ? CleanerApplyStatus.Applied
-                    : CleanerApplyStatus.PartiallyApplied,
-                scope.TransactionId, results);
+            return anyFailed;
         }
 
         internal static string ActionIdFor(CleanerCategoryId id)

@@ -375,6 +375,59 @@ namespace Tempo.Services.Optimization.Profiles
                     ? b : null,
                 StringComparison.Ordinal));
 
+        internal (List<StateChangeEntry> Entries, List<BatchStep> Steps)
+            BuildSystemSteps(IReadOnlyList<ServiceState> services,
+                IReadOnlyList<TweakState> systemTweaks, int startIndex)
+        {
+            var entries = new List<StateChangeEntry>();
+            var steps = new List<BatchStep>();
+            int index = startIndex;
+            foreach (var state in services)
+            {
+                var before = new StateValue.Text(
+                    ServiceStartupWire.ToWire(
+                        state.Snapshot.StartupType!.Value));
+                entries.Add(new StateChangeEntry(
+                    BatchActionAllowlist.ServiceStartupTypeActionId,
+                    state.Service.Name, before, AfterState: null,
+                    IsReversible: true, DateTimeOffset.UtcNow));
+                steps.Add(new BatchStep("s" + (++index),
+                    BatchActionAllowlist.ServiceStartupTypeActionId,
+                    state.Service.Name, before,
+                    ServiceBatchParameters.For(state.Service.Name,
+                        "apply", "manual")));
+            }
+            foreach (var state in systemTweaks)
+            {
+                entries.Add(new StateChangeEntry(
+                    BatchActionAllowlist.PrivacySystemTweakActionId,
+                    state.Tweak.Id, state.Snapshot.ToStateValue(),
+                    AfterState: null, IsReversible: true,
+                    DateTimeOffset.UtcNow));
+                steps.Add(new BatchStep("s" + (++index),
+                    BatchActionAllowlist.PrivacySystemTweakActionId,
+                    state.Tweak.Id, state.Snapshot.ToStateValue(),
+                    PrivacyBatchParameters.For(state.Tweak, "apply",
+                        TweakSnapshotCodec.AppliedValues(state.Tweak))));
+            }
+            return (entries, steps);
+        }
+
+        internal string? FindStaleFor(ProfilePreview preview,
+            ProfileScan current) => FindStale(preview, current);
+
+        internal static List<ServiceState> ServicesFor(
+            ProfileScan scan, IReadOnlyList<string> keys)
+            => SelectedServices(scan, keys);
+
+        internal static List<TweakState> TweaksFor(
+            ProfileScan scan, IReadOnlyList<string> keys)
+            => SelectedTweaks(scan, keys);
+
+        internal static List<InstalledAppx> DebloatFor(
+            ProfileScan scan, IReadOnlyList<string> keys)
+            => SelectedDebloat(scan, keys);
+
         private async Task<ProfileApplyResult> ApplySystemAsync(
             List<ServiceState> services, List<TweakState> systemTweaks,
             CancellationToken ct)
@@ -385,38 +438,11 @@ namespace Tempo.Services.Optimization.Profiles
                     RestorePointMode:
                         RestorePointMode.DeferredToElevatedHelper),
                 ct).ConfigureAwait(false);
-            var steps = new List<BatchStep>();
-            int index = 0;
-            foreach (var state in services)
-            {
-                var before = new StateValue.Text(
-                    ServiceStartupWire.ToWire(
-                        state.Snapshot.StartupType!.Value));
-                await scope.RecordAsync(new StateChangeEntry(
-                    BatchActionAllowlist.ServiceStartupTypeActionId,
-                    state.Service.Name, before, AfterState: null,
-                    IsReversible: true, DateTimeOffset.UtcNow), ct)
+            var (entries, steps) = BuildSystemSteps(services,
+                systemTweaks, 0);
+            foreach (var entry in entries)
+                await scope.RecordAsync(entry, ct)
                     .ConfigureAwait(false);
-                steps.Add(new BatchStep("s" + (++index),
-                    BatchActionAllowlist.ServiceStartupTypeActionId,
-                    state.Service.Name, before,
-                    ServiceBatchParameters.For(state.Service.Name,
-                        "apply", "manual")));
-            }
-            foreach (var state in systemTweaks)
-            {
-                await scope.RecordAsync(new StateChangeEntry(
-                    BatchActionAllowlist.PrivacySystemTweakActionId,
-                    state.Tweak.Id, state.Snapshot.ToStateValue(),
-                    AfterState: null, IsReversible: true,
-                    DateTimeOffset.UtcNow), ct).ConfigureAwait(false);
-                steps.Add(new BatchStep("s" + (++index),
-                    BatchActionAllowlist.PrivacySystemTweakActionId,
-                    state.Tweak.Id, state.Snapshot.ToStateValue(),
-                    PrivacyBatchParameters.For(state.Tweak, "apply",
-                        TweakSnapshotCodec.AppliedValues(
-                            state.Tweak))));
-            }
             var outcome = await _batch.ExecuteAsync(scope, steps,
                 requestRestorePoint: true, "TxRestorePointBatch", ct)
                 .ConfigureAwait(false);
@@ -458,6 +484,23 @@ namespace Tempo.Services.Optimization.Profiles
                     "Slice6",
                     RestorePointMode: RestorePointMode.NotRequested),
                 ct).ConfigureAwait(false);
+            bool failed = await ApplyUserIntoScopeAsync(scope,
+                userTweaks, debloat, ct).ConfigureAwait(false);
+            var status = await scope.CommitAsync(ct)
+                .ConfigureAwait(false);
+            return new ProfileApplyResult(
+                !failed && status == TransactionStatus.Committed
+                    ? ProfileApplyStatus.Applied
+                    : ProfileApplyStatus.PartiallyApplied,
+                new[] { scope.TransactionId });
+        }
+
+        internal async Task<bool> ApplyUserIntoScopeAsync(
+            ITransactionScope scope,
+            IReadOnlyList<TweakState> userTweaks,
+            IReadOnlyList<InstalledAppx> debloat,
+            CancellationToken ct)
+        {
             foreach (var state in userTweaks)
             {
                 await scope.RecordAsync(new StateChangeEntry(
@@ -468,9 +511,6 @@ namespace Tempo.Services.Optimization.Profiles
             }
             foreach (var package in debloat)
             {
-                // Irreversible by honesty: identity is recorded so
-                // Restore History shows exactly what was removed
-                // and where to reinstall it from.
                 string identity = JsonSerializer.Serialize(new
                 {
                     package.Name,
@@ -487,8 +527,7 @@ namespace Tempo.Services.Optimization.Profiles
             bool anyFailed = false;
             foreach (var state in userTweaks)
             {
-                if (anyFailed)
-                    break;
+                if (anyFailed) break;
                 try
                 {
                     foreach (var spec in state.Tweak.Values)
@@ -514,8 +553,7 @@ namespace Tempo.Services.Optimization.Profiles
             }
             foreach (var package in debloat)
             {
-                if (anyFailed)
-                    break;
+                if (anyFailed) break;
                 try
                 {
                     await _debloat.RemoveVerifiedAsync(package.Name,
@@ -535,16 +573,10 @@ namespace Tempo.Services.Optimization.Profiles
                         ex.Message, ct).ConfigureAwait(false);
                 }
             }
-            var status = await scope.CommitAsync(ct)
-                .ConfigureAwait(false);
             if (userTweaks.Any(s =>
                     s.Tweak.Id == TweakCatalog.VisualEffectsId))
                 _notifyVisualEffects();
-            return new ProfileApplyResult(
-                status == TransactionStatus.Committed
-                    ? ProfileApplyStatus.Applied
-                    : ProfileApplyStatus.PartiallyApplied,
-                new[] { scope.TransactionId });
+            return anyFailed;
         }
 
         private static List<ServiceState> SelectedServices(
