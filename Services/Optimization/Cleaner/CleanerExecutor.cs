@@ -293,9 +293,9 @@ namespace Tempo.Services.Optimization.Cleaner
         {
             if (item.Category.Id == CleanerCategoryId.RecycleBin)
             {
-                var (items, bytes) = _recycleBin.Empty();
+                var (items, binBytes) = _recycleBin.Empty();
                 return new CleanerCategoryResult(item.Category.Id,
-                    items, bytes, 0);
+                    items, binBytes, 0);
             }
             if (item.Category.Id == CleanerCategoryId.PrivacyRegistry)
             {

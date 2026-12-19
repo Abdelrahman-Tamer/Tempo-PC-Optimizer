@@ -265,8 +265,8 @@ namespace Tempo.Services.Optimization.Cleaner
         {
             if (category.Id == CleanerCategoryId.RecycleBin)
             {
-                var (items, bytes) = _recycleBin.Query();
-                return new CleanerCategoryPreview(category, items, bytes,
+                var (items, binBytes) = _recycleBin.Query();
+                return new CleanerCategoryPreview(category, items, binBytes,
                     0, false, CleanerSkipReason.None, null,
                     Array.Empty<string>());
             }
