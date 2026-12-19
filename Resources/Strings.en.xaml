@@ -415,7 +415,7 @@
     <system:String x:Key="CleanerCatDevNpm">npm cache (_cacache, older than 24h; re-download needed)</system:String>
     <system:String x:Key="CleanerCatDevPip">pip cache (older than 24h; re-download needed)</system:String>
     <system:String x:Key="CleanerCatDevNuGet">NuGet HTTP cache v3-cache (older than 24h; never global packages)</system:String>
-    <system:String x:Key="SmartCareTitle">Smart Care & App Sleep</system:String>
+    <system:String x:Key="SmartCareTitle">Smart Care &amp; App Sleep</system:String>
     <system:String x:Key="SmartCareDesc">Safe cleaner defaults + Balanced profile. Scan, preview the exact diff, then apply with one Admin prompt. Boot items are read-only here.</system:String>
     <system:String x:Key="SmartCarePreview">Preview</system:String>
     <system:String x:Key="SmartCareApply">Apply</system:String>
