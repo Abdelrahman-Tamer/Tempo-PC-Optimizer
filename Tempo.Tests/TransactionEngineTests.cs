@@ -504,8 +504,12 @@ namespace Tempo.Tests
             using (new FileStream(file, FileMode.Open, FileAccess.Read,
                        FileShare.None))
             {
-                await Assert.ThrowsAnyAsync<IOException>(
+                // Either transient type may surface for a locked file;
+                // neither may quarantine the ledger.
+                var ex = await Assert.ThrowsAnyAsync<Exception>(
                     () => engine.ListAsync());
+                Assert.True(ex is IOException
+                    or UnauthorizedAccessException, ex.ToString());
             }
             Assert.True(File.Exists(file));
             Assert.Empty(Directory.GetFiles(dir, "*.corrupt-*"));
