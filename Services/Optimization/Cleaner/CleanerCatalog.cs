@@ -8,7 +8,7 @@ namespace Tempo.Services.Optimization.Cleaner
     /// <summary>
     /// Closed category catalog. Roots derive from known folders (or a
     /// test root override); the UI selects categories, never paths.
-    /// Dev caches are deferred to Slice 7, Windows.old / Delivery
+    /// Windows.old / Delivery
     /// Optimization / WER user archive are out of Slice 4.
     /// </summary>
     public sealed class CleanerCatalog
@@ -103,6 +103,33 @@ namespace Tempo.Services.Optimization.Cleaner
                     DefaultSelected: false, IsOptIn: true, CutoffHours: 24,
                     IsReversible: false, Roots: roots));
             }
+            // Slice 7 dev caches: closed roots, opt-in, 24h cutoff.
+            // NuGet global-packages (.nuget\\packages) is an installed
+            // package store, never a cache, and is never listed.
+            list.Add(new(CleanerCategoryId.DevNpmCache,
+                "CleanerCatDevNpm", CleanerScope.User,
+                DefaultSelected: false, IsOptIn: true, CutoffHours: 24,
+                IsReversible: false,
+                Roots: new[]
+                {
+                    Path.Combine(local, "npm-cache", "_cacache")
+                }));
+            list.Add(new(CleanerCategoryId.DevPipCache,
+                "CleanerCatDevPip", CleanerScope.User,
+                DefaultSelected: false, IsOptIn: true, CutoffHours: 24,
+                IsReversible: false,
+                Roots: new[]
+                {
+                    Path.Combine(local, "pip", "cache")
+                }));
+            list.Add(new(CleanerCategoryId.DevNuGetHttpCache,
+                "CleanerCatDevNuGet", CleanerScope.User,
+                DefaultSelected: false, IsOptIn: true, CutoffHours: 24,
+                IsReversible: false,
+                Roots: new[]
+                {
+                    Path.Combine(local, "NuGet", "v3-cache")
+                }));
             list.Add(new(CleanerCategoryId.DismComponentCleanup,
                 "CleanerCatDism", CleanerScope.System,
                 DefaultSelected: false, IsOptIn: true, CutoffHours: 0,

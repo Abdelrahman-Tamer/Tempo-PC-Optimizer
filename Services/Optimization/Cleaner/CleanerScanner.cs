@@ -186,6 +186,7 @@ namespace Tempo.Services.Optimization.Cleaner
         private readonly IBrowserProcessProbe _browserProbe;
         private readonly IRecycleBinAdapter _recycleBin;
         private readonly IRebootPendingProbe _rebootProbe;
+        private readonly IDevToolProcessProbe _devProbe;
         private readonly PrivacyTraces _privacy;
         private readonly Func<DateTimeOffset> _clock;
 
@@ -194,6 +195,7 @@ namespace Tempo.Services.Optimization.Cleaner
             IRecycleBinAdapter? recycleBin = null,
             IRebootPendingProbe? rebootProbe = null,
             PrivacyTraces? privacy = null,
+            IDevToolProcessProbe? devProbe = null,
             Func<DateTimeOffset>? clock = null)
         {
             _catalog = catalog ?? new CleanerCatalog();
@@ -201,6 +203,7 @@ namespace Tempo.Services.Optimization.Cleaner
             _recycleBin = recycleBin ?? new WindowsRecycleBinAdapter();
             _rebootProbe = rebootProbe ?? new WindowsRebootPendingProbe();
             _privacy = privacy ?? new PrivacyTraces();
+            _devProbe = devProbe ?? new WindowsDevToolProcessProbe();
             _clock = clock ?? (() => DateTimeOffset.UtcNow);
         }
 
@@ -230,6 +233,10 @@ namespace Tempo.Services.Optimization.Cleaner
                 && _browserProbe.IsRunning(category.BrowserKey))
             {
                 return Skipped(category, CleanerSkipReason.BrowserRunning);
+            }
+            if (_devProbe.IsRunning(category.Id))
+            {
+                return Skipped(category, CleanerSkipReason.ToolRunning);
             }
             if (category.Id == CleanerCategoryId.SystemUpdateDownload
                 && _rebootProbe.IsRebootPending())

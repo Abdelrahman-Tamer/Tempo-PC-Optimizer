@@ -24,7 +24,10 @@ namespace Tempo.Services.Optimization.Cleaner
         SystemUpdateDownload,
         SystemCbsLogs,
         SystemMinidump,
-        DismComponentCleanup
+        DismComponentCleanup,
+        DevNpmCache,
+        DevPipCache,
+        DevNuGetHttpCache
     }
 
     public enum CleanerScope { User, System }
@@ -34,6 +37,7 @@ namespace Tempo.Services.Optimization.Cleaner
         None,
         BrowserRunning,
         RebootPending,
+        ToolRunning,
         SourceError,
         TimedOut
     }
@@ -112,6 +116,48 @@ namespace Tempo.Services.Optimization.Cleaner
     public interface IBrowserProcessProbe
     {
         bool IsRunning(string browserKey);
+    }
+
+    /// <summary>Dev-cache guard: a related build tool running means
+    /// the whole category is skipped, never cleaned mid-build.</summary>
+    public interface IDevToolProcessProbe
+    {
+        bool IsRunning(CleanerCategoryId category);
+    }
+
+    public sealed class WindowsDevToolProcessProbe
+        : IDevToolProcessProbe
+    {
+        public bool IsRunning(CleanerCategoryId category)
+        {
+            string[] names = category switch
+            {
+                CleanerCategoryId.DevNpmCache =>
+                    new[] { "node", "npm" },
+                CleanerCategoryId.DevPipCache =>
+                    new[] { "python", "python3", "pip" },
+                CleanerCategoryId.DevNuGetHttpCache =>
+                    new[] { "dotnet", "msbuild" },
+                _ => Array.Empty<string>()
+            };
+            foreach (string name in names)
+            {
+                System.Diagnostics.Process[] processes;
+                try
+                {
+                    processes = System.Diagnostics.Process
+                        .GetProcessesByName(name);
+                }
+                catch (Exception ex)
+                    when (ex is not OutOfMemoryException)
+                {
+                    return true; // fail closed
+                }
+                foreach (var process in processes) process.Dispose();
+                if (processes.Length > 0) return true;
+            }
+            return false;
+        }
     }
 
     public interface IRecycleBinAdapter

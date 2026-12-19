@@ -1464,19 +1464,16 @@ namespace Tempo
 
             try
             {
-                var (ramRes, tempRes) = await Task.Run(async () =>
+                var ramRes = await Task.Run(async () =>
                 {
                     var ram = _cleanupService.TurboRamBoost();
-                    var temp = _cleanupService.QuickCleanTemp();
-
-                    // Allow 350ms for Windows Memory Manager and filesystem to stabilize
                     await Task.Delay(350);
-                    return (ram, temp);
+                    return ram;
                 });
 
                 ShowToast((LocalizationManager.CurrentLanguage == "ar")
-                    ? $"تم التسريع: تحرير \u200E{ramRes.ReclaimedMb:F1} MB\u200E رام و \u200E{tempRes.ReclaimedMb:F1} MB\u200E مؤقت"
-                    : $"Boosted: \u200E{ramRes.ReclaimedMb:F1} MB\u200E RAM & \u200E{tempRes.ReclaimedMb:F1} MB\u200E temp freed", false);
+                    ? $"Memory Trim: تحرير \u200E{ramRes.ReclaimedMb:F1} MB\u200E رام. التنظيف من Smart Care بعد معاينة."
+                    : $"Memory Trim: \u200E{ramRes.ReclaimedMb:F1} MB\u200E RAM freed. Cleaning lives in Smart Care with preview.", false);
 
                 FetchTelemetryAsync();
                 LoadStorageDrivesFast();
@@ -1539,40 +1536,17 @@ namespace Tempo
             }
         }
 
-        private async void BtnQuickClean_Click(object sender, RoutedEventArgs e)
+        private void BtnQuickClean_Click(object sender,
+            RoutedEventArgs e)
         {
-            bool includeSensitive = false; // Slice 4: sensitive categories are opt-in in Smart Cleaner
-            if (includeSensitive)
-            {
-                bool isAr = LocalizationManager.CurrentLanguage == "ar";
-                string title = LocalizationManager.GetString("SensitiveCleanConfirmTitle",
-                    isAr ? "تنظيف مواقع نظام حساسة" : "Clean sensitive system locations");
-                string body = LocalizationManager.GetString("SensitiveCleanConfirmBody",
-                    isAr
-                        ? "سيشمل التنظيف Prefetch وكاش تحديثات Windows وسجلات CBS وملفات Minidump وتقارير WER (الملفات الأقدم من 24 ساعة فقط). حذف كاش التحديثات أثناء تحديث معلّق قد يعطّله، وحذف السجلات يمحو أدلة تشخيص حديثة. هل تريد المتابعة؟"
-                        : "Cleanup will include Prefetch, the Windows Update download cache, CBS logs, Minidump files, and WER reports (files older than 24 hours only). Deleting the update cache during a pending update can break it, and deleting logs removes recent diagnostic evidence. Continue?");
-                var confirm = MessageBox.Show(body, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-                if (confirm != MessageBoxResult.Yes) return;
-            }
-
-            var btn = sender as Button;
-            if (btn != null) btn.IsEnabled = false;
-            try
-            {
-                var res = await Task.Run(() => _cleanupService.QuickCleanTemp(elevateIfNeeded: true, includeSensitiveSystemLocations: includeSensitive));
-                ShowToast(res.Message, false);
-                LoadRecycleBinInfo();
-                if (TxtRecTempSize != null) TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                LogError("BtnQuickClean", ex);
-                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر إكمال التنظيف. تم تسجيل الخطأ." : "Quick clean failed. The error was logged.", true);
-            }
-            finally
-            {
-                if (btn != null) btn.IsEnabled = true;
-            }
+            // Slice 7: silent QuickClean is gone. Cleaning requires
+            // the Smart Care scan + exact preview + confirmation.
+            SelectTab("Optimize");
+            ShowToast(LocalizationManager.GetString(
+                "SmartCareUsePreview",
+                "Use Smart Care: scan, preview the exact diff, "
+                + "then apply. Nothing deletes silently."),
+                false);
         }
 
         private async void BtnEmptyRecycleBin_Click(object sender, RoutedEventArgs e)
@@ -1627,64 +1601,24 @@ namespace Tempo
             }
         }
 
-        private async void BtnBrowserClean_Click(object sender, RoutedEventArgs e)
+        private void BtnBrowserClean_Click(object sender, RoutedEventArgs e)
         {
-            var btn = sender as Button;
-            if (btn != null) btn.IsEnabled = false;
-            try
-            {
-                var res = await Task.Run(() => _cleanupService.BrowserCacheFlush());
-                ShowToast(res.Message, !res.Success);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                LogError("BtnBrowserClean", ex);
-                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تنظيف كاش المتصفح. تم تسجيل الخطأ." : "Browser cache clean failed. The error was logged.", true);
-            }
-            finally
-            {
-                if (btn != null) btn.IsEnabled = true;
-            }
+            SelectTab("Optimize");
+            ShowToast(LocalizationManager.GetString(
+                "SmartCareUsePreview",
+                "Use Smart Care: scan, preview the exact diff, "
+                + "then apply. Nothing deletes silently."),
+                false);
         }
 
-        private async void BtnDevClean_Click(object sender, RoutedEventArgs e)
+        private void BtnDevClean_Click(object sender, RoutedEventArgs e)
         {
-            string title = (LocalizationManager.CurrentLanguage == "ar") ? "تنظيف كاش المطورين" : "Clean Dev Cache";
-            string msg = (LocalizationManager.CurrentLanguage == "ar")
-                ? "هل تريد حذف كاش حزم npm و NuGet و pip المؤقتة؟"
-                : "Clean temporary package caches for npm, NuGet, and pip?";
-
-            var confirm = MessageBox.Show(
-                msg,
-                title,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            if (confirm == MessageBoxResult.Yes)
-            {
-                var btn = sender as Button;
-                if (btn != null) btn.IsEnabled = false;
-                try
-                {
-                    var res = await Task.Run(() => _cleanupService.DevCachesFlush());
-                    ShowToast(res.Message, false);
-                    if (TxtDevDetails != null)
-                    {
-                        TxtDevDetails.Text = LocalizationManager.GetString(
-                            "TxtDevDetailsCleaned",
-                            LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف كاش المطورين" : "Developer cache cleaned");
-                    }
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    LogError("BtnDevClean", ex);
-                    ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تنظيف كاش المطورين. تم تسجيل الخطأ." : "Developer cache clean failed. The error was logged.", true);
-                }
-                finally
-                {
-                    if (btn != null) btn.IsEnabled = true;
-                }
-            }
+            SelectTab("Optimize");
+            ShowToast(LocalizationManager.GetString(
+                "SmartCareUsePreview",
+                "Use Smart Care: scan, preview the exact diff, "
+                + "then apply. Nothing deletes silently."),
+                false);
         }
 
         private async void BtnSsdTrim_Click(object sender, RoutedEventArgs e)
@@ -2026,7 +1960,6 @@ namespace Tempo
                 await Task.Run(async () =>
                 {
                     _cleanupService.TurboRamBoost();
-                    _cleanupService.QuickCleanTemp();
 
                     // Allow 350ms for Windows Memory Manager and filesystem to stabilize
                     await Task.Delay(350);
@@ -2228,6 +2161,13 @@ namespace Tempo
                 }
             });
             menu.Items.Add(new TrayToolStripSeparator());
+            menu.Items.Add(isAr ? "Smart Care (فحص ومعاينة)" : "Smart Care (scan & preview)", null, (s, e) => {
+                this.Show();
+                this.WindowState = WindowState.Normal;
+                ShowDashboardView();
+                SelectTab("Optimize");
+                this.Activate();
+            });
             bool optimizing = _trayOptimizeCts != null;
             var optimizeItem = menu.Items.Add(
                 optimizing
@@ -2272,8 +2212,6 @@ namespace Tempo
                 {
                     cts.Token.ThrowIfCancellationRequested();
                     var ramRes = _cleanupService.TurboRamBoost();
-                    cts.Token.ThrowIfCancellationRequested();
-                    _cleanupService.QuickCleanTemp();
                     return ramRes;
                 }, cts.Token);
 

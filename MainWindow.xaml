@@ -881,6 +881,7 @@
                                     </Grid>
                                 </Border>
 
+                                <views:SmartCareView/>
                                 <views:SmartCleanerView/>
                                 <views:PrivacyTweaksView/>
                                 <views:ServicesProfilesView/>

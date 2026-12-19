@@ -507,8 +507,52 @@ namespace Tempo
             fileInfo.SetAccessControl(fileSecurity);
         }
 
+        private static void RunSmartCareScanReminder()
+        {
+            try
+            {
+                var executor =
+                    new Tempo.Services.Optimization.SmartCare
+                        .SmartCareExecutor();
+                var scan = executor.ScanAsync()
+                    .GetAwaiter().GetResult();
+                var keys = executor.DefaultCleanerKeys()
+                    .Concat(executor.DefaultProfileKeys(scan.Profile))
+                    .ToList();
+                var preview = executor.PreviewAsync(scan, keys)
+                    .GetAwaiter().GetResult();
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(
+                        Environment.SpecialFolder.LocalApplicationData),
+                    "Tempo");
+                Directory.CreateDirectory(dir);
+                string line = DateTimeOffset.Now.ToString("o")
+                    + " Smart Care scan: " + preview.Lines.Count
+                    + " applicable item(s). Open Tempo > Optimize "
+                    + "> Smart Care to preview and apply.";
+                File.AppendAllText(Path.Combine(dir,
+                    "smart-care-scan.log"), line + Environment.NewLine);
+                MessageBox.Show(line, "Tempo Smart Care",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("SmartCareScan", ex);
+            }
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
+            if (e.Args.Length == 1 && e.Args[0].Equals(
+                    "--smart-care-scan",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                // Weekly maintenance: scan + reminder only. This
+                // path has no apply/delete capability at all.
+                RunSmartCareScanReminder();
+                Environment.Exit(0);
+                return;
+            }
             if (e.Args.Length > 0)
             {
                 string firstArg = e.Args[0];
