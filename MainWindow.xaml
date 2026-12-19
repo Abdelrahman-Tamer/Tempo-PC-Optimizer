@@ -424,14 +424,12 @@
                                     </Grid>
                                 </Border>
 
-                                <WrapPanel Margin="0,0,0,10">
-                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubSmartCare}" Tag="SmartCare" Click="HubSection_Click"/>
-                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubCleanBoot}" Tag="CleanBoot" Click="HubSection_Click"/>
-                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubPrivacyServices}" Tag="PrivacyServices" Click="HubSection_Click"/>
-                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubGamingSleep}" Tag="GamingSleep" Click="HubSection_Click"/>
-                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubApps}" Tag="Apps" Click="HubSection_Click"/>
-                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubBenchmarksHistory}" Tag="BenchmarksHistory" Click="HubSection_Click"/>
-                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubSystemSettings}" Tag="SystemSettings" Click="HubSection_Click"/>
+                                <WrapPanel Margin="0,0,0,16">
+                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubHome}" Tag="SmartCare" Click="HubSection_Click"/>
+                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubCleanBoot}" Tag="CleanBoot" Click="HubSection_Click"/>
+                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubGamingSleep}" Tag="GamingSleep" Click="HubSection_Click"/>
+                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubApps}" Tag="Apps" Click="HubSection_Click"/>
+                                    <Button Style="{StaticResource HubNavButton}" Content="{DynamicResource HubAdvanced}" Tag="Advanced" Click="HubSection_Click"/>
                                 </WrapPanel>
                                 <ContentControl x:Name="SlotSmartCare"/>
                                 <ContentControl x:Name="SlotGaming"/>

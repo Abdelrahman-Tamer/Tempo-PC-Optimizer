@@ -42,6 +42,11 @@ namespace Tempo.Views
             TxtSmartCarePreview.Text = _viewModel.PreviewText;
             TxtBootSummary.Text = _viewModel.BootText;
             TxtMaintenance.Text = _viewModel.MaintenanceText;
+            TxtSpaceSummary.Text = _viewModel.SpaceSummary;
+            TxtStartupSummary.Text = _viewModel.StartupSummary;
+            TxtPrivacySummary.Text = _viewModel.PrivacySummary;
+            BtnExecute.IsEnabled = _viewModel.HasPreview;
+            BtnScan.IsEnabled = !_viewModel.HasPreview;
         }
 
         private async void BtnPreviewSmartCare_Click(object sender,
