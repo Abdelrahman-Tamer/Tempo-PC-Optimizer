@@ -213,4 +213,18 @@
     <system:String x:Key="TxtTempDetailsCleaned">Temporary files cleaned</system:String>
     <system:String x:Key="TxtBrowserDetailsCleaned">Browser cache cleaned</system:String>
     <system:String x:Key="TxtDevDetailsCleaned">Developer cache cleaned</system:String>
+    <system:String x:Key="RestoreHistoryTitle">Restore History</system:String>
+    <system:String x:Key="RestoreHistoryDesc">Every optimization change is recorded with its original state. Restore any change with one click.</system:String>
+    <system:String x:Key="RestoreHistoryEmpty">No recorded changes yet.</system:String>
+    <system:String x:Key="RestoreHistoryRefresh">Refresh</system:String>
+    <system:String x:Key="RestoreHistoryRollback">Restore</system:String>
+    <system:String x:Key="RestoreHistoryConfirm">Restore the original state for this change? Entries that cannot be reversed stay documented only.</system:String>
+    <system:String x:Key="TxStatusPending">In progress</system:String>
+    <system:String x:Key="TxStatusCommitted">Applied</system:String>
+    <system:String x:Key="TxStatusPartiallyApplied">Partially applied</system:String>
+    <system:String x:Key="TxStatusRolledBack">Restored</system:String>
+    <system:String x:Key="TxStatusRollbackFailed">Restore failed</system:String>
+    <system:String x:Key="TxStatusInterrupted">Interrupted</system:String>
+    <system:String x:Key="TxStatusCorrupt">Damaged record</system:String>
+    <system:String x:Key="TxTitleCorrupt">Damaged transaction record</system:String>
 </ResourceDictionary>

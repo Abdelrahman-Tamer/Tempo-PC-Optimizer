@@ -1,0 +1,43 @@
+<UserControl x:Class="Tempo.Views.RestoreHistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
+    <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}"
+            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+        <StackPanel>
+            <Grid Margin="0,0,0,4">
+                <TextBlock Text="{DynamicResource RestoreHistoryTitle}" Foreground="{StaticResource TextPrimary}"
+                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button x:Name="BtnRefreshHistory" Style="{StaticResource ActionBtnStencil}"
+                        Content="{DynamicResource RestoreHistoryRefresh}" HorizontalAlignment="Right"
+                        Padding="10,4" Click="BtnRefreshHistory_Click"/>
+            </Grid>
+            <TextBlock Text="{DynamicResource RestoreHistoryDesc}" Foreground="{StaticResource TextSecondary}"
+                       FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <TextBlock x:Name="TxtHistoryEmpty" Text="{DynamicResource RestoreHistoryEmpty}"
+                       Foreground="{StaticResource TextMuted}" FontSize="11" Visibility="Collapsed"/>
+            <ItemsControl x:Name="HistoryList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{Binding TitleKey}" Foreground="{StaticResource TextPrimary}"
+                                           FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Foreground="{StaticResource TextMuted}" FontSize="10"><Run Text="{Binding Status, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding EntryCount, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding CreatedUtc, Mode=OneWay}"/></TextBlock>
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource ActionBtnStencil}"
+                                    Content="{DynamicResource RestoreHistoryRollback}" Padding="10,4"
+                                    VerticalAlignment="Center" Visibility="{Binding CanRollback, Converter={StaticResource BoolToVis}}" Click="BtnRollback_Click"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>
