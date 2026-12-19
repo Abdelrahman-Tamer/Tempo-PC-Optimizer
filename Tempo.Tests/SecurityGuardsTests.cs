@@ -225,33 +225,6 @@ namespace Tempo.Tests
             Assert.False(UpdateService.VerifySha256(nonExistent, "deadbeef"));
         }
 
-        [Theory]
-        [InlineData("")]
-        [InlineData("   ")]
-        [InlineData("!")]
-        [InlineData("1")]
-        [InlineData("XYZ")]
-        [InlineData("C:")]
-        [InlineData("C:\\")]
-        public void SsdReTrim_RejectsInvalidLettersSafely(string letter)
-        {
-            var svc = new CleanupService();
-            var res = svc.SsdReTrim(letter);
-
-            // Must fail gracefully without throwing
-            if (letter == "C:" || letter == "C:\\")
-            {
-                // Note: "C:" or "C:\" gets trimmed to "C", which proceeds to fixed drive check
-                // For actual drive C:, on developer machine it may require admin
-                Assert.NotNull(res.Message);
-            }
-            else
-            {
-                Assert.False(res.Success);
-                Assert.True(res.Message.Contains("غير صالح", StringComparison.OrdinalIgnoreCase) ||
-                            res.Message.Contains("Invalid drive letter", StringComparison.OrdinalIgnoreCase));
-            }
-        }
 
         [Fact]
         public void ResolveSignedDotnet_ExecutesWithoutCrashing()
@@ -361,17 +334,6 @@ namespace Tempo.Tests
             }
         }
 
-        [Fact]
-        public void App_ElevatedClean_RequiresStrictPathValidation()
-        {
-            // Verify that App.xaml.cs accepts only a GUID correlation ID for --clean-system-temp
-            string appCode = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "App.xaml.cs"));
-            Assert.Contains("--clean-system-temp", appCode);
-            Assert.Contains("Environment.Exit(12);", appCode);
-            // No caller-supplied path: only a GUID correlation ID
-            // names the result file.
-            Assert.Contains("TryParseCorrelationId", appCode);
-            Assert.Contains("correlationId", appCode);
-        }
+
     }
 }

@@ -365,7 +365,7 @@ namespace Tempo.Tests
         }
 
         [Fact]
-        public void Validation_RunBatchAndInitCounts_LegacyUnchanged()
+        public void Validation_RunBatchAndInitCounts_LegacyRetired()
         {
             string guid = Guid.NewGuid().ToString("N");
             string sha = new string('a', 64);
@@ -383,12 +383,12 @@ namespace Tempo.Tests
                 new[] { "--init-batch-channel" }));
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--init-batch-channel", "extra" }));
-            // Legacy commands keep their exact counts.
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
+            // Slice 11: legacy commands retired, rejected.
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--measure-boot" }));
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--trim", "C", "SSD" }));
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--clean-system-temp", guid }));
         }
 

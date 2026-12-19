@@ -306,67 +306,24 @@ namespace Tempo.Services
     }
 
     /// <summary>
-    /// Pure validation seam for the elevated helper commands (P1 #8). The
-    /// helper is the same EXE relaunched with "runas", so every argument it
-    /// accepts is attack surface for anything that can trigger a UAC prompt
-    /// with crafted arguments: exact argument counts, an allowlist of
-    /// StartupApproved subkeys (Run/Run32 only, no StartupFolder), only the
-    /// enabled/disabled marker bytes 0x02/0x03, and the named app must
-    /// already exist in the corresponding Run key. The 0x06 system-managed
-    /// marker is therefore rejected as a value to write, and App.xaml.cs
-    /// additionally refuses to overwrite an existing 0x06 entry.
+    /// Pure validation seam for the elevated helper (Slice 11:
+    /// legacy commands retired; only the batch channel remains).
+    /// Exact argument counts; the plan GUID + hash name the plan
+    /// file, no path/action/parameter rides the command line.
     /// </summary>
     public static class ElevatedHelperValidation
     {
-        public const string ApprovedRunSubKey =
-            @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-        public const string ApprovedRun32SubKey =
-            @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
-        public const string RunSubKey =
-            @"Software\Microsoft\Windows\CurrentVersion\Run";
-
-        /// <summary>Strict argument count per helper command; extra
-        /// arguments are rejected, never ignored.</summary>
         public static bool HasValidArgumentCount(string[] args)
         {
             if (args == null || args.Length == 0)
                 return false;
-
             string command = args[0];
-            if (command.Equals("--set-approved", StringComparison.OrdinalIgnoreCase))
-                return args.Length == 4;
-            if (command.Equals("--measure-boot", StringComparison.OrdinalIgnoreCase))
-                return args.Length == 1;
-            if (command.Equals("--trim", StringComparison.OrdinalIgnoreCase))
-                // Letter + media type: the helper executes exactly the
-                // labeled action (/D HDD, /L SSD) and nothing else.
-                return args.Length == 3
-                    && (args[2].Equals("SSD", StringComparison.OrdinalIgnoreCase)
-                        || args[2].Equals("HDD", StringComparison.OrdinalIgnoreCase));
             if (command.Equals("--run-batch", StringComparison.OrdinalIgnoreCase))
-            {
-                // Plan GUID (names the plan file) + SHA-256 of its exact
-                // bytes. No path, action, or parameter is accepted on
-                // the command line; the allowlist lives in the helper.
                 return args.Length == 3
                     && ElevatedIpcChannel.TryParseCorrelationId(args[1], out _)
                     && IsSha256Hex(args[2]);
-            }
             if (command.Equals("--init-batch-channel", StringComparison.OrdinalIgnoreCase))
-                // Rare bootstrap fallback only: creates the batch
-                // directory and restricts its ACL, nothing else.
                 return args.Length == 1;
-            if (command.Equals("--clean-system-temp", StringComparison.OrdinalIgnoreCase))
-            {
-                // Correlation ID (GUID "N") names the result file; no
-                // caller-supplied path is accepted at all.
-                if (!ElevatedIpcChannel.TryParseCorrelationId(args.Length > 1 ? args[1] : null, out _))
-                    return false;
-                if (args.Length == 2)
-                    return true;
-                return args.Length == 3
-                    && args[2].Equals("include-sensitive", StringComparison.OrdinalIgnoreCase);
-            }
             return false;
         }
 
@@ -381,34 +338,6 @@ namespace Tempo.Services
                     return false;
             }
             return true;
-        }
-
-        /// <summary>
-        /// Validate a decoded --set-approved request.
-        /// <paramref name="nameExistsInCorrespondingRunKey"/> answers
-        /// whether the app name already exists in the Run key matching the
-        /// approved subkey (Run for Run, the 32-bit view Run for Run32);
-        /// the helper may only toggle existing startup entries, never
-        /// create approved entries for arbitrary names.
-        /// </summary>
-        public static bool IsValidSetApprovedRequest(
-            string? subPath,
-            string? appName,
-            byte[]? bytes,
-            Func<string, bool> nameExistsInCorrespondingRunKey)
-        {
-            if (string.IsNullOrWhiteSpace(appName) || appName.Any(char.IsControl))
-                return false;
-            if (bytes == null || bytes.Length != 12)
-                return false;
-            // Only the enabled (0x02) and disabled (0x03) markers may be
-            // written. This also rejects forging 0x06 system-managed.
-            if (bytes[0] != 0x02 && bytes[0] != 0x03)
-                return false;
-            if (!string.Equals(subPath, ApprovedRunSubKey, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(subPath, ApprovedRun32SubKey, StringComparison.OrdinalIgnoreCase))
-                return false;
-            return nameExistsInCorrespondingRunKey(appName);
         }
     }
 }

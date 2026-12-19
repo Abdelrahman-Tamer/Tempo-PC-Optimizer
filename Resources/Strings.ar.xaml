@@ -490,4 +490,11 @@
     <system:String x:Key="BenchPin">تثبيت/إلغاء</system:String>
     <system:String x:Key="BenchExport">تصدير JSON</system:String>
     <system:String x:Key="BenchDelete">حذف المحدد</system:String>
+    <system:String x:Key="HubSmartCare">العناية الذكية</system:String>
+    <system:String x:Key="HubCleanBoot">التنظيف والإقلاع</system:String>
+    <system:String x:Key="HubPrivacyServices">الخصوصية والخدمات</system:String>
+    <system:String x:Key="HubGamingSleep">الألعاب والتهدئة</system:String>
+    <system:String x:Key="HubApps">التطبيقات</system:String>
+    <system:String x:Key="HubBenchmarksHistory">القياسات والسجل</system:String>
+    <system:String x:Key="HubSystemSettings">النظام والإعدادات</system:String>
 </ResourceDictionary>

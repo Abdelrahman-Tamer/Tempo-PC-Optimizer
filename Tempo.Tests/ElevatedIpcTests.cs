@@ -164,61 +164,23 @@ namespace Tempo.Tests
             return bytes;
         }
 
-        [Fact]
-        public void SetApproved_RejectsBytesOtherThan02And03()
-        {
-            foreach (byte marker in new byte[] { 0x00, 0x01, 0x04, 0x06, 0xFF })
-            {
-                Assert.False(ElevatedHelperValidation.IsValidSetApprovedRequest(
-                    ElevatedHelperValidation.ApprovedRunSubKey,
-                    "SomeApp", ApprovedBytes(marker), _ => true),
-                    $"marker 0x{marker:X2} must be rejected");
-            }
-            foreach (byte marker in new byte[] { 0x02, 0x03 })
-            {
-                Assert.True(ElevatedHelperValidation.IsValidSetApprovedRequest(
-                    ElevatedHelperValidation.ApprovedRunSubKey,
-                    "SomeApp", ApprovedBytes(marker), _ => true));
-                Assert.True(ElevatedHelperValidation.IsValidSetApprovedRequest(
-                    ElevatedHelperValidation.ApprovedRun32SubKey,
-                    "SomeApp", ApprovedBytes(marker), _ => true));
-            }
-            // StartupFolder is no longer an accepted approved subkey.
-            Assert.False(ElevatedHelperValidation.IsValidSetApprovedRequest(
-                @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder",
-                "SomeApp", ApprovedBytes(0x02), _ => true));
-        }
 
-        [Fact]
-        public void SetApproved_RejectsNameNotInRunKey()
-        {
-            Assert.False(ElevatedHelperValidation.IsValidSetApprovedRequest(
-                ElevatedHelperValidation.ApprovedRunSubKey,
-                "NotAStartupApp", ApprovedBytes(0x03),
-                name => name == "RealStartupApp"));
-            Assert.True(ElevatedHelperValidation.IsValidSetApprovedRequest(
-                ElevatedHelperValidation.ApprovedRunSubKey,
-                "RealStartupApp", ApprovedBytes(0x03),
-                name => name == "RealStartupApp"));
-        }
+
+
 
         [Fact]
         public void Helper_RejectsExtraArguments()
         {
-            // Valid shapes.
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--set-approved", "a", "b", "c" }));
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--measure-boot" }));
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--trim", "C", "SSD" }));
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--trim", "D", "HDD" }));
+            // Slice 11: every legacy shape is rejected outright.
             string correlation = Guid.NewGuid().ToString("N");
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
+                new[] { "--set-approved", "a", "b", "c" }));
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
+                new[] { "--measure-boot" }));
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
+                new[] { "--trim", "C", "SSD" }));
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--clean-system-temp", correlation }));
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
-                new[] { "--clean-system-temp", correlation, "include-sensitive" }));
 
             // One extra argument anywhere is rejected, never ignored.
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(

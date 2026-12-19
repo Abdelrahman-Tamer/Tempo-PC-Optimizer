@@ -77,12 +77,6 @@ namespace Tempo.Services
         public long DiskBytes { get; set; }
     }
 
-    public enum BootMeasureResult
-    {
-        Success,
-        UserCancelledUac,
-        Failed
-    }
 
     public class RunningProcessItem
     {
@@ -406,6 +400,70 @@ namespace Tempo.Services
         internal Task InitializationTask => _initTask;
         internal bool IsDisposed { get { lock (_lifecycleLock) return _disposed; } }
         internal bool IsComputerOpen => _isComputerOpen;
+        private bool _sensorsWanted;
+        private bool _sensorsStarting;
+        private int _sensorGeneration;
+
+        /// <summary>Slice 11: LHM opens lazily on first visible
+        /// telemetry fetch, never at startup/tray.</summary>
+        public void EnsureSensorsOpen()
+        {
+            int generation;
+            lock (_lifecycleLock)
+            {
+                if (_disposed || _isComputerOpen || _sensorsStarting)
+                {
+                    _sensorsWanted = true;
+                    return;
+                }
+                _sensorsWanted = true;
+                _sensorsStarting = true;
+                generation = ++_sensorGeneration;
+            }
+            Task.Run(() =>
+            {
+                try { _computer.Open(); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    Log($"LibreHardwareMonitor Open notice: {ex.Message}", "DEBUG");
+                    lock (_lifecycleLock) { _sensorsStarting = false; }
+                    return;
+                }
+                bool close;
+                lock (_lifecycleLock)
+                {
+                    _sensorsStarting = false;
+                    close = _disposed || !_sensorsWanted
+                        || generation != _sensorGeneration;
+                    _isComputerOpen = !close;
+                }
+                if (close)
+                {
+                    try { _computer.Close(); }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { }
+                }
+            });
+        }
+
+        /// <summary>Slice 11: tray/hidden = sensors closed, zero
+        /// LHM/WMI polling cost. Reopens on next visible fetch.</summary>
+        public void PauseSensors()
+        {
+            bool close;
+            lock (_lifecycleLock)
+            {
+                _sensorsWanted = false;
+                _sensorGeneration++;
+                close = _isComputerOpen;
+                _isComputerOpen = false;
+            }
+            if (close)
+                Task.Run(() =>
+                {
+                    try { _computer.Close(); }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { }
+                });
+        }
 
         public HardwareMonitorService()
         {
@@ -457,29 +515,6 @@ namespace Tempo.Services
                     }
                 }
 
-                if (!token.IsCancellationRequested)
-                {
-                    try
-                    {
-                        _computer.Open();
-                        lock (_lifecycleLock)
-                        {
-                            if (_disposed)
-                            {
-                                _computer.Close();
-                                _isComputerOpen = false;
-                            }
-                            else
-                            {
-                                _isComputerOpen = true;
-                            }
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
-                    {
-                        Log($"LibreHardwareMonitor Open notice: {ex.Message}", "DEBUG");
-                    }
-                }
             });
         }
 
@@ -2351,8 +2386,8 @@ namespace Tempo.Services
             try
             {
                 string subPath = view == RegistryView.Registry32
-                    ? ElevatedHelperValidation.ApprovedRun32SubKey
-                    : ElevatedHelperValidation.ApprovedRunSubKey;
+                    ? @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"
+                    : @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
                 // HKLM approved values for both views live in the 64-bit
                 // view (Run / Run32 subkeys); HKCU is read in the explicit
                 // 64-bit view too (the app is win-x64; no implicit views).
@@ -2547,8 +2582,8 @@ namespace Tempo.Services
                 {
                     // HKLM Scope (System-wide): check if 32-bit (Run32) or 64-bit (Run)
                     string subPath = app.View == RegistryView.Registry32
-                        ? ElevatedHelperValidation.ApprovedRun32SubKey
-                        : ElevatedHelperValidation.ApprovedRunSubKey;
+                        ? @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"
+                        : @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
                     using (var hklm64Read = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                     using (var readKey = hklm64Read.OpenSubKey(subPath, false))
@@ -2578,25 +2613,14 @@ namespace Tempo.Services
                             return true;
                         }
                     }
-                    catch (UnauthorizedAccessException)
+                    catch (Exception ex) when (ex is UnauthorizedAccessException
+                        or System.Security.SecurityException)
                     {
-                        if (WriteHklmStartupApprovedElevated(subPath, app.Name, newBytes))
-                        {
-                            app.OriginalApprovedBytes = newBytes;
-                            app.IsEnabled = !app.IsEnabled;
-                            app.Impact = app.IsEnabled ? ClassifyImpact(app.Name, app.Command) : StartupImpactLevel.Disabled;
-                            return true;
-                        }
-                    }
-                    catch (System.Security.SecurityException)
-                    {
-                        if (WriteHklmStartupApprovedElevated(subPath, app.Name, newBytes))
-                        {
-                            app.OriginalApprovedBytes = newBytes;
-                            app.IsEnabled = !app.IsEnabled;
-                            app.Impact = app.IsEnabled ? ClassifyImpact(app.Name, app.Command) : StartupImpactLevel.Disabled;
-                            return true;
-                        }
+                        // Slice 11: legacy --set-approved retired.
+                        // System-scope toggles go through Boot
+                        // Inspector's batch action (ledger + UAC).
+                        Log("HKLM startup toggle needs Boot Inspector batch path", "WARN");
+                        return false;
                     }
                 }
             }
@@ -2605,92 +2629,6 @@ namespace Tempo.Services
                 Log($"ToggleStartupApp failed for {app.Name}: {ex.Message}", "ERROR");
             }
             return false;
-        }
-
-        private static bool WriteHklmStartupApprovedElevated(string subPath, string appName, byte[] bytes, bool elevate = true)
-        {
-            try
-            {
-                // Strict validation: reject any null, empty, or control characters in appName
-                if (string.IsNullOrWhiteSpace(appName) || appName.Any(char.IsControl))
-                    return false;
-
-                if (bytes == null || bytes.Length != 12
-                    || (bytes[0] != 0x02 && bytes[0] != 0x03))
-                    return false;
-
-                // Transfer all arguments as Base64 strings to prevent any shell/script command injection
-                string b64SubPath = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(subPath));
-                string b64AppName = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(appName));
-                string b64Bytes = Convert.ToBase64String(bytes);
-
-                if (!elevate)
-                {
-                    try
-                    {
-                        using var hklm64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-                        using var key = hklm64.CreateSubKey(subPath, true);
-                        if (key != null)
-                        {
-                            key.SetValue(appName, bytes, RegistryValueKind.Binary);
-                            return true;
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OutOfMemoryException) { }
-                    return false;
-                }
-
-                var (success, _) = RelaunchSelfElevated($"--set-approved {b64SubPath} {b64AppName} {b64Bytes}");
-                return success;
-            }
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
-            {
-                Log($"WriteHklmStartupApprovedElevated failed for {appName}: {ex.Message}", "ERROR");
-            }
-            return false;
-        }
-
-        private static (bool Success, bool UserCancelled) RelaunchSelfElevated(string arguments)
-        {
-            try
-            {
-                string exePath = App.GetOwnExePath();
-                var psi = new ProcessStartInfo
-                {
-                    FileName = exePath,
-                    Arguments = arguments,
-                    UseShellExecute = true,
-                    Verb = "runas"
-                };
-
-                using var proc = Process.Start(psi);
-                if (proc != null)
-                {
-                    // Elevated child: a non-elevated parent cannot kill
-                    // it on timeout, and its ExitCode must not be read
-                    // before it exits. 60s is realistic for a registry
-                    // write / boot-measure once UAC is answered; on
-                    // timeout report failure honestly (the child may
-                    // still finish in the background).
-                    var wait = ProcessRunner.WaitForExit(proc, timeoutMs: 60000, killOnTimeout: false);
-                    if (wait.TimedOut)
-                    {
-                        Log($"RelaunchSelfElevated timed out after 60s ({arguments.Split(' ')[0]}); elevated child left running.", "WARN");
-                        return (false, false);
-                    }
-                    return (wait.ExitCode == 0, false);
-                }
-            }
-            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            {
-                // Error 1223: The operation was canceled by the user (UAC prompt denied)
-                return (false, true);
-            }
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
-            {
-                Log($"RelaunchSelfElevated failed: {ex.Message}", "ERROR");
-            }
-            return (false, false);
         }
 
         public static string ExtractProcessBaseName(string command, string name)
@@ -2770,25 +2708,6 @@ namespace Tempo.Services
                 Log($"LoadBootMeasureCache read failed: {ex.Message}", "DEBUG");
             }
             return null;
-        }
-
-        public BootMeasureResult MeasureBootPerformanceElevated()
-        {
-            try
-            {
-                var (success, userCancelled) = RelaunchSelfElevated("--measure-boot");
-                if (userCancelled)
-                {
-                    Log("MeasureBootPerformanceElevated cancelled by user (UAC).", "INFO");
-                    return BootMeasureResult.UserCancelledUac;
-                }
-                return success ? BootMeasureResult.Success : BootMeasureResult.Failed;
-            }
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
-            {
-                Log($"MeasureBootPerformanceElevated failed: {ex.Message}", "ERROR");
-            }
-            return BootMeasureResult.Failed;
         }
 
         public BootPerformanceInfo GetBootPerformanceInfo(List<StartupAppItem>? startupApps = null)

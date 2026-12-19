@@ -881,13 +881,22 @@
                                     </Grid>
                                 </Border>
 
-                                <views:SmartCareView/>
-                                <views:GamingView/>
-                                <views:WinGetHubView/>
-                                <views:BenchmarksView/>
-                                <views:SmartCleanerView/>
-                                <views:PrivacyTweaksView/>
-                                <views:ServicesProfilesView/>
+                                <WrapPanel Margin="0,0,0,10">
+                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubSmartCare}" Tag="SmartCare" Click="HubSection_Click"/>
+                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubCleanBoot}" Tag="CleanBoot" Click="HubSection_Click"/>
+                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubPrivacyServices}" Tag="PrivacyServices" Click="HubSection_Click"/>
+                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubGamingSleep}" Tag="GamingSleep" Click="HubSection_Click"/>
+                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubApps}" Tag="Apps" Click="HubSection_Click"/>
+                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubBenchmarksHistory}" Tag="BenchmarksHistory" Click="HubSection_Click"/>
+                                    <Button MinHeight="44" Margin="0,0,6,6" Padding="10,4" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource HubSystemSettings}" Tag="SystemSettings" Click="HubSection_Click"/>
+                                </WrapPanel>
+                                <ContentControl x:Name="SlotSmartCare"/>
+                                <ContentControl x:Name="SlotGaming"/>
+                                <ContentControl x:Name="SlotWinGet"/>
+                                <ContentControl x:Name="SlotBenchmarks"/>
+                                <ContentControl x:Name="SlotSmartCleaner"/>
+                                <ContentControl x:Name="SlotPrivacy"/>
+                                <ContentControl x:Name="SlotServices"/>
                                 <!-- Module 4: Dev Caches (شرط أمان: تأكيد تفريغ كاش المطورين) -->
                                 <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
                                     <Grid>
@@ -1085,7 +1094,6 @@
                                                                     </StackPanel>
                                                                     <TextBlock Text="{Binding SpaceSummary}" Foreground="{StaticResource TextSecondary}" FontSize="10" Margin="0,3,0,0"/>
                                                                 </StackPanel>
-                                                                <Button Grid.Column="1" Style="{StaticResource ActionBtnStencil}" Content="{Binding ActionButtonText}" Visibility="{Binding TrimVisibility}" IsEnabled="{Binding IsTrimEnabled}" ToolTip="{Binding ActionButtonTooltip}" Click="BtnSsdTrim_Click" VerticalAlignment="Center"/>
                                                             </Grid>
                                                             <!-- Storage Usage Progress Bar -->
                                                             <ProgressBar Grid.Row="1" Height="4" Minimum="0" Maximum="100" Value="{Binding UsedPercent}" FlowDirection="LeftToRight" Background="#1C2433" Foreground="{Binding ProgressBrush}" BorderThickness="0" Margin="0,6,0,0"/>
@@ -1255,7 +1263,7 @@
                             <!-- TAB 5: SETTINGS (الإعدادات ومعلومات التطبيق)     -->
                             <!-- ============================================== -->
                             <StackPanel x:Name="PanelSettings" Visibility="Collapsed">
-                                <views:RestoreHistoryView/>
+                                <ContentControl x:Name="SlotRestoreHistory"/>
                                 <!-- 0. Language Configuration (اختيار لغة العرض) -->
                                 <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
                                     <StackPanel>
@@ -1363,12 +1371,6 @@
                                             <TextBlock Grid.Column="1" x:Name="TxtBootUptime" Text="--" Foreground="{StaticResource TextMuted}" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                         </Grid>
 
-                                        <!-- Tier 2: Real Boot Measurement (Requires Admin) -->
-                                        <StackPanel Margin="0,0,0,10">
-                                            <Button x:Name="BtnMeasureBoot" Style="{StaticResource ActionBtnStencil}" Content="{DynamicResource BootMeasureBtn}" Click="BtnMeasureBoot_Click" Padding="12,6" HorizontalAlignment="Left" Margin="0,0,0,4"/>
-                                            <TextBlock Text="{DynamicResource BootNeedsAdmin}" Foreground="{StaticResource TextMuted}" FontSize="9.5" TextWrapping="Wrap"/>
-                                        </StackPanel>
-
                                         <!-- Smart Optimization Advice Callout -->
                                         <Border Background="#121826" BorderBrush="#302563EB" BorderThickness="1" CornerRadius="6" Padding="8,6">
                                             <Grid>
@@ -1398,7 +1400,7 @@
                                     </Grid>
                                 </Border>
 
-                                <views:BootInspectorView/>
+                                <ContentControl x:Name="SlotBootInspector"/>
 
                                 <!-- Updates Section (فحص وإدارة التحديثات) -->
                                 <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">

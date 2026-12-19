@@ -98,23 +98,6 @@ namespace Tempo.Tests
             Assert.DoesNotContain(top, f => f.Name == "tiny.tmp");
         }
 
-        [Fact]
-        public void DriveAction_Hdd_LabelsDefrag_Ssd_LabelsRetrim()
-        {
-            // The label must match the defrag.exe command actually run:
-            // HDD = traditional defrag (/D), SSD = retrim (/L).
-            var hdd = CleanupService.DriveActionFor("HDD");
-            Assert.Equal("Defrag", hdd.Label);
-            Assert.Equal("/D", hdd.DefragArgument);
 
-            var ssd = CleanupService.DriveActionFor("SSD");
-            Assert.Equal("Retrim", ssd.Label);
-            Assert.Equal("/L", ssd.DefragArgument);
-
-            // Unknown media type: no action is offered or executed.
-            var unknown = CleanupService.DriveActionFor("Unknown");
-            Assert.Equal("", unknown.Label);
-            Assert.Equal("", unknown.DefragArgument);
-        }
     }
 }
