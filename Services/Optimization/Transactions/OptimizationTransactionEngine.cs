@@ -56,9 +56,11 @@ namespace Tempo.Services.Optimization.Transactions
             };
             thread.Start();
             acquired.Wait();
+            acquired.Dispose();
             if (!got)
             {
                 thread.Join();
+                release.Dispose();
                 return null;
             }
             var gate = new NamedMutexGate(thread)
@@ -119,12 +121,13 @@ namespace Tempo.Services.Optimization.Transactions
                 throw new InvalidOperationException(
                     "Another optimization transaction is already active.");
             _activeGate = gate;
+            RestorePointOutcome? begunOutcome = null;
             try
             {
                 if (gate.WasAbandoned)
                     await RecoverInterruptedCoreAsync(ct).ConfigureAwait(false);
 
-                var outcome = request.EffectiveRestorePointMode switch
+                var outcome = begunOutcome = request.EffectiveRestorePointMode switch
                 {
                     RestorePointMode.Immediate => _restorePoints.TryBegin(
                         "Tempo: " + request.TitleKey),
@@ -153,6 +156,12 @@ namespace Tempo.Services.Optimization.Transactions
             }
             catch
             {
+                // Close a scope-owned (Immediate) restore point begun
+                // above; a deferred point is the helper's to close.
+                if (request.EffectiveRestorePointMode
+                        == RestorePointMode.Immediate
+                    && begunOutcome?.SequenceNumber is long begunSeq)
+                    _restorePoints.TryEnd(begunSeq);
                 _activeGate = null;
                 gate.Dispose();
                 throw;
@@ -181,6 +190,29 @@ namespace Tempo.Services.Optimization.Transactions
 
         public async Task<RollbackResult> RollbackAsync(
             Guid transactionId, CancellationToken ct = default)
+        {
+            // Rollback mutates the ledger and the system, so it holds
+            // the same single-active gate as Begin: a concurrent Begin
+            // (or second rollback) in any instance is rejected instead
+            // of interleaving with the restore.
+            var gate = NamedMutexGate.TryAcquire(
+                _mutexName, TimeSpan.FromSeconds(2));
+            if (gate == null)
+                throw new InvalidOperationException(
+                    "Another optimization transaction is already active.");
+            try
+            {
+                return await RollbackCoreAsync(transactionId, ct)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                gate.Dispose();
+            }
+        }
+
+        private async Task<RollbackResult> RollbackCoreAsync(
+            Guid transactionId, CancellationToken ct)
         {
             var tx = await GetAsync(transactionId, ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("Transaction not found: " + transactionId);
@@ -212,6 +244,10 @@ namespace Tempo.Services.Optimization.Transactions
                     restored++;
                     continue;
                 }
+                // Recorded entries are restored too: the mutation may
+                // have happened after the write-ahead record but before
+                // MarkApplied, and restorers are contractually
+                // idempotent (Before over Before is a no-op).
                 if (!entry.IsReversible
                     || entry.StepStatus == EntryStepStatus.NotAttempted
                     || entry.StepStatus == EntryStepStatus.Failed)
@@ -285,12 +321,55 @@ namespace Tempo.Services.Optimization.Transactions
         }
 
         public async Task<int> RecoverInterruptedAsync(CancellationToken ct = default)
-            => await RecoverInterruptedCoreAsync(ct).ConfigureAwait(false);
+        {
+            // Zero-timeout gate check: if any instance (including this
+            // one) holds a live transaction, its Pending record is not
+            // crash debris and must not be rewritten underneath it.
+            if (_activeGate != null)
+                return 0;
+            var gate = NamedMutexGate.TryAcquire(_mutexName, TimeSpan.Zero);
+            if (gate == null)
+                return 0;
+            try
+            {
+                return await RecoverInterruptedCoreAsync(ct)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                gate.Dispose();
+            }
+        }
 
         public async Task<bool> CompletePendingAsync(Guid transactionId,
             RestorePointOutcome? restorePoint,
             IReadOnlyList<ExternalStepUpdate> updates,
             CancellationToken ct = default)
+        {
+            // Same gate check as recovery: never complete a Pending
+            // transaction another live instance still owns.
+            if (_activeGate != null)
+                return false;
+            var gate = NamedMutexGate.TryAcquire(_mutexName, TimeSpan.Zero);
+            if (gate == null)
+                return false;
+            try
+            {
+                return await CompletePendingCoreAsync(
+                    transactionId, restorePoint, updates, ct)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                gate.Dispose();
+            }
+        }
+
+        private async Task<bool> CompletePendingCoreAsync(
+            Guid transactionId,
+            RestorePointOutcome? restorePoint,
+            IReadOnlyList<ExternalStepUpdate> updates,
+            CancellationToken ct)
         {
             return await WithStoreLockAsync(() =>
             {
@@ -390,6 +469,8 @@ namespace Tempo.Services.Optimization.Transactions
             private readonly NamedMutexGate _gate;
             private OptimizationTransaction _tx;
             private bool _completed;
+            private bool _committed;
+            private bool _restorePointEnded;
             private readonly bool _restorePointOwnedByScope;
 
             internal TransactionScope(
@@ -458,9 +539,8 @@ namespace Tempo.Services.Optimization.Transactions
                     CommittedUtc = DateTimeOffset.UtcNow
                 };
                 await PersistAsync(ct).ConfigureAwait(false);
-                if (_restorePointOwnedByScope
-                    && _tx.RestorePoint.SequenceNumber is long seq)
-                    _engine._restorePoints.TryEnd(seq);
+                _committed = true;
+                EndRestorePoint();
                 _completed = true;
                 ReleaseGate();
                 return _tx.Status;
@@ -510,9 +590,22 @@ namespace Tempo.Services.Optimization.Transactions
             public ValueTask DisposeAsync()
             {
                 // Dispose without commit leaves a Pending transaction for
-                // crash recovery; it is never silently deleted.
+                // crash recovery; it is never silently deleted. A
+                // scope-owned (Immediate) restore point is still closed
+                // so the system-change bracket never dangles.
+                if (!_committed)
+                    EndRestorePoint();
                 ReleaseGate();
                 return ValueTask.CompletedTask;
+            }
+
+            private void EndRestorePoint()
+            {
+                if (_restorePointEnded || !_restorePointOwnedByScope
+                    || _tx.RestorePoint.SequenceNumber is not long seq)
+                    return;
+                _restorePointEnded = true;
+                _engine._restorePoints.TryEnd(seq);
             }
 
             private async Task UpdateEntryAsync(string actionId, string targetId,
