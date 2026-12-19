@@ -40,7 +40,7 @@ namespace Tempo.Services.Optimization.WinGet
     public static class WingetId
     {
         private static readonly Regex Pattern = new Regex(
-            "^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$",
+            "^[A-Za-z0-9][A-Za-z0-9._+-]{1,127}$",
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         public static bool IsValid(string? id)

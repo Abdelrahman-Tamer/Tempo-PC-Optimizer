@@ -286,7 +286,7 @@ namespace Tempo.ViewModels
             finally
             {
                 IsBusy = false;
-                _cts.Dispose();
+                _cts?.Dispose();
                 _cts = null;
             }
         }
