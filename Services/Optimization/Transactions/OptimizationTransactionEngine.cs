@@ -233,6 +233,9 @@ namespace Tempo.Services.Optimization.Transactions
 
             var entries = tx.Entries.ToList();
             int restored = 0, failed = 0, skipped = 0;
+            var groupResults = new Dictionary<string, RestoreEntryResult>(
+                StringComparer.Ordinal);
+            var groupsDone = new HashSet<string>(StringComparer.Ordinal);
             // Reverse order: last applied, first restored. Resume skips
             // entries already restored.
             for (int i = entries.Count - 1; i >= 0; i--)
@@ -273,8 +276,41 @@ namespace Tempo.Services.Optimization.Transactions
                 }
                 try
                 {
-                    var result = await restorer.RestoreAsync(entry, ct)
-                        .ConfigureAwait(false);
+                    RestoreEntryResult result;
+                    if (restorer is IGroupedStateRestorer grouped)
+                    {
+                        string groupId = grouped.GroupKey;
+                        if (groupsDone.Add(groupId))
+                        {
+                            var pending = entries
+                                .Where(e => e.IsReversible
+                                    && e.StepStatus != EntryStepStatus.NotAttempted
+                                    && e.StepStatus != EntryStepStatus.Failed
+                                    && e.RollbackStatus
+                                        != EntryRollbackStatus.Succeeded
+                                    && _restorers.TryGetValue(e.ActionId, out var r)
+                                    && r is IGroupedStateRestorer g
+                                    && g.GroupKey == groupId)
+                                .Reverse()
+                                .ToList();
+                            var groupedResults = await grouped
+                                .RestoreGroupAsync(transactionId, pending, ct)
+                                .ConfigureAwait(false);
+                            foreach (var pair in groupedResults)
+                                groupResults[pair.Key] = pair.Value;
+                        }
+                        result = groupResults.TryGetValue(
+                            entry.ActionId + "\n" + entry.TargetId,
+                            out var groupedResult)
+                            ? groupedResult
+                            : new RestoreEntryResult(false,
+                                "Grouped restorer returned no result.");
+                    }
+                    else
+                    {
+                        result = await restorer.RestoreAsync(entry, ct)
+                            .ConfigureAwait(false);
+                    }
                     if (result.Succeeded)
                     {
                         entries[i] = entry with

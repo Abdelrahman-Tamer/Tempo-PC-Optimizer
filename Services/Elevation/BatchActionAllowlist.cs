@@ -14,7 +14,10 @@ namespace Tempo.Services.Elevation
     /// production registry below rejects them like any unknown action.</summary>
     public enum BatchActionId
     {
-        SystemRestorePointCreate
+        SystemRestorePointCreate,
+        BootRunApprovedSet,
+        BootStartupFolderApprovedSet,
+        BootScheduledTaskSetEnabled
     }
 
     public sealed class BatchStepException : Exception
@@ -40,12 +43,25 @@ namespace Tempo.Services.Elevation
     {
         public const string RestorePointActionId = "system.restore-point.create";
         public const string RestorePointTargetId = "system-restore-point";
+        // Slice 3 boot actions, approved by the user 2026-12-19.
+        // Exactly these three; no service, shell-extension, delete or
+        // generic-registry action exists.
+        public const string BootRunApprovedActionId = "boot.run-approved.set";
+        public const string BootStartupFolderActionId =
+            "boot.startup-folder-approved.set";
+        public const string BootScheduledTaskActionId =
+            "boot.scheduled-task.set-enabled";
 
         private static readonly IReadOnlyDictionary<string, BatchActionId>
             ProductionActions = new Dictionary<string, BatchActionId>(
                 StringComparer.Ordinal)
             {
-                [RestorePointActionId] = BatchActionId.SystemRestorePointCreate
+                [RestorePointActionId] = BatchActionId.SystemRestorePointCreate,
+                [BootRunApprovedActionId] = BatchActionId.BootRunApprovedSet,
+                [BootStartupFolderActionId] =
+                    BatchActionId.BootStartupFolderApprovedSet,
+                [BootScheduledTaskActionId] =
+                    BatchActionId.BootScheduledTaskSetEnabled
             };
 
         public static IReadOnlyCollection<string> ProductionActionIds
@@ -130,7 +146,7 @@ namespace Tempo.Services.Elevation
 
         internal static bool IsValidTargetId(string? targetId)
         {
-            if (string.IsNullOrWhiteSpace(targetId) || targetId.Length > 256)
+            if (string.IsNullOrWhiteSpace(targetId) || targetId.Length > 768)
                 return false;
             if (targetId.Contains("..", StringComparison.Ordinal))
                 return false;
@@ -221,7 +237,7 @@ namespace Tempo.Services.Elevation
         }
     }
 
-    /// <summary>The sole production action in Slice 2: create a System
+    /// <summary>Create a System
     /// Restore Point inside the batch's single UAC. No settings are
     /// changed and the creation-frequency value is never written.</summary>
     internal sealed class RestorePointBatchHandler : IBatchActionHandler
@@ -271,15 +287,22 @@ namespace Tempo.Services.Elevation
     public static class BatchProductionHandlers
     {
         public static IReadOnlyDictionary<string, IBatchActionHandler> Create(
-            IRestorePointService? restorePoints = null)
+            IRestorePointService? restorePoints = null,
+            IEnumerable<IBatchActionHandler>? bootHandlers = null)
         {
             var handler = new RestorePointBatchHandler(
                 restorePoints ?? new SystemRestorePointService());
-            return new Dictionary<string, IBatchActionHandler>(
+            var handlers = new Dictionary<string, IBatchActionHandler>(
                 StringComparer.Ordinal)
             {
                 [handler.ActionId] = handler
             };
+            foreach (var bootHandler in bootHandlers
+                ?? Tempo.Services.Optimization.Boot.BootBatchHandlers.Create())
+            {
+                handlers[bootHandler.ActionId] = bootHandler;
+            }
+            return handlers;
         }
     }
 }

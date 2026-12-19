@@ -1112,20 +1112,7 @@ namespace Tempo
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                        var securityApps = apps.Where(a => a.IsSecurityApp)
-                            .OrderByDescending(a => a.IsEnabled)
-                            .ThenByDescending(a => a.Impact)
-                            .ThenBy(a => a.DisplayName)
-                            .ToList();
 
-                        var regularApps = apps.Where(a => !a.IsSecurityApp)
-                            .OrderByDescending(a => a.IsEnabled)
-                            .ThenByDescending(a => a.Impact)
-                            .ThenBy(a => a.DisplayName)
-                            .ToList();
-
-                        if (ListStartupSecurityApps != null) ListStartupSecurityApps.ItemsSource = securityApps;
-                        if (ListStartupRegularApps != null) ListStartupRegularApps.ItemsSource = regularApps;
 
                         int enabledCount = apps.Count(a => a.IsEnabled);
                         string countFormat = LocalizationManager.GetString(
@@ -1142,8 +1129,6 @@ namespace Tempo
                             TxtRecStartupCount.Text = string.Format(LocalizationManager.CurrentLanguage == "ar" ? "{0} مفعّل" : "{0} Active", enabledCount);
                         }
 
-                        if (TxtSecurityAppsCount != null) TxtSecurityAppsCount.Text = $"{securityApps.Count(a => a.IsEnabled)}/{securityApps.Count}";
-                        if (TxtRegularAppsCount != null) TxtRegularAppsCount.Text = $"{regularApps.Count(a => a.IsEnabled)}/{regularApps.Count}";
 
                         // Populate Boot Diagnostics Pod
                         if (TxtBiosTimeVal != null) TxtBiosTimeVal.Text = boot.BiosTimeSeconds.HasValue ? $"{boot.BiosTimeSeconds.Value.ToString("F1", CultureInfo.InvariantCulture)}s" : "--";
@@ -2893,8 +2878,6 @@ namespace Tempo
 
             // Content Area flows naturally in the selected language (LTR for English, RTL for Arabic)
             if (MainContentGrid != null) MainContentGrid.FlowDirection = dir;
-            if (BorderStartupSecurityApps != null) BorderStartupSecurityApps.FlowDirection = dir;
-            if (BorderStartupRegularApps != null) BorderStartupRegularApps.FlowDirection = dir;
             if (ToastBanner != null) ToastBanner.FlowDirection = dir;
             if (CompanionBarHorizontal != null) CompanionBarHorizontal.FlowDirection = dir;
             if (CompanionBarVertical != null) CompanionBarVertical.FlowDirection = dir;
