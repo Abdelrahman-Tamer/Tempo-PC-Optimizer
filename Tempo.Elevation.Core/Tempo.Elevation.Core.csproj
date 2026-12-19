@@ -6,7 +6,7 @@
     <Company>Eng. Abdelrahman Emam</Company><Version>2.2.8</Version>
     <AssemblyVersion>2.2.8.0</AssemblyVersion><FileVersion>2.2.8.0</FileVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-  </PropertyGroup>
+  <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile></PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Services\Elevation\BatchActionAllowlist.cs" Link="BatchActionAllowlist.cs" />
     <Compile Include="..\Services\Elevation\BatchPlanContract.cs" Link="BatchPlanContract.cs" />

@@ -6,6 +6,6 @@
     <Company>Eng. Abdelrahman Emam</Company><Version>2.2.8</Version>
     <AssemblyVersion>2.2.8.0</AssemblyVersion><FileVersion>2.2.8.0</FileVersion>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-  </PropertyGroup>
+  <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile></PropertyGroup>
   <ItemGroup><ProjectReference Include="..\Tempo.Elevation.Core\Tempo.Elevation.Core.csproj" /></ItemGroup>
 </Project>
