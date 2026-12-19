@@ -163,15 +163,17 @@ namespace Tempo.Tests
             Assert.Equal(BatchElevatedRunner.ExitPlanRejected, exit);
             Assert.False(BatchPlanStore.TryReadResult(plan.PlanId,
                 out _, _root));
-            // Slice 3 added exactly the three user-approved boot
-            // actions (2026-12-19); nothing else may appear here.
+            // Slice 3/4 added exactly the user-approved boot and
+            // cleaner actions (2026-12-19); nothing else may appear.
             Assert.Equal(
                 new[]
                 {
                     BatchActionAllowlist.RestorePointActionId,
                     BatchActionAllowlist.BootRunApprovedActionId,
                     BatchActionAllowlist.BootStartupFolderActionId,
-                    BatchActionAllowlist.BootScheduledTaskActionId
+                    BatchActionAllowlist.BootScheduledTaskActionId,
+                    BatchActionAllowlist.CleanSystemPurgeActionId,
+                    BatchActionAllowlist.CleanDismActionId
                 },
                 BatchActionAllowlist.ProductionActionIds.ToArray());
         }

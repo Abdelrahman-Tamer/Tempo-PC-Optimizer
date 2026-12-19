@@ -445,7 +445,7 @@ namespace Tempo.Tests
             Assert.Contains(BatchActionAllowlist.BootRunApprovedActionId, ids);
             Assert.Contains(BatchActionAllowlist.BootStartupFolderActionId, ids);
             Assert.Contains(BatchActionAllowlist.BootScheduledTaskActionId, ids);
-            Assert.Equal(4, ids.Count);
+            Assert.Equal(6, ids.Count); // +2 Slice 4 cleaner actions
             Assert.DoesNotContain(ids,
                 id => id.StartsWith("batch.test.", StringComparison.Ordinal));
         }

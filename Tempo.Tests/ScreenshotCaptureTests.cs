@@ -190,12 +190,6 @@ namespace Tempo.Tests
             // Optimize Tab (Detailed Junk Cleanup)
             if (win.TxtScanSummary != null)
                 win.TxtScanSummary.Text = isAr ? "جاهز للتنظيف • تم رصد 2.18 GB مخلفات قابلة للتفريغ" : "Ready for cleanup • 2.18 GB reclaimable junk detected";
-            if (win.TxtTempDetails != null)
-                win.TxtTempDetails.Text = isAr ? "ملفات مؤقتة وكاش نظام (1.42 GB)" : "Temp files & system cache (1.42 GB)";
-            if (win.TxtRecycleBinDetails != null)
-                win.TxtRecycleBinDetails.Text = isAr ? "12 عنصر (380 MB)" : "12 items (380 MB)";
-            if (win.TxtBrowserDetails != null)
-                win.TxtBrowserDetails.Text = isAr ? "كاش المتصفحات المؤقت (320 MB)" : "Browser cache files (320 MB)";
             if (win.TxtDevDetails != null)
                 win.TxtDevDetails.Text = isAr ? "مخلفات بيئات التطوير (65 MB)" : "Developer cache files (65 MB)";
 

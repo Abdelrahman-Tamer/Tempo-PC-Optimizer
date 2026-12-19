@@ -17,7 +17,9 @@ namespace Tempo.Services.Elevation
         SystemRestorePointCreate,
         BootRunApprovedSet,
         BootStartupFolderApprovedSet,
-        BootScheduledTaskSetEnabled
+        BootScheduledTaskSetEnabled,
+        CleanSystemCategoryPurge,
+        CleanDismComponentCleanup
     }
 
     public sealed class BatchStepException : Exception
@@ -51,6 +53,13 @@ namespace Tempo.Services.Elevation
             "boot.startup-folder-approved.set";
         public const string BootScheduledTaskActionId =
             "boot.scheduled-task.set-enabled";
+        // Slice 4 cleaner actions, approved by the user 2026-12-19.
+        // Exactly these two; no service stop, no free path, no
+        // DISM /ResetBase.
+        public const string CleanSystemPurgeActionId =
+            "clean.system-category.purge";
+        public const string CleanDismActionId =
+            "clean.dism.component-cleanup";
 
         private static readonly IReadOnlyDictionary<string, BatchActionId>
             ProductionActions = new Dictionary<string, BatchActionId>(
@@ -61,7 +70,11 @@ namespace Tempo.Services.Elevation
                 [BootStartupFolderActionId] =
                     BatchActionId.BootStartupFolderApprovedSet,
                 [BootScheduledTaskActionId] =
-                    BatchActionId.BootScheduledTaskSetEnabled
+                    BatchActionId.BootScheduledTaskSetEnabled,
+                [CleanSystemPurgeActionId] =
+                    BatchActionId.CleanSystemCategoryPurge,
+                [CleanDismActionId] =
+                    BatchActionId.CleanDismComponentCleanup
             };
 
         public static IReadOnlyCollection<string> ProductionActionIds
@@ -288,7 +301,8 @@ namespace Tempo.Services.Elevation
     {
         public static IReadOnlyDictionary<string, IBatchActionHandler> Create(
             IRestorePointService? restorePoints = null,
-            IEnumerable<IBatchActionHandler>? bootHandlers = null)
+            IEnumerable<IBatchActionHandler>? bootHandlers = null,
+            IEnumerable<IBatchActionHandler>? cleanerHandlers = null)
         {
             var handler = new RestorePointBatchHandler(
                 restorePoints ?? new SystemRestorePointService());
@@ -301,6 +315,12 @@ namespace Tempo.Services.Elevation
                 ?? Tempo.Services.Optimization.Boot.BootBatchHandlers.Create())
             {
                 handlers[bootHandler.ActionId] = bootHandler;
+            }
+            foreach (var cleanerHandler in cleanerHandlers
+                ?? Tempo.Services.Optimization.Cleaner
+                    .CleanerBatchHandlers.Create())
+            {
+                handlers[cleanerHandler.ActionId] = cleanerHandler;
             }
             return handlers;
         }
