@@ -882,6 +882,7 @@
                                 </Border>
 
                                 <views:SmartCleanerView/>
+                                <views:PrivacyTweaksView/>
                                 <!-- Module 4: Dev Caches (شرط أمان: تأكيد تفريغ كاش المطورين) -->
                                 <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
                                     <Grid>

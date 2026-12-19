@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Tempo.Services.Elevation;
 using Tempo.Services.Optimization.Boot;
 using Tempo.Services.Optimization.Cleaner;
+using Tempo.Services.Optimization.Privacy;
 using Tempo.Services.Optimization.Transactions;
 
 namespace Tempo.ViewModels
@@ -22,7 +23,9 @@ namespace Tempo.ViewModels
         {
             _engine = engine ?? new OptimizationTransactionEngine(
                 System.Linq.Enumerable.Concat(
-                    BootStateRestorers.CreateAll(),
+                    System.Linq.Enumerable.Concat(
+                        BootStateRestorers.CreateAll(),
+                        PrivacyStateRestorers.CreateAll()),
                     new[] { new PrivacyTraces().CreateRestorer() }));
         }
 
@@ -40,12 +43,15 @@ namespace Tempo.ViewModels
         public event PropertyChangedEventHandler? PropertyChanged;
 
         /// <summary>Lazy: history is read on first visibility, and startup
-        /// crash recovery runs once here instead of blocking app start.</summary>
+        /// crash recovery runs once here instead of blocking app start.
+        /// Continuations must return to the WPF UI thread before
+        /// touching Transactions/IsBusy (Slice 3 crash class), so
+        /// this ViewModel never captures a background context.</summary>
         public async Task EnsureLoadedAsync()
         {
             if (_isLoaded || _isBusy)
                 return;
-            await RefreshAsync(recoverFirst: true).ConfigureAwait(false);
+            await RefreshAsync(recoverFirst: true);
         }
 
         public async Task RefreshAsync(bool recoverFirst = false)
@@ -63,16 +69,16 @@ namespace Tempo.ViewModels
                     try
                     {
                         await BatchLauncher.RecoverOrphanResultsAsync(_engine)
-                            .ConfigureAwait(false);
+                            ;
                     }
                     catch (Exception ex) when (ex is System.IO.IOException
                         or UnauthorizedAccessException
                         or InvalidOperationException)
                     {
                     }
-                    await _engine.RecoverInterruptedAsync().ConfigureAwait(false);
+                    await _engine.RecoverInterruptedAsync();
                 }
-                var items = await _engine.ListAsync().ConfigureAwait(false);
+                var items = await _engine.ListAsync();
                 Transactions.Clear();
                 foreach (var item in items)
                     Transactions.Add(item);
@@ -91,9 +97,9 @@ namespace Tempo.ViewModels
             try
             {
                 var result = await _engine.RollbackAsync(summary.TransactionId)
-                    .ConfigureAwait(false);
+                    ;
                 IsBusy = false;
-                await RefreshAsync().ConfigureAwait(false);
+                await RefreshAsync();
                 return result;
             }
             finally
