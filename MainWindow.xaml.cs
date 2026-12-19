@@ -158,7 +158,7 @@ namespace Tempo
         private bool _isPinned = false;
         private int _telemetryTickCount = 0;
 
-        private const double DashboardWidth = 468.0;
+        private const double DashboardWidth = 480.0;
         private const double DashboardHeight = 720.0;
         private double _dashboardWidth = DashboardWidth;
         private double _dashboardHeight = DashboardHeight;
@@ -618,11 +618,11 @@ namespace Tempo
             this.ShowInTaskbar = true;
             this.Topmost = false;
             this.Opacity = 1.0;
-            MinWidth = 448;
+            MinWidth = 460;
             MinHeight = 620;
             MaxWidth = 560;
             ResizeMode = ResizeMode.CanResizeWithGrip;
-            this.Width = Math.Clamp(_dashboardWidth, 448, 560);
+            this.Width = Math.Clamp(_dashboardWidth, 460, 560);
             this.Height = Math.Max(620, _dashboardHeight);
 
             RestoreSavedDashboardPosition();
@@ -772,13 +772,13 @@ namespace Tempo
         private Button[] ShellButtons() => new[]
         {
             BtnShellHome, BtnShellPrivacy, BtnShellCleanup,
-            BtnShellApps, BtnShellGaming, BtnShellSettings,
+            BtnShellApps, BtnShellGaming, BtnShellSettings, BtnShellFeedback,
         };
 
         private System.Windows.Shapes.Rectangle[] ShellIndicators() => new[]
         {
             IndShellHome, IndShellPrivacy, IndShellCleanup,
-            IndShellApps, IndShellGaming, IndShellSettings,
+            IndShellApps, IndShellGaming, IndShellSettings, IndShellFeedback,
         };
 
         private void ShellSection_Click(object sender, RoutedEventArgs e)
@@ -963,12 +963,12 @@ namespace Tempo
             UpdateSubPageTitle();
             var muted = (SolidColorBrush)FindResource("TextSecondary");
             var accent = (SolidColorBrush)FindResource("PrimaryAccent");
-            var selectedBg = (SolidColorBrush)FindResource("SurfaceHigh");
+            // PR-U1: PC Manager active state = icon+label color only,
+            // full-height flush indicator, no filled pill/background.
             foreach (var button in ShellButtons())
             {
                 bool selected = (button.Tag as string) == _shellSection;
-                button.Background = selected
-                    ? selectedBg : Brushes.Transparent;
+                button.Background = Brushes.Transparent;
                 if (button.Content is Grid grid)
                 {
                     foreach (var child in grid.Children)
@@ -1023,14 +1023,14 @@ namespace Tempo
             if (SidebarColumn == null || ContentHost == null) return;
             if (_currentView == AppViewMode.Dashboard &&
                 WindowState == WindowState.Normal &&
-                ActualWidth >= 448 && ActualHeight >= 620)
+                ActualWidth >= 460 && ActualHeight >= 620)
             {
-                _dashboardWidth = Math.Clamp(ActualWidth, 448, 560);
+                _dashboardWidth = Math.Clamp(ActualWidth, 460, 560);
                 _dashboardHeight = ActualHeight;
             }
-            // PR-D1: fixed 64px icon rail at every width.
-            SidebarColumn.Width = new GridLength(64);
-            double available = Math.Max(320, ActualWidth - 64 - 28);
+            // PR-U1: fixed 72px icon rail at every width.
+            SidebarColumn.Width = new GridLength(72);
+            double available = Math.Max(320, ActualWidth - 72 - 28);
             ContentHost.Width = available;
         }
 
@@ -1315,6 +1315,7 @@ namespace Tempo
             if (loadPercent > 100) loadPercent = 100;
 
             TxtHealthPercent.Text = $"{loadPercent}%";
+            UpdateTempoGauge(100 - loadPercent);
 
             if (loadPercent <= 50)
             {
@@ -1344,6 +1345,33 @@ namespace Tempo
                              (SolidColorBrush)FindResource("TealHealth");
             if (ToolbarPulseDotH != null) ToolbarPulseDotH.Fill = pulseBrush;
             if (ToolbarPulseDotV != null) ToolbarPulseDotV.Fill = pulseBrush;
+        }
+
+
+        // PR-U1: real 220-degree speedometer (prototype v16 geometry:
+        // center 140,122 radius 96, needle -110 + value*2.2 degrees).
+        // Score is honestly derived: 100 - measured CPU/RAM load.
+        internal void UpdateTempoGauge(int score)
+        {
+            if (GaugeValue == null || GaugeNeedle == null) return;
+            int v = Math.Clamp(score, 0, 100);
+            if (TxtTempoScore != null) TxtTempoScore.Text = v.ToString();
+            const double cx = 140, cy = 122, r = 96;
+            double startRad = (-110 - 90) * Math.PI / 180.0;
+            double endRad = (-110 + v * 2.2 - 90) * Math.PI / 180.0;
+            var start = new System.Windows.Point(cx + r * Math.Cos(startRad), cy + r * Math.Sin(startRad));
+            var end = new System.Windows.Point(cx + r * Math.Cos(endRad), cy + r * Math.Sin(endRad));
+            var fig = new PathFigure { StartPoint = start, IsClosed = false };
+            if (v > 0)
+                fig.Segments.Add(new ArcSegment(end, new System.Windows.Size(r, r), 0,
+                    v * 2.2 > 180, SweepDirection.Clockwise, true));
+            GaugeValue.Data = new PathGeometry(new[] { fig });
+            double needleRad = endRad;
+            var tip = new System.Windows.Point(cx + 72 * Math.Cos(needleRad), cy + 72 * Math.Sin(needleRad));
+            var tail = new System.Windows.Point(cx - 14 * Math.Cos(needleRad), cy - 14 * Math.Sin(needleRad));
+            var nfig = new PathFigure { StartPoint = tail, IsClosed = false };
+            nfig.Segments.Add(new LineSegment(tip, true));
+            GaugeNeedle.Data = new PathGeometry(new[] { nfig });
         }
 
         internal static PathGeometry CreateArcGeometry(double centerX, double centerY, double radius, double percent)
@@ -1727,7 +1755,11 @@ namespace Tempo
         {
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
-            ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "جاري تنظيف وتسريع الجهاز..." : "Cleaning PC & boosting RAM...", false);
+            // PR-U1: inline state in the button itself (PC Manager
+            // pattern), no floating toast for Boost.
+            if (TxtHeroOptimize != null)
+                TxtHeroOptimize.Text = LocalizationManager.GetString(
+                    "OverviewBoosting", "Working\u2026");
 
             try
             {
@@ -1738,9 +1770,13 @@ namespace Tempo
                     return ram;
                 });
 
-                ShowToast((LocalizationManager.CurrentLanguage == "ar")
-                    ? $"Memory Trim: تحرير \u200E{ramRes.ReclaimedMb:F1} MB\u200E رام. التنظيف من Smart Care بعد معاينة."
-                    : $"Memory Trim: \u200E{ramRes.ReclaimedMb:F1} MB\u200E RAM freed. Cleaning lives in Smart Care with preview.", false);
+                if (TxtHeroOptimize != null)
+                    TxtHeroOptimize.Text = "\u2713 " + LocalizationManager.GetString(
+                        "OverviewBoosted", "Performance boosted");
+                if (TxtOverviewHeroSub != null)
+                    TxtOverviewHeroSub.Text = (LocalizationManager.CurrentLanguage == "ar")
+                        ? $"تم تحرير \u200E{ramRes.ReclaimedMb:F1} MB\u200E من الرام"
+                        : $"\u200E{ramRes.ReclaimedMb:F1} MB\u200E of RAM was released";
 
                 FetchTelemetryAsync();
                 LoadStorageDrivesFast();
@@ -1755,6 +1791,16 @@ namespace Tempo
             finally
             {
                 if (btn != null) btn.IsEnabled = true;
+                _ = Task.Delay(4200).ContinueWith(_ =>
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        if (TxtHeroOptimize != null)
+                            TxtHeroOptimize.Text = LocalizationManager.GetString(
+                                "BtnBoostNow", "Boost & clean");
+                        if (TxtOverviewHeroSub != null)
+                            TxtOverviewHeroSub.Text = LocalizationManager.GetString(
+                                "OverviewHeroSub", "");
+                    }));
             }
         }
 

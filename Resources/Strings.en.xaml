@@ -533,4 +533,9 @@
     <system:String x:Key="ShellToolbox">Toolbox</system:String>
     <system:String x:Key="ShellBack">Back</system:String>
     <system:String x:Key="ShellTheme">Switch light / dark theme</system:String>
+    <system:String x:Key="OverviewHeroTitle">Your PC, in tempo.</system:String>
+    <system:String x:Key="OverviewHeroSub">One honest pass: free space, calm the background, keep every change reversible.</system:String>
+    <system:String x:Key="OverviewTempoScore">Tempo score</system:String>
+    <system:String x:Key="OverviewBoosting">Working…</system:String>
+    <system:String x:Key="OverviewBoosted">Performance boosted</system:String>
 </ResourceDictionary>
