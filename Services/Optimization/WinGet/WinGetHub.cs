@@ -175,13 +175,18 @@ namespace Tempo.Services.Optimization.WinGet
             bool pastHeader = false;
             foreach (string raw in lines)
             {
-                string? line = SanitizeLine(raw);
-                if (line == null) continue;
-                if (line.All(c => c == '-' || c == ' '))
+                // Header separator is all dashes; check it on
+                // the raw line before spinner sanitizing would
+                // discard it as a spinner frame.
+                string trimmedRaw = (raw ?? string.Empty).Trim();
+                if (trimmedRaw.Length >= 3
+                    && trimmedRaw.All(c => c == '-'))
                 {
                     pastHeader = true;
                     continue;
                 }
+                string? line = SanitizeLine(raw);
+                if (line == null) continue;
                 if (!pastHeader) continue;
                 var columns = Regex.Split(line, "\\s{2,}")
                     .Where(c => c.Length > 0).ToArray();
