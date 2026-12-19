@@ -32,6 +32,8 @@ namespace Tempo.Tests
             public int ForegroundPid { get; set; } = 10;
             public int CurrentSessionId => 1;
             internal HashSet<int> Denied { get; } = new();
+            internal HashSet<int> ReadDenied { get; } = new();
+            internal List<int> Writes { get; } = new();
 
             public IReadOnlyList<(ProcessIdentity, long)>
                 ListCurrentSession() => Live;
@@ -48,6 +50,11 @@ namespace Tempo.Tests
             {
                 priority = ProcessPriorityClass.Normal;
                 c = 0; s = 0; known = false; error = null;
+                if (ReadDenied.Contains(identity.Pid))
+                {
+                    error = "Access denied.";
+                    return false;
+                }
                 if (!State.TryGetValue(identity.Pid, out var v)
                     || v.Start != identity.StartTime)
                 {
@@ -77,6 +84,7 @@ namespace Tempo.Tests
                 }
                 State[identity.Pid] = (priority, c, s, v.Start,
                     true);
+                Writes.Add(identity.Pid);
                 return true;
             }
 
@@ -339,6 +347,55 @@ namespace Tempo.Tests
             Assert.Equal(GamingSessionState.Idle, coordinator.State);
             Assert.Equal(ProcessPriorityClass.Normal,
                 adapter.State[11].P);
+        }
+
+        [Fact]
+        public void ProtectedNormalGame_ReadFails_StartsQuiets_ExitRestores_NoGameWrite()
+        {
+            var (coordinator, adapter, _, _, journal) = Setup();
+            var game = Id(10, @"C:\Games\game.exe", "game");
+            var chat = Id(11, @"C:\Apps\chat.exe", "chat");
+            AddLive(adapter, game); AddLive(adapter, chat);
+            // Protected game: state cannot even be read.
+            adapter.ReadDenied.Add(game.Pid);
+            var rules = new[]
+            {
+                new ProcessRule(game.Path,
+                    ProcessRuleAction.Normal, true),
+                new ProcessRule(chat.Path,
+                    ProcessRuleAction.QuietBackground, false)
+            };
+            var options = new GamingOptions(AutoDetect: true);
+            var preview = coordinator.Preview(rules, options);
+            Assert.True(coordinator.Start(preview, options)
+                .Success);
+            // Session starts and background is quieted even
+            // though the game state was unreadable.
+            Assert.Equal(GamingSessionState.Active,
+                coordinator.State);
+            Assert.Equal(ProcessPriorityClass.BelowNormal,
+                adapter.State[11].P);
+            Assert.Equal(1u, adapter.State[11].C);
+            // ActiveGame identity survives the read failure,
+            // but the marker is not a mutation snapshot.
+            Assert.Equal(game.Pid, coordinator.ActiveGame!.Pid);
+            Assert.Equal(game.StartTime,
+                coordinator.ActiveGame.StartTime);
+            Assert.Equal(game.Pid, journal.Value!.Game!.Pid);
+            Assert.DoesNotContain(journal.Value.Snapshots,
+                s => s.Pid == game.Pid);
+            Assert.DoesNotContain(game.Pid, adapter.Writes);
+
+            // Game exit ends the session and restores chat,
+            // still without ever writing to the game.
+            adapter.Live.RemoveAll(x => x.Item1.Pid == game.Pid);
+            Assert.True(coordinator.CheckAuto(rules, options));
+            Assert.Equal(GamingSessionState.Idle, coordinator.State);
+            Assert.Equal(ProcessPriorityClass.Normal,
+                adapter.State[11].P);
+            Assert.Equal(0u, adapter.State[11].C);
+            Assert.DoesNotContain(game.Pid, adapter.Writes);
+            Assert.Null(journal.Value);
         }
 
         [Fact]

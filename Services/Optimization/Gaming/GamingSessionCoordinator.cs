@@ -136,6 +136,13 @@ namespace Tempo.Services.Optimization.Gaming
                 .Select(g => g.First()).ToList();
             foreach (var change in applicable)
             {
+                // A Normal game rule is only a session marker:
+                // it never becomes a mutation snapshot, so
+                // Restore can never write to the game.
+                if (change.Rule.IsGame
+                    && change.Rule.Action
+                        == ProcessRuleAction.Normal)
+                    continue;
                 if (!_adapter.TryReadState(change.Identity,
                         out var priority, out uint c, out uint st,
                         out bool known, out string? error))
@@ -160,10 +167,22 @@ namespace Tempo.Services.Optimization.Gaming
             Guid? powerTarget = options.SwitchPowerPlan
                 && _power.IsOnAcPower
                 ? _power.ExistingHighPerformanceScheme : null;
+            // ActiveGame identity comes straight from the
+            // preview, regardless of TryReadState: a protected
+            // game whose state cannot be read must still end
+            // the session on exit. This marker is separate
+            // from the mutation snapshots above.
             var gameSnapshot = snapshots.FirstOrDefault(s =>
                 preview.Game != null
                 && s.Pid == preview.Game.Pid
-                && s.StartTime == preview.Game.StartTime);
+                && s.StartTime == preview.Game.StartTime)
+                ?? (preview.Game == null ? null
+                    : new JournalSnapshot(preview.Game.Pid,
+                        preview.Game.StartTime, preview.Game.Path,
+                        preview.Game.Name, preview.Game.SessionId,
+                        nameof(ProcessPriorityClass.Normal), 0, 0,
+                        nameof(EcoQoSState.UnknownSystemManaged),
+                        false));
             _active = new GamingJournal(_clock(), gameSnapshot,
                 snapshots, powerOriginal?.ToString(),
                 powerTarget?.ToString());
@@ -173,14 +192,14 @@ namespace Tempo.Services.Optimization.Gaming
 
             foreach (var change in applicable)
             {
-                var snap = snapshots.FirstOrDefault(s =>
-                    s.Pid == change.Identity.Pid
-                    && s.StartTime == change.Identity.StartTime);
-                if (snap == null) continue;
                 if (change.Rule.IsGame
                     && change.Rule.Action
                         == ProcessRuleAction.Normal)
                     continue; // marker only, never rewrites game
+                var snap = snapshots.FirstOrDefault(s =>
+                    s.Pid == change.Identity.Pid
+                    && s.StartTime == change.Identity.StartTime);
+                if (snap == null) continue;
                 bool ok;
                 string? error;
                 switch (change.Rule.Action)
