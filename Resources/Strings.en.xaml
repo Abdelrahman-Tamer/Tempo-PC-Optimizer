@@ -442,4 +442,21 @@
     <system:String x:Key="MaintenanceOn">Weekly scan reminder is on (scan only, never deletes).</system:String>
     <system:String x:Key="MaintenanceStale">Weekly scan task points to an old Tempo path. Re-enable to repair it.</system:String>
     <system:String x:Key="MaintenanceError">Maintenance task error</system:String>
+    <system:String x:Key="GamingTitle">Gaming Mode &amp; Process Priorities</system:String>
+    <system:String x:Key="GamingDesc">Quiet selected background apps during a game session and restore everything on stop. Rules match the exact exe path only. No FPS is guaranteed.</system:String>
+    <system:String x:Key="GamingPreview">Preview</system:String>
+    <system:String x:Key="GamingStart">Start session</system:String>
+    <system:String x:Key="GamingStop">Stop &amp; restore</system:String>
+    <system:String x:Key="GamingRulePathHint">Full .exe path, e.g. C:\Games\game.exe</system:String>
+    <system:String x:Key="GamingAddGame">Add game</system:String>
+    <system:String x:Key="GamingAddGameAbove">Add game + AboveNormal</system:String>
+    <system:String x:Key="GamingAddQuiet">Add quiet background app</system:String>
+    <system:String x:Key="GamingPowerOption">High Performance power plan (AC only)</system:String>
+    <system:String x:Key="GamingTrimOption">Memory Trim once at start</system:String>
+    <system:String x:Key="GamingAutoOption">Auto-detect game (exact path)</system:String>
+    <system:String x:Key="GamingSettingsTitle">Game Mode / DVR / HAGS (read-only)</system:String>
+    <system:String x:Key="GamingRuleAdded">Rule saved by exact exe path.</system:String>
+    <system:String x:Key="GamingPreviewReady">Preview ready. Nothing changed yet.</system:String>
+    <system:String x:Key="GamingPreviewFirst">Preview first: exact diff before starting.</system:String>
+    <system:String x:Key="GamingAboveWarn">AboveNormal can starve audio/input on some systems. It applies only to this exact game and restores on stop. Continue?</system:String>
 </ResourceDictionary>

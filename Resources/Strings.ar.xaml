@@ -442,4 +442,21 @@
     <system:String x:Key="MaintenanceOn">تذكير الفحص الأسبوعي شغال (فحص بس، أبدًا حذف).</system:String>
     <system:String x:Key="MaintenanceStale">مهمة الفحص الأسبوعي بتشاور على مسار Tempo قديم. فعّلها تاني للإصلاح.</system:String>
     <system:String x:Key="MaintenanceError">خطأ في مهمة الصيانة</system:String>
+    <system:String x:Key="GamingTitle">وضع اللعب وأولويات العمليات</system:String>
+    <system:String x:Key="GamingDesc">هدّي تطبيقات خلفية مختارة أثناء جلسة اللعب واسترجع كل حاجة عند الإيقاف. القواعد بتطابق مسار exe الكامل بس. مفيش FPS مضمون.</system:String>
+    <system:String x:Key="GamingPreview">معاينة</system:String>
+    <system:String x:Key="GamingStart">ابدأ الجلسة</system:String>
+    <system:String x:Key="GamingStop">إيقاف واسترجاع</system:String>
+    <system:String x:Key="GamingRulePathHint">مسار exe الكامل، مثال C:\Games\game.exe</system:String>
+    <system:String x:Key="GamingAddGame">إضافة لعبة</system:String>
+    <system:String x:Key="GamingAddGameAbove">إضافة لعبة + AboveNormal</system:String>
+    <system:String x:Key="GamingAddQuiet">إضافة تطبيق خلفية للتهدئة</system:String>
+    <system:String x:Key="GamingPowerOption">خطة طاقة High Performance (شاحن بس)</system:String>
+    <system:String x:Key="GamingTrimOption">Memory Trim مرة عند البدء</system:String>
+    <system:String x:Key="GamingAutoOption">كشف تلقائي للعبة (مسار دقيق)</system:String>
+    <system:String x:Key="GamingSettingsTitle">Game Mode / DVR / HAGS (عرض فقط)</system:String>
+    <system:String x:Key="GamingRuleAdded">القاعدة اتحفظت بالمسار الدقيق.</system:String>
+    <system:String x:Key="GamingPreviewReady">المعاينة جاهزة. مفيش حاجة اتغيرت لسه.</system:String>
+    <system:String x:Key="GamingPreviewFirst">عاين الأول: فرق دقيق قبل البدء.</system:String>
+    <system:String x:Key="GamingAboveWarn">AboveNormal ممكن يخنق الصوت والإدخال على أجهزة معينة. بيطبق على اللعبة دي بالضبط وبيسترجع عند الإيقاف. أكمل؟</system:String>
 </ResourceDictionary>
