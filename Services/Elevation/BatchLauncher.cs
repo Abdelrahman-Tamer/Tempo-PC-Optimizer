@@ -339,14 +339,14 @@ namespace Tempo.Services.Elevation
                     switch (step.Status)
                     {
                         case BatchStepStatus.Applied:
-                            await scope.MarkAppliedAsync(step.ActionId,
+                            await scope!.MarkAppliedAsync(step.ActionId,
                                 step.TargetId,
                                 step.After ?? new StateValue.Missing(), ct)
                                 .ConfigureAwait(false);
                             break;
                         case BatchStepStatus.Failed:
                         case BatchStepStatus.Rejected:
-                            await scope.MarkFailedAsync(step.ActionId,
+                            await scope!.MarkFailedAsync(step.ActionId,
                                 step.TargetId,
                                 step.Error ?? step.ErrorCode
                                 ?? "Batch step failed.", ct)

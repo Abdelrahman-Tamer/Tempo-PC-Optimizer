@@ -240,25 +240,7 @@ namespace Tempo.Tests
                 };
             }
 
-            // Settings Tab (Startup Apps)
-            if (win.ListStartupRegularApps != null)
-            {
-                win.ListStartupRegularApps.ItemsSource = new List<StartupAppItem>
-                {
-                    new StartupAppItem { Name = "Steam Client Bootstrapper", Impact = StartupImpactLevel.High, IsEnabled = true, Location = "HKCU\\Run" },
-                    new StartupAppItem { Name = "Discord", Impact = StartupImpactLevel.High, IsEnabled = true, Location = "HKCU\\Run" },
-                    new StartupAppItem { Name = "Spotify", Impact = StartupImpactLevel.Medium, IsEnabled = true, Location = "HKCU\\Run" },
-                    new StartupAppItem { Name = "Telegram Desktop", Impact = StartupImpactLevel.Medium, IsEnabled = true, Location = "HKCU\\Run" },
-                    new StartupAppItem { Name = "Microsoft OneDrive", Impact = StartupImpactLevel.Low, IsEnabled = true, Location = "HKCU\\Run" },
-                };
-            }
-            if (win.ListStartupSecurityApps != null)
-            {
-                win.ListStartupSecurityApps.ItemsSource = new List<StartupAppItem>
-                {
-                    new StartupAppItem { Name = "Windows Security notification icon", Impact = StartupImpactLevel.Low, IsEnabled = true, Location = "HKLM\\Run", IsSystemManaged = true }
-                };
-            }
+            // Startup Apps: replaced by BootInspectorView (Slice 3).
 
             // Companion Bar Telemetry
             if (win.BarCpuTextH != null) win.BarCpuTextH.Text = "14%";
