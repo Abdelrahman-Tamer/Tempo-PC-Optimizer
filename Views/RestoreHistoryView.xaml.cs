@@ -26,14 +26,14 @@ namespace Tempo.Views
                     }
                     catch (Exception)
                     {
-                        TxtHistoryEmpty.Visibility = Visibility.Visible;
+                        HistoryEmptyBanner.Visibility = Visibility.Visible;
                     }
                 }
             };
         }
 
         private void UpdateEmptyState()
-            => TxtHistoryEmpty.Visibility = _viewModel.IsEmpty
+            => HistoryEmptyBanner.Visibility = _viewModel.IsEmpty
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 

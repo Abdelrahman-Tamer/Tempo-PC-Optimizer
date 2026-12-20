@@ -214,7 +214,7 @@
     <system:String x:Key="TxtBrowserDetailsCleaned">Browser cache cleaned</system:String>
     <system:String x:Key="TxtDevDetailsCleaned">Developer cache cleaned</system:String>
     <system:String x:Key="RestoreHistoryTitle">Restore History</system:String>
-    <system:String x:Key="RestoreHistoryDesc">Every optimization change is recorded with its original state. Restore any change with one click.</system:String>
+    <system:String x:Key="RestoreHistoryDesc">Every change is recorded. Restore it with one click.</system:String>
     <system:String x:Key="RestoreHistoryEmpty">No recorded changes yet.</system:String>
     <system:String x:Key="RestoreHistoryRefresh">Refresh</system:String>
     <system:String x:Key="RestoreHistoryRollback">Restore</system:String>
@@ -312,7 +312,7 @@
     <system:String x:Key="CleanerCatMinidump">Minidump (Admin, older than 24h)</system:String>
     <system:String x:Key="CleanerCatDism">DISM component cleanup (Admin, analyze first, slow)</system:String>
     <system:String x:Key="PrivacyTitle">Privacy &amp; Tweaks</system:String>
-    <system:String x:Key="PrivacyDesc">Eight honest switches, read from this device. Preview the exact diff first; every change is recorded and can be restored. Policy set by your organization is read-only and never overwritten.</system:String>
+    <system:String x:Key="PrivacyDesc">Preview the exact diff first. Policy set by your organization stays read-only.</system:String>
     <system:String x:Key="PrivacyPreview">Preview</system:String>
     <system:String x:Key="PrivacyApply">Apply selected</system:String>
     <system:String x:Key="PrivacyPreviewFirst">Preview first: nothing changes without an exact diff.</system:String>
@@ -353,7 +353,7 @@
     <system:String x:Key="PrivacyTweakVisualTitle">Reduce visual effects</system:String>
     <system:String x:Key="PrivacyTweakVisualDesc">Transparency and window/taskbar animation off. Font smoothing and thumbnails are preserved and never written. Sign-out or Explorer restart may be needed.</system:String>
     <system:String x:Key="ServicesTitle">Services, Debloater &amp; Profiles</system:String>
-    <system:String x:Key="ServicesDesc">Safe services are set to Manual only (never disabled, never stopped while running; effective after restart). Profiles are presets over live state — preview the exact diff and deselect anything. Debloat removal is irreversible.</system:String>
+    <system:String x:Key="ServicesDesc">Manual only — never disabled or stopped. Preview the exact diff; debloat removal is irreversible.</system:String>
     <system:String x:Key="ServicesPreview">Preview</system:String>
     <system:String x:Key="ServicesApply">Apply selected</system:String>
     <system:String x:Key="ServicesPreviewFirst">Preview first: nothing changes without an exact diff.</system:String>
@@ -546,4 +546,9 @@
     <system:String x:Key="CleanerCleanedInline">✓ Space reclaimed</system:String>
     <system:String x:Key="CleanerWorking">Working…</system:String>
     <system:String x:Key="CleanerSelectedFormat">{0} selected</system:String>
+    <system:String x:Key="ProtectionHubDesc">Privacy, safe services, and one-click restore — every change recorded.</system:String>
+    <system:String x:Key="ProtectionPrivacyDesc">Eight honest switches, previewed before anything changes.</system:String>
+    <system:String x:Key="ProtectionServicesDesc">Safe services, profiles, and debloater. Manual only, never disabled.</system:String>
+    <system:String x:Key="ProtectionRestoreDesc">Undo recorded changes back to their original state.</system:String>
+    <system:String x:Key="PrivacyPolicyBadge">Policy</system:String>
 </ResourceDictionary>
