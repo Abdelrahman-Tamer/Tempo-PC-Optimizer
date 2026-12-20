@@ -295,4 +295,27 @@
     <system:String x:Key="HomeSmartCareCompletedFormat">Boosted: {0} RAM &amp; {1} temp freed</system:String>
     <system:String x:Key="HomeSmartCareCancelledToast">Preview cancelled — zero changes made.</system:String>
     <system:String x:Key="HomeQuickActionsCount4">4</system:String>
+
+    <!-- Clean Page & Boot/Startup v3 (T6) -->
+    <system:String x:Key="CleanSubCleaner">Smart Cleaner</system:String>
+    <system:String x:Key="CleanSubBoot">Boot &amp; Startup</system:String>
+    <system:String x:Key="CleanRestoreGuardTitle">Restore Point Guard</system:String>
+    <system:String x:Key="CleanRestoreGuardDesc">Auto-create Windows Restore Point before system edits.</system:String>
+    <system:String x:Key="CleanCreateRpBtn">Create</system:String>
+    <system:String x:Key="CleanSmartCleanerTitle">Smart Cleaner</system:String>
+    <system:String x:Key="CleanPortableNotice">Portable mode: System temp, Windows Update cache, DISM, Restore Point, Boot Measure, and machine-wide startup changes are disabled (zero UAC).</system:String>
+    <system:String x:Key="CleanDisabledPortable">Disabled in Portable mode (Admin required)</system:String>
+    <system:String x:Key="CleanWuTitle">Windows Update Cache</system:String>
+    <system:String x:Key="CleanWuDefaultDesc">Old SoftwareDistribution download packages</system:String>
+    <system:String x:Key="CleanBadgeSafeAdmin">Safe • Admin</system:String>
+    <system:String x:Key="CleanDismTitle">DISM Component Cleanup</system:String>
+    <system:String x:Key="CleanBadgeConfirmAdmin">Confirm • Admin</system:String>
+    <system:String x:Key="CleanDismAnalyzeFirst">Run Analyze first to inspect superseded WinSxS components safely</system:String>
+    <system:String x:Key="CleanDismAnalyzeBtn">Analyze</system:String>
+    <system:String x:Key="CleanDismCleanBtn">Clean</system:String>
+    <system:String x:Key="CleanStartupToggleTitle">Startup Item Toggle</system:String>
+    <system:String x:Key="CleanRestoreAllStartupBtn">Restore All</system:String>
+    <system:String x:Key="CleanUndoLastStartupBtn">Undo Last</system:String>
+    <system:String x:Key="SettingsBootManagerDesc">Inspect BIOS/boot timing, startup sources, and rollback ledger</system:String>
+    <system:String x:Key="SettingsOpenBootManagerBtn">Manager →</system:String>
 </ResourceDictionary>

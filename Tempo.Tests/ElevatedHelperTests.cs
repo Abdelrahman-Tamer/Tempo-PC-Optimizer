@@ -280,5 +280,49 @@ namespace Tempo.Tests
                 try { Directory.Delete(junction, recursive: false); } catch { }
             }
         }
+
+        [Fact]
+        public void ProductionBatchHandlers_CoverCleanBootAndRestoreActions_AndRejectResetBase()
+        {
+            var handlers = ProductionBatchHandlers.CreateRegistry(new NoOpRestorePointService());
+            Assert.True(handlers.ContainsKey(BatchActionAllowlist.RestorePointActionId));
+            Assert.True(handlers.ContainsKey(BatchActionAllowlist.CleanSystemPurgeActionId));
+            Assert.True(handlers.ContainsKey(BatchActionAllowlist.CleanDismActionId));
+            Assert.True(handlers.ContainsKey(BatchActionAllowlist.BootRunApprovedActionId));
+            Assert.True(handlers.ContainsKey(BatchActionAllowlist.BootStartupFolderActionId));
+            Assert.True(handlers.ContainsKey(BatchActionAllowlist.BootScheduledTaskActionId));
+
+            var resetBasePlan = new BatchPlan(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow.AddMinutes(2),
+                false,
+                "TxDismTest",
+                new[]
+                {
+                    new BatchStep(
+                        "s1",
+                        BatchActionAllowlist.CleanDismActionId,
+                        "clean:dism-resetbase",
+                        new StateValue.Missing(),
+                        new Dictionary<string, JsonElement>
+                        {
+                            ["mode"] = JsonDocument.Parse("\"/ResetBase\"").RootElement.Clone()
+                        })
+                });
+            string sha = BatchPlanStore.WritePlan(resetBasePlan, _root);
+            int exit = BatchElevatedRunner.Run(resetBasePlan.PlanId, sha, new BatchRunnerOptions(
+                _root, ApplyAcl: false, Handlers: handlers));
+            Assert.Equal(BatchElevatedRunner.ExitPlanRejected, exit);
+        }
+
+        private sealed class NoOpRestorePointService : IRestorePointService
+        {
+            public RestorePointOutcome TryBegin(string description)
+                => new(RestorePointStatus.CreatedOrRecent, 1);
+
+            public void TryEnd(long sequenceNumber) { }
+        }
     }
 }

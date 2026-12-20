@@ -89,15 +89,16 @@
                                        VerticalAlignment="Center"/>
                         </DockPanel>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0" VerticalAlignment="Center">
-                            <Ellipse Width="5" Height="5" Fill="{Binding StatusDotBrush}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding StatusDotBrush}" FontSize="9.5" FontWeight="SemiBold" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                            <Border Background="{Binding ImpactBadgeBg}" CornerRadius="4" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <WrapPanel Margin="0,3,0,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,6,2" VerticalAlignment="Center">
+                                <Ellipse Width="5" Height="5" Fill="{Binding StatusDotBrush}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding StatusDotBrush}" FontSize="9.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Border Background="{Binding ImpactBadgeBg}" CornerRadius="4" Padding="5,1" Margin="0,0,6,2" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding ImpactLabel}" Foreground="{Binding ImpactBadgeFg}" FontSize="9" FontWeight="SemiBold"/>
                             </Border>
-                            <TextBlock Text="•" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding LocationFriendly}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                        </StackPanel>
+                            <TextBlock Text="{Binding LocationFriendly}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" VerticalAlignment="Center"/>
+                        </WrapPanel>
                     </StackPanel>
 
                     <!-- Column 2: Action Button -->
@@ -106,6 +107,7 @@
                             Height="27"
                             Style="{StaticResource TempoSecondaryButton}"
                             Content="{Binding ActionText}"
+                            IsEnabled="{Binding CanToggle}"
                             Click="BtnDisableStartupApp_Click"
                             VerticalAlignment="Center"/>
                 </Grid>
@@ -603,123 +605,387 @@
                             </StackPanel>
 
                             <!-- ============================================== -->
-                            <!-- 2. CLEAN / OPTIMIZE                            -->
+                            <!-- 2. CLEAN & BOOT MANAGER (V3 TASK 6)            -->
                             <!-- ============================================== -->
                             <StackPanel x:Name="PanelOptimize" Visibility="Collapsed">
-                                <Border Style="{StaticResource TempoCard}" Margin="0,0,0,10">
+                                <!-- Segmented Sub-Tab Strip: Smart Cleaner | Boot & Startup -->
+                                <Border Style="{StaticResource TempoSubTabBar}" Margin="0,0,0,10">
+                                    <UniformGrid Columns="2">
+                                        <RadioButton x:Name="SubTabCleanCleaner"
+                                                     Style="{StaticResource TempoSubTabButton}"
+                                                     Content="{DynamicResource CleanSubCleaner}"
+                                                     GroupName="CleanSubTabs"
+                                                     IsChecked="True"
+                                                     Tag="Cleaner"
+                                                     Click="CleanSubTab_Click"/>
+                                        <RadioButton x:Name="SubTabCleanBoot"
+                                                     Style="{StaticResource TempoSubTabButton}"
+                                                     GroupName="CleanSubTabs"
+                                                     Tag="Boot"
+                                                     Click="CleanSubTab_Click">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource CleanSubBoot}" VerticalAlignment="Center"/>
+                                                <Border Style="{StaticResource SafetyBadgeNew}" Margin="6,0,0,0">
+                                                    <TextBlock Text="{DynamicResource BadgeNewText}" Style="{StaticResource SafetyBadgeNewText}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </RadioButton>
+                                    </UniformGrid>
+                                </Border>
+
+                                <!-- Portable Fail-Closed Notice -->
+                                <Border x:Name="BannerCleanPortableNotice"
+                                        Style="{StaticResource TempoAlertBannerAmber}"
+                                        Visibility="Collapsed"
+                                        Margin="0,0,0,10">
+                                    <TextBlock x:Name="TxtCleanPortableNotice"
+                                               Text="{DynamicResource CleanPortableNotice}"
+                                               Foreground="{DynamicResource AmberBrush}"
+                                               FontSize="10.5"
+                                               TextWrapping="Wrap"/>
+                                </Border>
+
+                                <!-- Restore Point Guard (3px Start Accent) -->
+                                <Border Style="{StaticResource TempoAlertBanner}" Margin="0,0,0,10">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TxtScanCenter}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold"/>
-                                            <TextBlock x:Name="TxtScanSummary" Text="{DynamicResource TxtScanSummaryDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <Border Grid.Column="0"
+                                                Width="26" Height="26"
+                                                CornerRadius="6"
+                                                Background="{DynamicResource PrimarySoftBrush}"
+                                                Margin="0,0,9,0"
+                                                VerticalAlignment="Center">
+                                            <Path FlowDirection="LeftToRight"
+                                                  Data="M12,1 L3,5 L3,11 C3,16.55 6.84,21.74 12,23 C17.16,21.74 21,16.55 21,11 L21,5 L12,1 Z"
+                                                  Fill="{DynamicResource PrimaryTextBrush}"
+                                                  Width="12" Height="13"
+                                                  Stretch="Uniform"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <WrapPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource CleanRestoreGuardTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <Border Style="{StaticResource SafetyBadgeNew}" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource BadgeNewText}" Style="{StaticResource SafetyBadgeNewText}"/>
+                                                </Border>
+                                            </WrapPanel>
+                                            <TextBlock Text="{DynamicResource CleanRestoreGuardDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         </StackPanel>
-                                        <Button Grid.Column="1" x:Name="BtnScanAll" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BtnScanAllText}" Click="BtnScanAll_Click"/>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button x:Name="BtnCreateRestorePoint"
+                                                    Style="{StaticResource TempoSecondaryButton}"
+                                                    MinWidth="58"
+                                                    Height="27"
+                                                    Padding="8,4"
+                                                    Content="{DynamicResource CleanCreateRpBtn}"
+                                                    Click="BtnCreateRestorePoint_Click"
+                                                    Margin="0,0,6,0"/>
+                                            <CheckBox x:Name="ChkAutoRestorePoint"
+                                                      Style="{StaticResource TempoToggleSwitch}"
+                                                      IsChecked="True"
+                                                      Click="ChkAutoRestorePoint_Click"
+                                                      VerticalAlignment="Center"/>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
 
-                                <!-- Module 1: Temp & System Cache -->
-                                <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TileTempTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-                                            <DockPanel Margin="0,4,0,0" LastChildFill="True">
-                                                <Border DockPanel.Dock="Left" Style="{StaticResource SafetyBadgeSafe}" Margin="0,0,6,0">
-                                                    <TextBlock Text="{DynamicResource TxtTempCleanFast}" Style="{StaticResource SafetyBadgeSafeText}"/>
-                                                </Border>
-                                                <TextBlock x:Name="TxtTempDetails" Text="{DynamicResource TxtTempDetailsDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                            </DockPanel>
-                                            <CheckBox x:Name="ChkSensitiveOptIn" Style="{StaticResource ThemedCheckBox}" Content="{DynamicResource ChkSensitiveSystemClean}" FontSize="10.5" Margin="0,7,0,0"/>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BtnCleanSafe}" Click="BtnQuickClean_Click"/>
-                                    </Grid>
-                                </Border>
+                                <!-- Subpane 1: Smart Cleaner -->
+                                <StackPanel x:Name="SubPaneCleanCleaner" Visibility="Visible">
+                                    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,9">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource CleanSmartCleanerTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <Border Style="{StaticResource SafetyBadgeNew}" VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource BadgeNewText}" Style="{StaticResource SafetyBadgeNewText}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <TextBlock x:Name="TxtScanSummary" Text="{DynamicResource TxtScanSummaryDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" x:Name="BtnScanAll" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BtnScanAllText}" controls:ButtonProgress.IsRunning="False" controls:ButtonProgress.IsSuccess="False" Click="BtnScanAll_Click"/>
+                                        </Grid>
+                                    </Border>
 
-                                <!-- Module 2: Recycle Bin -->
-                                <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TileRecycleTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-                                            <DockPanel Margin="0,4,0,0" LastChildFill="True">
-                                                <Border DockPanel.Dock="Left" Style="{StaticResource SafetyBadgePermanentDelete}" Margin="0,0,6,0">
-                                                    <TextBlock Text="{DynamicResource TxtRecycleWarn}" Style="{StaticResource SafetyBadgeAmberText}"/>
-                                                </Border>
-                                                <TextBlock x:Name="TxtRecycleBinDetails" Text="{DynamicResource TxtZeroItemsPlaceholder}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                            </DockPanel>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource TempoAmberButton}" Content="{DynamicResource TxtPurge}" Click="BtnEmptyRecycleBin_Click"/>
-                                    </Grid>
-                                </Border>
+                                    <!-- 1. Temporary Files -->
+                                    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{DynamicResource TileTempTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <WrapPanel Margin="0,4,0,0">
+                                                    <Border Style="{StaticResource SafetyBadgeSafe}" Margin="0,0,6,2">
+                                                        <TextBlock Text="{DynamicResource TxtTempCleanFast}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="TxtTempDetails" Text="{DynamicResource TxtTempDetailsDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" x:Name="BtnCleanTemp" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BtnCleanSafe}" Click="BtnQuickClean_Click"/>
+                                        </Grid>
+                                    </Border>
 
-                                <!-- Module 3: Browser Cache -->
-                                <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TileBrowserTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-                                            <DockPanel Margin="0,4,0,0" LastChildFill="True">
-                                                <Border DockPanel.Dock="Left" Style="{StaticResource SafetyBadgeCloseBrowserFirst}" Margin="0,0,6,0">
-                                                    <TextBlock Text="{DynamicResource TxtBrowserWarn}" Style="{StaticResource SafetyBadgeAmberText}"/>
-                                                </Border>
-                                                <TextBlock x:Name="TxtBrowserDetails" Text="{DynamicResource TxtBrowserDetailsDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                            </DockPanel>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource TempoAmberButton}" Content="{DynamicResource TxtPurge}" Click="BtnBrowserClean_Click"/>
-                                    </Grid>
-                                </Border>
+                                    <!-- 2. Windows Update Cache -->
+                                    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource CleanWuTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <Border Style="{StaticResource SafetyBadgeNew}" VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource BadgeNewText}" Style="{StaticResource SafetyBadgeNewText}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <WrapPanel Margin="0,4,0,0">
+                                                    <Border Style="{StaticResource SafetyBadgeRequiresConfirmation}" Margin="0,0,6,2">
+                                                        <TextBlock Text="{DynamicResource CleanBadgeSafeAdmin}" Style="{StaticResource SafetyBadgeAmberText}"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="TxtWuDetails" Text="{DynamicResource CleanWuDefaultDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" x:Name="BtnCleanWu" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BtnCleanSafe}" Click="BtnCleanWu_Click"/>
+                                        </Grid>
+                                    </Border>
 
-                                <!-- Module 4: Developer Caches -->
-                                <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TileDevTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-                                            <DockPanel Margin="0,4,0,0" LastChildFill="True">
-                                                <Border DockPanel.Dock="Left" Style="{StaticResource SafetyBadgeRequiresConfirmation}" Margin="0,0,6,0">
-                                                    <TextBlock Text="{DynamicResource TxtDevWarn}" Style="{StaticResource SafetyBadgeAmberText}"/>
-                                                </Border>
-                                                <TextBlock x:Name="TxtDevDetails" Text="{DynamicResource TxtDevDetailsDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                            </DockPanel>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource TempoAmberButton}" Content="{DynamicResource TxtPurge}" Click="BtnDevClean_Click"/>
-                                    </Grid>
-                                </Border>
+                                    <!-- 3. Browser Cache -->
+                                    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{DynamicResource TileBrowserTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <WrapPanel Margin="0,4,0,0">
+                                                    <Border Style="{StaticResource SafetyBadgeCloseBrowserFirst}" Margin="0,0,6,2">
+                                                        <TextBlock Text="{DynamicResource TxtBrowserWarn}" Style="{StaticResource SafetyBadgeAmberText}"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="TxtBrowserDetails" Text="{DynamicResource TxtBrowserDetailsDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" x:Name="BtnCleanBrowser" Style="{StaticResource TempoAmberButton}" Content="{DynamicResource TxtPurge}" Click="BtnBrowserClean_Click"/>
+                                        </Grid>
+                                    </Border>
 
-                                <!-- Module 5: Optimize RAM -->
-                                <Border Style="{StaticResource TempoCard}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{DynamicResource TileWorkingSetTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-                                            <DockPanel Margin="0,4,0,0" LastChildFill="True">
-                                                <Border DockPanel.Dock="Left" Style="{StaticResource SafetyBadgeSafe}" Margin="0,0,6,0">
-                                                    <TextBlock Text="{DynamicResource TxtWorkingSetSafe}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                    <!-- 4. Recycle Bin -->
+                                    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{DynamicResource TileRecycleTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <WrapPanel Margin="0,4,0,0">
+                                                    <Border Style="{StaticResource SafetyBadgePermanentDelete}" Margin="0,0,6,2">
+                                                        <TextBlock Text="{DynamicResource TxtRecycleWarn}" Style="{StaticResource SafetyBadgeAmberText}"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="TxtRecycleBinDetails" Text="{DynamicResource TxtZeroItemsPlaceholder}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" x:Name="BtnEmptyRecycleBin" Style="{StaticResource TempoAmberButton}" Content="{DynamicResource TxtPurge}" Click="BtnEmptyRecycleBin_Click"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- 5. Developer Caches -->
+                                    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{DynamicResource TileDevTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <WrapPanel Margin="0,4,0,0">
+                                                    <Border Style="{StaticResource SafetyBadgeRequiresConfirmation}" Margin="0,0,6,2">
+                                                        <TextBlock Text="{DynamicResource TxtDevWarn}" Style="{StaticResource SafetyBadgeAmberText}"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="TxtDevDetails" Text="{DynamicResource TxtDevDetailsDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" x:Name="BtnCleanDev" Style="{StaticResource TempoAmberButton}" Content="{DynamicResource TxtPurge}" Click="BtnDevClean_Click"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- 6. DISM Component Cleanup (Analyze -> Clean, never /ResetBase) -->
+                                    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource CleanDismTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <Border Style="{StaticResource SafetyBadgeNew}" VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource BadgeNewText}" Style="{StaticResource SafetyBadgeNewText}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <WrapPanel Margin="0,4,0,0">
+                                                    <Border Style="{StaticResource SafetyBadgeRequiresConfirmation}" Margin="0,0,6,2">
+                                                        <TextBlock Text="{DynamicResource CleanBadgeConfirmAdmin}" Style="{StaticResource SafetyBadgeAmberText}"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="TxtDismDetails" Text="{DynamicResource CleanDismAnalyzeFirst}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Vertical" VerticalAlignment="Center">
+                                                <Button x:Name="BtnDismAnalyze" Style="{StaticResource TempoSecondaryButton}" MinWidth="68" Height="26" Padding="8,3" Content="{DynamicResource CleanDismAnalyzeBtn}" Click="BtnDismAnalyze_Click" Margin="0,0,0,4"/>
+                                                <Button x:Name="BtnDismClean" Style="{StaticResource TempoAmberButton}" MinWidth="68" Height="26" Padding="8,3" Content="{DynamicResource CleanDismCleanBtn}" IsEnabled="False" Click="BtnDismClean_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- 7. Optimize RAM -->
+                                    <Border Style="{StaticResource TempoCard}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{DynamicResource TileWorkingSetTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <WrapPanel Margin="0,4,0,0">
+                                                    <Border Style="{StaticResource SafetyBadgeSafe}" Margin="0,0,6,2">
+                                                        <TextBlock Text="{DynamicResource TxtWorkingSetSafe}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="TxtRamBoostDetails" Text="{DynamicResource TxtWorkingSetDetailsDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" x:Name="BtnCleanOptimizeRam" Style="{StaticResource TempoPrimaryButton}" MinHeight="30" Padding="12,4" Content="{DynamicResource BtnHeroOptimizeMini}" controls:ButtonProgress.IsRunning="False" controls:ButtonProgress.IsSuccess="False" Click="BtnCleanOptimizeRam_Click"/>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Subpane 2: Boot & Startup Manager -->
+                                <StackPanel x:Name="SubPaneCleanBoot" Visibility="Collapsed">
+                                    <!-- Boot Inspector Card -->
+                                    <Border x:Name="BorderBootPerformance" Style="{StaticResource TempoCard}" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Grid.Column="0" FlowDirection="LeftToRight" Data="M13,2 L4,14 L11,14 L9,22 L20,10 L13,10 Z" Fill="{DynamicResource PrimaryTextBrush}" Width="12" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{DynamicResource CardBootPerformanceTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                <Border Grid.Column="2" x:Name="BadgeBootRating" Style="{StaticResource SafetyBadgeSafe}" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="TxtBootRating" Text="{DynamicResource BootNA}" Style="{StaticResource SafetyBadgeSafeText}"/>
                                                 </Border>
-                                                <TextBlock Text="{DynamicResource TxtWorkingSetDetailsDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                            </DockPanel>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="6"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="6"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0" Style="{StaticResource TempoStatBox}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{DynamicResource TxtBiosTimeLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock x:Name="TxtBiosTimeVal" Text="--" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" Margin="0,2,0,0" FontFamily="{StaticResource MonoFont}"/>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <Border Grid.Column="2" Style="{StaticResource TempoStatBox}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{DynamicResource BootLastDuration}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock x:Name="TxtTotalBootVal" Text="--" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" Margin="0,2,0,0" FontFamily="{StaticResource MonoFont}"/>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <Border Grid.Column="4" Style="{StaticResource TempoStatBox}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{DynamicResource TxtActiveImpactLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock x:Name="TxtAppsDelayVal" Text="--" Foreground="{DynamicResource AmberBrush}" FontSize="13.5" FontWeight="Bold" Margin="0,2,0,0" FontFamily="{StaticResource MonoFont}"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" x:Name="TxtBootAt" Text="--" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                <TextBlock Grid.Column="1" x:Name="TxtBootUptime" Text="--" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center"/>
+                                            </Grid>
+
+                                            <StackPanel Margin="0,0,0,8">
+                                                <Button x:Name="BtnMeasureBoot" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BootMeasureBtn}" Click="BtnMeasureBoot_Click" Padding="12,5" HorizontalAlignment="Left" Margin="0,0,0,4"/>
+                                                <TextBlock Text="{DynamicResource BootNeedsAdmin}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" TextWrapping="Wrap"/>
+                                            </StackPanel>
+
+                                            <Border Style="{StaticResource TempoAlertBanner}">
+                                                <TextBlock x:Name="TxtBootTip" Text="{DynamicResource TxtBootTipDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap"/>
+                                            </Border>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BtnHeroOptimizeMini}" Click="BtnHeroOptimize_Click"/>
-                                    </Grid>
-                                </Border>
+                                    </Border>
+
+                                    <!-- Startup Undo / Rollback Bar -->
+                                    <Border x:Name="PanelStartupUndo" Style="{StaticResource TempoInsetBox}" Visibility="Collapsed" Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" x:Name="TxtStartupUndoSummary" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Button Grid.Column="1" x:Name="BtnUndoStartupLast" Style="{StaticResource TempoSecondaryButton}" MinWidth="62" Height="26" Padding="8,3" Content="{DynamicResource CleanUndoLastStartupBtn}" Click="BtnUndoStartupLast_Click" Margin="0,0,6,0"/>
+                                            <Button Grid.Column="2" x:Name="BtnRestoreAllStartup" Style="{StaticResource TempoAmberButton}" MinWidth="68" Height="26" Padding="8,3" Content="{DynamicResource CleanRestoreAllStartupBtn}" Click="BtnRestoreAllStartup_Click"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Startup Security / RedList Protected Apps -->
+                                    <Border x:Name="BorderStartupSecurityApps" Style="{StaticResource TempoCard}" BorderBrush="{DynamicResource AmberBorderBrush}" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{DynamicResource SettingsStartupSecurityGroup}" Foreground="{DynamicResource AmberBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                <Border Grid.Column="1" Style="{StaticResource SafetyBadgeAmber}">
+                                                    <TextBlock x:Name="TxtSecurityAppsCount" Text="0" Style="{StaticResource SafetyBadgeAmberText}" FontFamily="{StaticResource MonoFont}"/>
+                                                </Border>
+                                            </Grid>
+                                            <ItemsControl x:Name="ListStartupSecurityApps" ItemTemplate="{StaticResource StartupAppItemTemplate}"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Startup Regular Apps, Folders & Scheduled Tasks -->
+                                    <Border x:Name="BorderStartupRegularApps" Style="{StaticResource TempoCard}">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{DynamicResource SettingsStartupRegularGroup}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
+                                                <Border Grid.Column="1" Style="{StaticResource SafetyBadgeNeutral}" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="TxtRegularAppsCount" Text="0" Style="{StaticResource SafetyBadgeNeutralText}" FontFamily="{StaticResource MonoFont}"/>
+                                                </Border>
+                                                <Button Grid.Column="2" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BtnOpenWindowsStartup}" Click="BtnOpenStartupSettings_Click"/>
+                                            </Grid>
+                                            <ItemsControl x:Name="ListStartupRegularApps" ItemTemplate="{StaticResource StartupAppItemTemplate}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- ============================================== -->
@@ -1210,68 +1476,19 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- Boot Performance & Diagnostics Card -->
-                                <Border x:Name="BorderBootPerformance" Style="{StaticResource TempoCard}" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,10">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Path FlowDirection="LeftToRight" Data="M13,2 L4,14 L11,14 L9,22 L20,10 L13,10 Z" Fill="{DynamicResource PrimaryTextBrush}" Width="12" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{DynamicResource CardBootPerformanceTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                            <Border x:Name="BadgeBootRating" Style="{StaticResource SafetyBadgeSafe}" HorizontalAlignment="Right">
-                                                <TextBlock x:Name="TxtBootRating" Text="{DynamicResource BootNA}" Style="{StaticResource SafetyBadgeSafeText}"/>
-                                            </Border>
-                                        </Grid>
-
-                                        <Grid Margin="0,0,0,10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="6"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="6"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <Border Grid.Column="0" Style="{StaticResource TempoStatBox}">
-                                                <StackPanel>
-                                                    <TextBlock Text="{DynamicResource TxtBiosTimeLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock x:Name="TxtBiosTimeVal" Text="--" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" Margin="0,2,0,0" FontFamily="{StaticResource MonoFont}"/>
-                                                </StackPanel>
-                                            </Border>
-
-                                            <Border Grid.Column="2" Style="{StaticResource TempoStatBox}">
-                                                <StackPanel>
-                                                    <TextBlock Text="{DynamicResource BootLastDuration}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock x:Name="TxtTotalBootVal" Text="--" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" Margin="0,2,0,0" FontFamily="{StaticResource MonoFont}"/>
-                                                </StackPanel>
-                                            </Border>
-
-                                            <Border Grid.Column="4" Style="{StaticResource TempoStatBox}">
-                                                <StackPanel>
-                                                    <TextBlock Text="{DynamicResource TxtActiveImpactLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock x:Name="TxtAppsDelayVal" Text="--" Foreground="{DynamicResource AmberBrush}" FontSize="13.5" FontWeight="Bold" Margin="0,2,0,0" FontFamily="{StaticResource MonoFont}"/>
-                                                </StackPanel>
-                                            </Border>
-                                        </Grid>
-
-                                        <Grid Margin="0,0,0,10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="TxtBootAt" Text="--" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="1" x:Name="TxtBootUptime" Text="--" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                        </Grid>
-
-                                        <StackPanel Margin="0,0,0,10">
-                                            <Button x:Name="BtnMeasureBoot" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BootMeasureBtn}" Click="BtnMeasureBoot_Click" Padding="12,5" HorizontalAlignment="Left" Margin="0,0,0,5"/>
-                                            <TextBlock Text="{DynamicResource BootNeedsAdmin}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" TextWrapping="Wrap"/>
+                                <!-- Boot Performance & Startup Manager Link -->
+                                <Border Style="{StaticResource TempoCard}" Margin="0,0,0,10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                            <TextBlock Text="{DynamicResource CardBootPerformanceTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{DynamicResource SettingsBootManagerDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         </StackPanel>
-
-                                        <Border Style="{StaticResource TempoAlertBanner}">
-                                            <TextBlock x:Name="TxtBootTip" Text="{DynamicResource TxtBootTipDefault}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap"/>
-                                        </Border>
-                                    </StackPanel>
+                                        <Button Grid.Column="1" Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource SettingsOpenBootManagerBtn}" Click="BtnOpenBootManager_Click"/>
+                                    </Grid>
                                 </Border>
 
                                 <!-- Start Tempo with Windows (Accessible ToggleSwitch) -->
@@ -1284,35 +1501,6 @@
                                             <TextBlock Text="{DynamicResource SettingsStartWithWindowsDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         </StackPanel>
                                     </CheckBox>
-                                </Border>
-
-                                <!-- Startup Security Apps -->
-                                <Border x:Name="BorderStartupSecurityApps" Style="{StaticResource TempoCard}" BorderBrush="{DynamicResource AmberBorderBrush}" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                            <TextBlock Text="{DynamicResource SettingsStartupSecurityGroup}" Foreground="{DynamicResource AmberBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                            <Border Style="{StaticResource SafetyBadgeAmber}" Margin="8,0,0,0">
-                                                <TextBlock x:Name="TxtSecurityAppsCount" Text="0" Style="{StaticResource SafetyBadgeAmberText}" FontFamily="{StaticResource MonoFont}"/>
-                                            </Border>
-                                        </StackPanel>
-                                        <ItemsControl x:Name="ListStartupSecurityApps" ItemTemplate="{StaticResource StartupAppItemTemplate}"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- Startup Regular Apps -->
-                                <Border x:Name="BorderStartupRegularApps" Style="{StaticResource TempoCard}" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,8">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource SettingsStartupRegularGroup}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                <Border Style="{StaticResource SafetyBadgeNeutral}" Margin="8,0,0,0">
-                                                    <TextBlock x:Name="TxtRegularAppsCount" Text="0" Style="{StaticResource SafetyBadgeNeutralText}" FontFamily="{StaticResource MonoFont}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <Button Style="{StaticResource TempoSecondaryButton}" Content="{DynamicResource BtnOpenWindowsStartup}" HorizontalAlignment="Right" Click="BtnOpenStartupSettings_Click"/>
-                                        </Grid>
-                                        <ItemsControl x:Name="ListStartupRegularApps" ItemTemplate="{StaticResource StartupAppItemTemplate}"/>
-                                    </StackPanel>
                                 </Border>
 
                                 <!-- Runtime & Elevation Status -->

@@ -28,6 +28,7 @@ using Tempo.Services.Optimization.Transactions;
 using Tempo.Services.Safety;
 using Tempo.Models;
 using Tempo.ViewModels;
+using Microsoft.Win32;
 
 // Disambiguate System.Windows.Forms types
 using TrayNotifyIcon = System.Windows.Forms.NotifyIcon;
@@ -162,8 +163,11 @@ namespace Tempo
 
         public MainShellViewModel ShellViewModel { get; } = new();
         public HomeViewModel HomeViewModel { get; private set; } = null!;
+        public CleanViewModel CleanViewModel { get; private set; } = null!;
         private readonly PreviewContractEngine _previewContractEngine = new();
         private readonly OptimizationTransactionEngine _transactionEngine = new();
+        private BatchElevationClient _batchElevationClient = null!;
+        private SystemRestorePointGuard _restorePointGuard = null!;
         private long _homeTempBytes;
         private int _homeTempItems;
         private int _homeStartupEnabledCount;
@@ -206,17 +210,40 @@ namespace Tempo
 
             _hardwareMonitor = new HardwareMonitorService();
             _cleanupService = new CleanupService();
+            _batchElevationClient = new BatchElevationClient(exePathOverride: App.GetOwnExePath());
+            _restorePointGuard = new SystemRestorePointGuard(App.GetOwnExePath());
+            foreach (var handler in StartupTransactionRollbackHandler.CreateAll(
+                         () => ShellViewModel.IsPortableMode,
+                         _batchElevationClient))
+            {
+                _transactionEngine.RegisterHandler(handler);
+            }
+
             HomeViewModel = new HomeViewModel(
                 _previewContractEngine,
                 new WindowHomeCleanupAdapter(this),
                 new OptimizationEngineHomeAdapter(_transactionEngine),
                 new WindowHomePreviewHost(this),
-                navigateToStartup: () => SelectTab("Clean"),
+                navigateToStartup: () =>
+                {
+                    SelectTab("Clean");
+                    SelectCleanSubTab("Boot");
+                },
                 navigateToHistory: () =>
                 {
                     SelectTab("Tune");
                     SelectTuneSubTab("History");
                 },
+                isPortableProvider: () => ShellViewModel.IsPortableMode,
+                toastCallback: (msg, warn) => ShowToast(msg, warn));
+
+            CleanViewModel = new CleanViewModel(
+                _previewContractEngine,
+                new WindowCleanOperationsAdapter(this),
+                new WindowRestorePointAdapter(this),
+                new WindowBootStartupAdapter(this),
+                new OptimizationEngineCleanAdapter(_transactionEngine),
+                new WindowCleanPreviewHost(this),
                 isPortableProvider: () => ShellViewModel.IsPortableMode,
                 toastCallback: (msg, warn) => ShowToast(msg, warn));
 
@@ -744,6 +771,42 @@ namespace Tempo
         public void TabNavSettings_Click(object sender, RoutedEventArgs e) => SelectTab("Settings");
         public void TabNavFeedback_Click(object sender, RoutedEventArgs e) => SelectTab("Feedback");
 
+        private void CleanSubTab_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton rb && rb.Tag is string sub)
+            {
+                SelectCleanSubTab(sub);
+            }
+        }
+
+        public void SelectCleanSubTab(string subTab)
+        {
+            ShellViewModel.SelectCleanSubTab(subTab);
+            CleanViewModel?.SelectSubTab(subTab);
+            string active = ShellViewModel.ActiveCleanSubTab;
+
+            if (SubPaneCleanCleaner != null)
+                SubPaneCleanCleaner.Visibility = active == "Cleaner" ? Visibility.Visible : Visibility.Collapsed;
+            if (SubPaneCleanBoot != null)
+                SubPaneCleanBoot.Visibility = active == "Boot" ? Visibility.Visible : Visibility.Collapsed;
+
+            if (SubTabCleanCleaner != null) SubTabCleanCleaner.IsChecked = active == "Cleaner";
+            if (SubTabCleanBoot != null) SubTabCleanBoot.IsChecked = active == "Boot";
+
+            MainContentScrollViewer?.ScrollToTop();
+
+            if (active == "Boot" && !IsShowcaseMode)
+            {
+                LoadStartupApps();
+            }
+        }
+
+        private void BtnOpenBootManager_Click(object sender, RoutedEventArgs e)
+        {
+            SelectTab("Clean");
+            SelectCleanSubTab("Boot");
+        }
+
         private void TuneSubTab_Click(object sender, RoutedEventArgs e)
         {
             if (sender is RadioButton rb && rb.Tag is string sub)
@@ -856,6 +919,8 @@ namespace Tempo
                     PanelOptimize.Visibility = Visibility.Visible;
                     IndOptimize.Visibility = Visibility.Visible;
                     IconNavOptimize.Fill = accent; TxtNavOptimize.Foreground = accent;
+                    SelectCleanSubTab(ShellViewModel.ActiveCleanSubTab);
+                    SyncCleanUiFromViewModel();
                     if (!IsShowcaseMode) LoadRecycleBinInfo();
                     break;
 
@@ -890,7 +955,10 @@ namespace Tempo
                     IconNavSettings.Fill = accent; TxtNavSettings.Foreground = accent;
                     UpdateSettingsActiveButtonVisuals();
                     UpdateRuntimeModeUi();
-                    if (!IsShowcaseMode) LoadStartupApps();
+                    if (ChkStartWithWindows != null && !IsShowcaseMode)
+                    {
+                        ChkStartWithWindows.IsChecked = HardwareMonitorService.IsRunAtStartupEnabled();
+                    }
                     break;
 
                 case "Feedback":
@@ -1233,127 +1301,132 @@ namespace Tempo
         {
             try
             {
-                var (apps, boot) = await Task.Run(() =>
-                {
-                    var startupApps = _hardwareMonitor.GetStartupApps();
-                    return (startupApps, _hardwareMonitor.GetBootPerformanceInfo(startupApps));
-                });
+                if (CleanViewModel == null)
+                    return;
+
+                await CleanViewModel.LoadBootAndStartupAsync();
+                if (_isClosed) return;
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                        var securityApps = apps.Where(a => a.IsSecurityApp)
-                            .OrderByDescending(a => a.IsEnabled)
-                            .ThenByDescending(a => a.Impact)
-                            .ThenBy(a => a.DisplayName)
-                            .ToList();
+                    if (_isClosed) return;
+                    SyncBootUiFromViewModel();
 
-                        var regularApps = apps.Where(a => !a.IsSecurityApp)
-                            .OrderByDescending(a => a.IsEnabled)
-                            .ThenByDescending(a => a.Impact)
-                            .ThenBy(a => a.DisplayName)
-                            .ToList();
+                    int enabledCount = CleanViewModel.StartupEntries.Count(a => a.IsEnabled);
+                    _homeStartupEnabledCount = enabledCount;
+                    HomeViewModel.ApplyCounters(new HomeQuickActionCounters(
+                        _homeTempBytes, _homeTempItems, _homeStartupEnabledCount,
+                        _homeRecycleBytes, _homeRecycleItems, HomeViewModel.HistoryTransactionCount));
 
-                        if (ListStartupSecurityApps != null) ListStartupSecurityApps.ItemsSource = securityApps;
-                        if (ListStartupRegularApps != null) ListStartupRegularApps.ItemsSource = regularApps;
+                    if (TxtRecStartupCount != null)
+                        TxtRecStartupCount.Text = HomeViewModel.StartupCountText;
 
-                        int enabledCount = apps.Count(a => a.IsEnabled);
-                        _homeStartupEnabledCount = enabledCount;
-                        HomeViewModel.ApplyCounters(new HomeQuickActionCounters(
-                            _homeTempBytes, _homeTempItems, _homeStartupEnabledCount,
-                            _homeRecycleBytes, _homeRecycleItems, HomeViewModel.HistoryTransactionCount));
-                        string countFormat = LocalizationManager.GetString(
-                            "StartupActiveCountFormat",
-                            LocalizationManager.CurrentLanguage == "ar" ? "{0} مفعّل" : "{0} Active");
-                        try
-                        {
-                            TxtRecStartupCount.Text = System.Text.RegularExpressions.Regex.IsMatch(countFormat, @"\{\s*1[\s,:]")
-                                ? string.Format(countFormat, enabledCount, boot.ActiveAppsDelaySeconds ?? 0)
-                                : string.Format(countFormat, enabledCount);
-                        }
-                        catch (FormatException)
-                        {
-                            TxtRecStartupCount.Text = string.Format(LocalizationManager.CurrentLanguage == "ar" ? "{0} مفعّل" : "{0} Active", enabledCount);
-                        }
-
-                        if (TxtSecurityAppsCount != null) TxtSecurityAppsCount.Text = $"{securityApps.Count(a => a.IsEnabled)}/{securityApps.Count}";
-                        if (TxtRegularAppsCount != null) TxtRegularAppsCount.Text = $"{regularApps.Count(a => a.IsEnabled)}/{regularApps.Count}";
-
-                        // Populate Boot Diagnostics Pod
-                        var fmtCulture = LocalizationManager.GetActiveFormattingCulture();
-                        if (TxtBiosTimeVal != null) TxtBiosTimeVal.Text = boot.BiosTimeSeconds.HasValue ? $"{boot.BiosTimeSeconds.Value.ToString("F1", CultureInfo.InvariantCulture)}s" : "--";
-                        if (TxtTotalBootVal != null) TxtTotalBootVal.Text = boot.MainPathBootSeconds.HasValue ? $"{boot.MainPathBootSeconds.Value.ToString("F1", CultureInfo.InvariantCulture)}s" : "--";
-                        if (TxtAppsDelayVal != null) TxtAppsDelayVal.Text = (boot.IsMeasured && boot.ActiveAppsDelaySeconds.HasValue) ? $"+{boot.ActiveAppsDelaySeconds.Value.ToString("F1", CultureInfo.InvariantCulture)}s" : "--";
-                        if (TxtBootAt != null) TxtBootAt.Text = boot.LastBootUpTime.HasValue ? string.Format(LocalizationManager.GetString("BootAtFormat", LocalizationManager.CurrentLanguage == "ar" ? "تم الإقلاع في {0}" : "Booted at {0}"), boot.LastBootUpTime.Value.ToString("g", fmtCulture)) : "--";
-                        if (TxtBootUptime != null) TxtBootUptime.Text = boot.Uptime.HasValue ? string.Format(LocalizationManager.GetString("BootUptimeFormat", LocalizationManager.CurrentLanguage == "ar" ? "وقت التشغيل: {0}" : "Uptime: {0}"), $"{(int)boot.Uptime.Value.TotalHours}h {boot.Uptime.Value.Minutes}m") : "--";
-
-                        if (boot.IsMeasured && !string.IsNullOrWhiteSpace(boot.RatingText))
-                        {
-                            if (boot.IsCacheStale)
-                            {
-                                if (TxtBootRating != null)
-                                {
-                                    TxtBootRating.Text = $"{boot.RatingText}*";
-                                    TxtBootRating.Foreground = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)); // AmberWarn
-                                }
-                                if (BadgeBootRating != null)
-                                {
-                                    BadgeBootRating.Background = new SolidColorBrush(Color.FromArgb(0x20, 0xF5, 0x9E, 0x0B));
-                                    BadgeBootRating.BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 0xF5, 0x9E, 0x0B));
-                                    BadgeBootRating.ToolTip = LocalizationManager.GetString("BootStaleWarning", LocalizationManager.CurrentLanguage == "ar" ? "القياس من جلسة إقلاع سابقة" : "Measurement is from a previous boot session");
-                                }
-                            }
-                            else
-                            {
-                                if (TxtBootRating != null)
-                                {
-                                    TxtBootRating.Text = boot.RatingText;
-                                    TxtBootRating.Foreground = (boot.Rating == "Slow")
-                                        ? new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)) // RedError
-                                        : (boot.Rating == "Moderate")
-                                            ? new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)) // AmberWarn
-                                            : new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)); // TealHealth
-                                }
-                                if (BadgeBootRating != null)
-                                {
-                                    Color ratingColor = (boot.Rating == "Slow")
-                                        ? Color.FromRgb(0xEF, 0x44, 0x44)
-                                        : (boot.Rating == "Moderate")
-                                            ? Color.FromRgb(0xF5, 0x9E, 0x0B)
-                                            : Color.FromRgb(0x10, 0xB9, 0x81);
-                                    BadgeBootRating.Background = new SolidColorBrush(Color.FromArgb(0x20, ratingColor.R, ratingColor.G, ratingColor.B));
-                                    BadgeBootRating.BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, ratingColor.R, ratingColor.G, ratingColor.B));
-                                    BadgeBootRating.ToolTip = LocalizationManager.GetString("BootMeasured", LocalizationManager.CurrentLanguage == "ar" ? "مقاس فعلياً" : "Measured");
-                                }
-                            }
-                        }
-                        else
-                        {
-                            if (TxtBootRating != null)
-                            {
-                                TxtBootRating.Text = LocalizationManager.GetString("BootNA", LocalizationManager.CurrentLanguage == "ar" ? "غير متوفر" : "N/A");
-                                TxtBootRating.Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)); // TextMuted
-                            }
-                            if (BadgeBootRating != null)
-                            {
-                                BadgeBootRating.Background = new SolidColorBrush(Color.FromArgb(0x20, 0x64, 0x74, 0x8B));
-                                BadgeBootRating.BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 0x64, 0x74, 0x8B));
-                                BadgeBootRating.ToolTip = null;
-                            }
-                        }
-
-                        if (TxtBootTip != null) TxtBootTip.Text = boot.Recommendation;
-
-                        // Initialize Start With Windows checkbox
-                        if (ChkStartWithWindows != null)
-                        {
-                            ChkStartWithWindows.IsChecked = HardwareMonitorService.IsRunAtStartupEnabled();
-                        }
+                    if (ChkStartWithWindows != null)
+                        ChkStartWithWindows.IsChecked = HardwareMonitorService.IsRunAtStartupEnabled();
                 });
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 LogError("LoadStartupApps", ex);
             }
+        }
+
+        private void SyncCleanUiFromViewModel()
+        {
+            if (CleanViewModel == null) return;
+
+            if (BannerCleanPortableNotice != null)
+                BannerCleanPortableNotice.Visibility = CleanViewModel.HasPortableNotice ? Visibility.Visible : Visibility.Collapsed;
+            if (TxtCleanPortableNotice != null && !string.IsNullOrWhiteSpace(CleanViewModel.PortableNoticeText))
+                TxtCleanPortableNotice.Text = CleanViewModel.PortableNoticeText;
+
+            if (BtnCreateRestorePoint != null)
+                BtnCreateRestorePoint.IsEnabled = CleanViewModel.CanCreateRestorePoint;
+            if (ChkAutoRestorePoint != null)
+            {
+                ChkAutoRestorePoint.IsEnabled = !CleanViewModel.IsPortableMode;
+                ChkAutoRestorePoint.IsChecked = CleanViewModel.IsRestorePointEnabled;
+            }
+            if (BtnCleanWu != null) BtnCleanWu.IsEnabled = CleanViewModel.CanCleanWindowsUpdate;
+            if (BtnDismAnalyze != null) BtnDismAnalyze.IsEnabled = CleanViewModel.CanAnalyzeDism;
+            if (BtnDismClean != null) BtnDismClean.IsEnabled = CleanViewModel.CanCleanDism;
+
+            if (!IsShowcaseMode)
+            {
+                if (TxtScanSummary != null) TxtScanSummary.Text = CleanViewModel.ScanSummaryText;
+                if (TxtTempDetails != null) TxtTempDetails.Text = CleanViewModel.TempDetailsText;
+                if (TxtWuDetails != null) TxtWuDetails.Text = CleanViewModel.WindowsUpdateDetailsText;
+                if (TxtBrowserDetails != null) TxtBrowserDetails.Text = CleanViewModel.BrowserDetailsText;
+                if (TxtRecycleBinDetails != null) TxtRecycleBinDetails.Text = CleanViewModel.RecycleBinDetailsText;
+                if (TxtDevDetails != null) TxtDevDetails.Text = CleanViewModel.DevCacheDetailsText;
+                if (TxtDismDetails != null) TxtDismDetails.Text = CleanViewModel.DismStatusText;
+                if (TxtRamBoostDetails != null) TxtRamBoostDetails.Text = CleanViewModel.RamBoostStatusText;
+            }
+        }
+
+        private void SyncBootUiFromViewModel()
+        {
+            if (CleanViewModel == null) return;
+
+            if (!IsShowcaseMode)
+            {
+                var securityApps = CleanViewModel.StartupEntries
+                    .Where(a => a.IsSecurityApp || a.IsLockedProtected)
+                    .ToList();
+                var regularApps = CleanViewModel.StartupEntries
+                    .Where(a => !a.IsSecurityApp && !a.IsLockedProtected)
+                    .ToList();
+
+                if (ListStartupSecurityApps != null) ListStartupSecurityApps.ItemsSource = securityApps;
+                if (ListStartupRegularApps != null) ListStartupRegularApps.ItemsSource = regularApps;
+                if (TxtSecurityAppsCount != null) TxtSecurityAppsCount.Text = $"{securityApps.Count(a => a.IsEnabled)}/{securityApps.Count}";
+                if (TxtRegularAppsCount != null) TxtRegularAppsCount.Text = $"{regularApps.Count(a => a.IsEnabled)}/{regularApps.Count}";
+
+                if (TxtBiosTimeVal != null) TxtBiosTimeVal.Text = CleanViewModel.BiosTimeText;
+                if (TxtTotalBootVal != null) TxtTotalBootVal.Text = CleanViewModel.BootDurationText;
+                if (TxtAppsDelayVal != null) TxtAppsDelayVal.Text = CleanViewModel.AppsDelayText;
+                if (TxtBootAt != null) TxtBootAt.Text = CleanViewModel.BootedAtText;
+                if (TxtBootUptime != null) TxtBootUptime.Text = CleanViewModel.UptimeText;
+                if (TxtBootTip != null) TxtBootTip.Text = CleanViewModel.BootRecommendationText;
+
+                if (TxtBootRating != null && BadgeBootRating != null)
+                {
+                    TxtBootRating.Text = CleanViewModel.BootRatingText;
+                    string fgKey = CleanViewModel.BootRatingSeverity switch
+                    {
+                        "Slow" => "RedBrush",
+                        "Moderate" => "AmberBrush",
+                        "Optimal" => "GreenBrush",
+                        _ => "TextMutedBrush"
+                    };
+                    string bgKey = CleanViewModel.BootRatingSeverity switch
+                    {
+                        "Slow" => "RedSoftBrush",
+                        "Moderate" => "AmberSoftBrush",
+                        "Optimal" => "GreenSoftBrush",
+                        _ => "InsetBackgroundBrush"
+                    };
+                    string borderKey = CleanViewModel.BootRatingSeverity switch
+                    {
+                        "Slow" => "RedBorderBrush",
+                        "Moderate" => "AmberBorderBrush",
+                        "Optimal" => "GreenBorderBrush",
+                        _ => "BorderDefaultBrush"
+                    };
+                    TxtBootRating.SetResourceReference(TextBlock.ForegroundProperty, fgKey);
+                    BadgeBootRating.SetResourceReference(Border.BackgroundProperty, bgKey);
+                    BadgeBootRating.SetResourceReference(Border.BorderBrushProperty, borderKey);
+                    BadgeBootRating.ToolTip = CleanViewModel.IsBootCacheStale
+                        ? LocalizationManager.GetString("BootStaleWarning", "Measurement is from a previous boot session")
+                        : null;
+                }
+            }
+
+            if (BtnMeasureBoot != null) BtnMeasureBoot.IsEnabled = CleanViewModel.CanMeasureBoot;
+            if (PanelStartupUndo != null)
+                PanelStartupUndo.Visibility = CleanViewModel.CanUndoStartup ? Visibility.Visible : Visibility.Collapsed;
+            if (TxtStartupUndoSummary != null)
+                TxtStartupUndoSummary.Text = CleanViewModel.UndoStartupSummaryText;
         }
 
         private async void LoadStorageDrivesFast()
@@ -1480,126 +1553,128 @@ namespace Tempo
         {
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
-
-            bool isAr = LocalizationManager.CurrentLanguage == "ar";
-            ShowToast(isAr ? "جاري قياس أثر الإقلاع الفعلي..." : "Measuring real boot impact...", false);
-
             try
             {
-                var result = await Task.Run(() => _hardwareMonitor.MeasureBootPerformanceElevated());
-                if (result == BootMeasureResult.UserCancelledUac)
-                {
-                    ShowToast(LocalizationManager.GetString("BootDeniedUAC", isAr ? "تم إلغاء القياس (لم يتم منح صلاحيات المسؤول)" : "Measurement cancelled (Administrator permission was not granted)"), true);
-                }
-                else if (result == BootMeasureResult.Success)
-                {
-                    ShowToast(isAr ? "تم قياس أثر الإقلاع وتحديث البيانات بنجاح" : "Boot impact measured and updated successfully", false);
-                    LoadStartupApps();
-                }
-                else
-                {
-                    ShowToast(isAr ? "تعذر قياس أثر الإقلاع من سجلات النظام" : "Failed to measure boot impact from system logs", true);
-                }
+                await CleanViewModel.MeasureBootAsync();
+                SyncBootUiFromViewModel();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 LogError("BtnMeasureBoot", ex);
-                ShowToast(isAr ? "تعذر قياس أثر الإقلاع من سجلات النظام" : "Failed to measure boot impact from system logs", true);
+                ShowToast(LocalizationManager.CurrentLanguage == "ar" ? "تعذر قياس أثر الإقلاع من سجلات النظام" : "Failed to measure boot impact from system logs", true);
             }
             finally
             {
-                if (btn != null) btn.IsEnabled = true;
+                if (btn != null) btn.IsEnabled = CleanViewModel.CanMeasureBoot;
             }
         }
 
         private async void BtnDisableStartupApp_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.DataContext is StartupAppItem app)
+            if (sender is not Button btn) return;
+
+            if (btn.DataContext is StartupEntryModel entry)
             {
-                bool isAr = (LocalizationManager.CurrentLanguage == "ar");
-
-                if (app.IsSystemManaged)
-                {
-                    ShowToast(isAr
-                        ? "خدمة أمان محمية: يديرها نظام ويندوز مباشرة ولا يمكن إيقافها."
-                        : "Protected system service: Managed directly by Windows OS and cannot be stopped.", false);
-                    return;
-                }
-
-                // If currently disabled, re-enable it directly
-                if (!app.IsEnabled)
-                {
-                    btn.IsEnabled = false;
-                    bool okEnable;
-                    try
-                    {
-                        okEnable = await Task.Run(() => _hardwareMonitor.ToggleStartupApp(app));
-                    }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
-                    {
-                        LogError("BtnDisableStartupApp.Enable", ex);
-                        okEnable = false;
-                    }
-                    finally
-                    {
-                        btn.IsEnabled = true;
-                    }
-
-                    if (okEnable)
-                    {
-                        ShowToast(isAr ? $"تم تفعيل {app.DisplayName}" : $"{app.DisplayName} enabled", false);
-                        LoadStartupApps();
-                    }
-                    else
-                    {
-                        ShowToast(isAr ? $"تعذر تفعيل {app.DisplayName}. قد يتطلب صلاحيات مسؤول." : $"Unable to enable {app.DisplayName}. Administrator privileges may be required.", true);
-                    }
-                    return;
-                }
-
-                // Check for Security / System sensitive applications
-                bool isSecurityApp = app.IsSecurityApp;
-
-                string securityNotice = isSecurityApp
-                    ? (isAr ? "\n\n⚠️ تحذير أمني شديد: هذا البرنامج يبدو مرتبطاً بالحماية أو مكافحة الفيروسات! تعطيله قد يؤثر على أمان النظام."
-                            : "\n\n⚠️ High Security Warning: This application appears to be security/antivirus related! Disabling it may compromise system safety.")
-                    : "";
-
-                string title = isAr ? "إيقاف برنامج بدء التشغيل" : "Disable Startup App";
-                string badge = LocalizationManager.GetString("BadgeRequiresConfirmation", isAr ? "يتطلب تأكيد" : "Requires confirmation");
-                string msg = isAr
-                    ? $"هل تريد إيقاف تشغيل {app.DisplayName} تلقائياً عند فتح الجهاز؟" + securityNotice
-                    : $"Stop {app.DisplayName} from starting automatically with Windows?" + securityNotice;
-
-                bool confirmed = await ShowPreviewModalAsync(title, badge, msg, isWarning: true);
-                if (!confirmed) return;
-
                 btn.IsEnabled = false;
-                bool ok;
                 try
                 {
-                    ok = await Task.Run(() => _hardwareMonitor.ToggleStartupApp(app));
+                    await CleanViewModel.ToggleStartupEntryAsync(entry);
+                    SyncBootUiFromViewModel();
+                    _ = RefreshHomeHistoryCountAsync();
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    LogError("BtnDisableStartupApp.Disable", ex);
-                    ok = false;
+                    LogError("BtnDisableStartupApp", ex);
+                    ShowToast(LocalizationManager.CurrentLanguage == "ar" ? "تعذر تحديث حالة بدء التشغيل." : "Unable to update startup entry.", true);
                 }
                 finally
                 {
-                    btn.IsEnabled = true;
+                    btn.IsEnabled = entry.CanToggle;
                 }
-
-                if (ok)
-                {
-                    ShowToast(isAr ? $"تم تعطيل {app.DisplayName}" : $"{app.DisplayName} disabled", false);
-                    LoadStartupApps();
-                }
-                else
-                {
-                    ShowToast(isAr ? $"تعذر تغيير حالة {app.DisplayName}. قد يتطلب صلاحيات مسؤول." : $"Unable to update {app.DisplayName}. Administrator privileges may be required.", true);
-                }
+                return;
             }
+
+            if (btn.DataContext is StartupAppItem legacy)
+            {
+                var mapped = StartupEntryModel.FromStartupAppItem(legacy, ShellViewModel.IsPortableMode);
+                await CleanViewModel.ToggleStartupEntryAsync(mapped);
+                LoadStartupApps();
+                _ = RefreshHomeHistoryCountAsync();
+            }
+        }
+
+        private async void BtnUndoStartupLast_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnUndoStartupLast != null) BtnUndoStartupLast.IsEnabled = false;
+            try
+            {
+                await CleanViewModel.UndoLastStartupToggleAsync();
+                SyncBootUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
+                _ = RefreshTuneHistorySummaryAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnUndoStartupLast", ex);
+            }
+            finally
+            {
+                if (BtnUndoStartupLast != null) BtnUndoStartupLast.IsEnabled = true;
+            }
+        }
+
+        private async void BtnRestoreAllStartup_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnRestoreAllStartup != null) BtnRestoreAllStartup.IsEnabled = false;
+            try
+            {
+                await CleanViewModel.RestoreAllStartupAsync();
+                SyncBootUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
+                _ = RefreshTuneHistorySummaryAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnRestoreAllStartup", ex);
+            }
+            finally
+            {
+                if (BtnRestoreAllStartup != null) BtnRestoreAllStartup.IsEnabled = true;
+            }
+        }
+
+        private async void BtnCreateRestorePoint_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnCreateRestorePoint != null) BtnCreateRestorePoint.IsEnabled = false;
+            try
+            {
+                await CleanViewModel.CreateRestorePointAsync();
+                SyncCleanUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
+                _ = RefreshTuneHistorySummaryAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnCreateRestorePoint", ex);
+                ShowToast(LocalizationManager.CurrentLanguage == "ar" ? "تعذر إنشاء نقطة الاستعادة." : "Restore point creation failed.", true);
+            }
+            finally
+            {
+                if (BtnCreateRestorePoint != null) BtnCreateRestorePoint.IsEnabled = CleanViewModel.CanCreateRestorePoint;
+            }
+        }
+
+        private void ChkAutoRestorePoint_Click(object sender, RoutedEventArgs e)
+        {
+            if (ChkAutoRestorePoint == null) return;
+            if (CleanViewModel.IsPortableMode)
+            {
+                ChkAutoRestorePoint.IsChecked = false;
+                CleanViewModel.IsRestorePointEnabled = false;
+                ShowToast(CleanViewModel.PortableNoticeText, true);
+                return;
+            }
+            CleanViewModel.IsRestorePointEnabled = ChkAutoRestorePoint.IsChecked == true;
         }
 
         #endregion
@@ -1714,9 +1789,28 @@ namespace Tempo
             HomeViewModel.NavigateToStartup();
         }
 
-        private void BtnApplyRecycleBin_Click(object sender, RoutedEventArgs e)
+        private async void BtnApplyRecycleBin_Click(object sender, RoutedEventArgs e)
         {
-            BtnEmptyRecycleBin_Click(sender, e);
+            var btn = sender as Button;
+            if (btn != null) btn.IsEnabled = false;
+            try
+            {
+                bool ok = await HomeViewModel.RunEmptyRecycleBinAsync();
+                if (ok)
+                {
+                    LoadRecycleBinInfo();
+                    _ = RefreshHomeHistoryCountAsync();
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnApplyRecycleBin", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تفريغ سلة المحذوفات. تم تسجيل الخطأ." : "Emptying the Recycle Bin failed. The error was logged.", true);
+            }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
         }
 
         private void BtnApplyHistory_Click(object sender, RoutedEventArgs e)
@@ -1812,77 +1906,437 @@ namespace Tempo
                 => _window.ShowPreviewModalAsync(title, badgeText, summaryBody, isWarning, preview.Token?.Sha256Hash);
         }
 
+        private sealed class WindowCleanPreviewHost : ICleanPreviewHost
+        {
+            private readonly MainWindow _window;
+            public WindowCleanPreviewHost(MainWindow window) => _window = window;
+
+            public Task<bool> ShowPreviewAsync(
+                OperationPreview preview,
+                string title,
+                string badgeText,
+                string summaryBody,
+                bool isWarning)
+                => _window.ShowPreviewModalAsync(title, badgeText, summaryBody, isWarning, preview.Token?.Sha256Hash);
+        }
+
+        private sealed class WindowCleanOperationsAdapter : ICleanOperationsAdapter
+        {
+            private readonly MainWindow _window;
+            public WindowCleanOperationsAdapter(MainWindow window) => _window = window;
+
+            public Task<CleanScanBreakdown> ScanAsync(bool isPortableMode, CancellationToken ct = default)
+                => Task.Run(() =>
+                {
+                    var s = _window._cleanupService.ScanCleanTargets(isPortableMode);
+                    return new CleanScanBreakdown(
+                        s.UserTempBytes, s.UserTempFiles,
+                        s.WindowsUpdateBytes, s.WindowsUpdateFiles,
+                        s.BrowserCacheBytes, s.BrowserCacheFiles,
+                        s.RecycleBinBytes, s.RecycleBinItems,
+                        s.DevCacheBytes, s.DevCacheFiles);
+                }, ct);
+
+            public Task<CleanupResult> CleanUserTempAsync(OperationPreview approvedPreview, CancellationToken ct = default)
+                => Task.Run(() => _window._cleanupService.CleanUserTempOnly(), ct);
+
+            public async Task<CleanElevatedResult> CleanSystemCategoryAsync(
+                string category,
+                OperationPreview approvedPreview,
+                bool requestRestorePoint,
+                CancellationToken ct = default)
+            {
+                var parameters = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["category"] = JsonDocument.Parse(JsonSerializer.Serialize(category)).RootElement.Clone(),
+                    ["cutoffHours"] = JsonDocument.Parse("24").RootElement.Clone(),
+                    ["scannedAtUtc"] = JsonDocument.Parse(JsonSerializer.Serialize(DateTimeOffset.UtcNow.ToString("O"))).RootElement.Clone()
+                };
+                var step = new BatchStep(
+                    "s1",
+                    BatchActionAllowlist.CleanSystemPurgeActionId,
+                    "clean:" + category,
+                    new StateValue.Missing(),
+                    parameters);
+
+                var outcome = await _window._batchElevationClient.ExecuteAsync(
+                    Guid.NewGuid(),
+                    new[] { step },
+                    requestRestorePoint,
+                    "TxCleanSystemCategory",
+                    ct);
+
+                if (outcome.Status == BatchLaunchStatus.Cancelled)
+                    return new CleanElevatedResult(false, BatchActionAllowlist.CleanSystemPurgeActionId, 0, 0,
+                        LocalizationManager.CurrentLanguage == "ar" ? "تم إلغاء إذن المسؤول (UAC)." : "Administrator permission cancelled.");
+
+                if (outcome.Status != BatchLaunchStatus.Completed || outcome.ExitCode != BatchElevatedRunner.ExitOk || outcome.Result == null)
+                    return new CleanElevatedResult(false, BatchActionAllowlist.CleanSystemPurgeActionId, 0, 0,
+                        outcome.Error ?? "Elevated system clean failed.");
+
+                long freed = 0;
+                int deleted = 0;
+                var stepRes = outcome.Result.Steps.FirstOrDefault();
+                if (stepRes?.After is StateValue.Text txt)
+                {
+                    ParseKeyValueSummary(txt.Value, out deleted, out freed);
+                }
+
+                string msg = LocalizationManager.CurrentLanguage == "ar"
+                    ? $"تم تنظيف {deleted} ملف نظام (\u200E{Math.Round(freed / (1024.0 * 1024.0), 1):F1} MB\u200E)"
+                    : $"Cleaned {deleted} system file(s) (\u200E{Math.Round(freed / (1024.0 * 1024.0), 1):F1} MB\u200E)";
+                return new CleanElevatedResult(true, BatchActionAllowlist.CleanSystemPurgeActionId, freed, deleted, msg, outcome.Result.RestorePoint.Status);
+            }
+
+            public Task<CleanupResult> CleanBrowserCacheAsync(OperationPreview approvedPreview, CancellationToken ct = default)
+                => Task.Run(() => _window._cleanupService.BrowserCacheFlush(), ct);
+
+            public Task<CleanupResult> EmptyRecycleBinAsync(OperationPreview approvedPreview, CancellationToken ct = default)
+                => Task.Run(() => _window._cleanupService.EmptyRecycleBin(), ct);
+
+            public Task<CleanupResult> CleanDevCacheAsync(OperationPreview approvedPreview, CancellationToken ct = default)
+                => Task.Run(() => _window._cleanupService.DevCachesFlush(), ct);
+
+            public async Task<DismAnalyzeResult> AnalyzeDismAsync(OperationPreview approvedPreview, CancellationToken ct = default)
+            {
+                var step = new BatchStep(
+                    "s1",
+                    BatchActionAllowlist.CleanDismActionId,
+                    "clean:dism-analyze",
+                    new StateValue.Missing(),
+                    new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                    {
+                        ["mode"] = JsonDocument.Parse("\"analyze\"").RootElement.Clone()
+                    });
+
+                var outcome = await _window._batchElevationClient.ExecuteAsync(
+                    Guid.NewGuid(),
+                    new[] { step },
+                    requestRestorePoint: false,
+                    "TxDismAnalyze",
+                    ct);
+
+                if (outcome.Status == BatchLaunchStatus.Cancelled)
+                    return new DismAnalyzeResult(false, 0, false,
+                        LocalizationManager.CurrentLanguage == "ar" ? "تم إلغاء تحليل DISM." : "DISM analysis cancelled.");
+
+                if (outcome.Status != BatchLaunchStatus.Completed || outcome.ExitCode != BatchElevatedRunner.ExitOk || outcome.Result == null)
+                    return new DismAnalyzeResult(false, 0, false, outcome.Error ?? "DISM Analyze failed.");
+
+                long reclaimable = 0;
+                bool recommended = false;
+                if (outcome.Result.Steps.FirstOrDefault()?.After is StateValue.Text txt)
+                {
+                    foreach (string part in txt.Value.Split(';'))
+                    {
+                        if (part.StartsWith("reclaimableBytes=", StringComparison.Ordinal))
+                            long.TryParse(part.Substring("reclaimableBytes=".Length), out reclaimable);
+                        else if (part.StartsWith("recommended=", StringComparison.Ordinal))
+                            bool.TryParse(part.Substring("recommended=".Length), out recommended);
+                    }
+                }
+
+                string msg = LocalizationManager.CurrentLanguage == "ar"
+                    ? $"اكتمل تحليل DISM: {LocalizationManager.FormatMb(reclaimable / (1024.0 * 1024.0))} قابلة للاسترداد"
+                    : $"DISM analysis complete: {LocalizationManager.FormatMb(reclaimable / (1024.0 * 1024.0))} reclaimable";
+                return new DismAnalyzeResult(true, reclaimable, recommended, msg);
+            }
+
+            public async Task<DismCleanResult> CleanDismAsync(
+                OperationPreview approvedPreview,
+                bool requestRestorePoint,
+                CancellationToken ct = default)
+            {
+                var step = new BatchStep(
+                    "s1",
+                    BatchActionAllowlist.CleanDismActionId,
+                    "clean:dism-cleanup",
+                    new StateValue.Missing(),
+                    new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                    {
+                        ["mode"] = JsonDocument.Parse("\"cleanup\"").RootElement.Clone()
+                    });
+
+                var outcome = await _window._batchElevationClient.ExecuteAsync(
+                    Guid.NewGuid(),
+                    new[] { step },
+                    requestRestorePoint,
+                    "TxDismCleanup",
+                    ct);
+
+                if (outcome.Status == BatchLaunchStatus.Cancelled)
+                    return new DismCleanResult(false, 0,
+                        LocalizationManager.CurrentLanguage == "ar" ? "تم إلغاء تنظيف DISM." : "DISM cleanup cancelled.");
+
+                if (outcome.Status != BatchLaunchStatus.Completed || outcome.ExitCode != BatchElevatedRunner.ExitOk || outcome.Result == null)
+                    return new DismCleanResult(false, 0, outcome.Error ?? "DISM cleanup failed.");
+
+                string msg = LocalizationManager.CurrentLanguage == "ar"
+                    ? "تم تنظيف مكونات WinSxS عبر DISM (/StartComponentCleanup)"
+                    : "WinSxS component cleanup complete (/StartComponentCleanup)";
+                return new DismCleanResult(true, approvedPreview.TotalBytes, msg, outcome.Result.RestorePoint.Status);
+            }
+
+            public Task<CleanupResult> OptimizeRamAsync(CancellationToken ct = default)
+                => Task.Run(() => _window._cleanupService.TurboRamBoost(), ct);
+
+            private static void ParseKeyValueSummary(string summary, out int deleted, out long bytes)
+            {
+                deleted = 0;
+                bytes = 0;
+                foreach (string part in summary.Split(';'))
+                {
+                    if (part.StartsWith("deleted=", StringComparison.Ordinal))
+                        int.TryParse(part.Substring("deleted=".Length), out deleted);
+                    else if (part.StartsWith("bytes=", StringComparison.Ordinal))
+                        long.TryParse(part.Substring("bytes=".Length), out bytes);
+                }
+            }
+        }
+
+        private sealed class WindowRestorePointAdapter : IRestorePointAdapter
+        {
+            private readonly MainWindow _window;
+            public WindowRestorePointAdapter(MainWindow window) => _window = window;
+
+            public async Task<RestorePointActionResult> CreateRestorePointAsync(string descriptionKey, CancellationToken ct = default)
+            {
+                var res = await _window._restorePointGuard.ExecuteAndRecordAsync(
+                    _window._batchElevationClient,
+                    _window._transactionEngine,
+                    Guid.NewGuid(),
+                    descriptionKey,
+                    ct);
+
+                if (res.GuardStatus != RestorePointGuardStatus.Ready)
+                    return new RestorePointActionResult(false, res.GuardStatus, null, res.BlockReason ?? "Restore point unavailable.");
+
+                if (res.LaunchOutcome?.Status == BatchLaunchStatus.Cancelled)
+                    return new RestorePointActionResult(false, res.GuardStatus, null,
+                        LocalizationManager.CurrentLanguage == "ar" ? "تم إلغاء إنشاء نقطة الاستعادة." : "Restore point creation cancelled.");
+
+                bool ok = res.LaunchOutcome?.Status == BatchLaunchStatus.Completed
+                    && res.LaunchOutcome.ExitCode == BatchElevatedRunner.ExitOk;
+                long? seq = res.LedgerRecord?.Record?.Metadata != null
+                    && res.LedgerRecord.Record.Metadata.TryGetValue("sequenceNumber", out string? seqText)
+                    && long.TryParse(seqText, out long parsed)
+                        ? parsed
+                        : null;
+
+                string msg = ok
+                    ? (LocalizationManager.CurrentLanguage == "ar"
+                        ? "تم إنشاء نقطة استعادة ويندوز بنجاح"
+                        : "Windows Restore Point created")
+                    : (res.BlockReason ?? res.LedgerRecord?.Reason ?? "Restore point creation failed.");
+                return new RestorePointActionResult(ok, res.GuardStatus, seq, msg);
+            }
+        }
+
+        private sealed class WindowBootStartupAdapter : IBootStartupAdapter
+        {
+            private readonly MainWindow _window;
+            public WindowBootStartupAdapter(MainWindow window) => _window = window;
+
+            public Task<BootAndStartupSnapshot> LoadBootAndStartupAsync(CancellationToken ct = default)
+                => Task.Run(() =>
+                {
+                    var items = _window._hardwareMonitor.GetAllStartupEntries();
+                    var boot = _window._hardwareMonitor.GetBootPerformanceInfo(items);
+                    bool portable = _window.ShellViewModel.IsPortableMode;
+                    var models = items.Select(i => StartupEntryModel.FromStartupAppItem(i, portable)).ToList();
+                    return new BootAndStartupSnapshot(boot, models);
+                }, ct);
+
+            public Task<BootMeasureResult> MeasureBootAsync(CancellationToken ct = default)
+                => Task.Run(() => _window._hardwareMonitor.MeasureBootPerformanceElevated(), ct);
+
+            public async Task<StartupToggleOutcome> ToggleStartupItemAsync(
+                StartupEntryModel item,
+                bool targetEnabled,
+                OperationPreview approvedPreview,
+                bool isPortableMode,
+                bool requestRestorePoint,
+                CancellationToken ct = default)
+            {
+                bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                if (item.IsLockedProtected || item.IsSystemManaged)
+                    return new StartupToggleOutcome(false, null, "Protected by HardcodedRedList.");
+
+                if (item.IsUserScope)
+                {
+                    string subKey = item.Source == StartupEntrySource.StartupFolderUser
+                        ? @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+                        : (item.View == RegistryView.Registry32
+                            ? ElevatedHelperValidation.ApprovedRun32SubKey
+                            : ElevatedHelperValidation.ApprovedRunSubKey);
+
+                    StateValue before = item.CurrentStateValue;
+                    byte[] nextBytes = HardwareMonitorService.BuildApprovedBytes(item.OriginalApprovedBytes, targetEnabled);
+                    if (!HardwareMonitorService.SetHkcuStartupApproved(subKey, item.Name, nextBytes, out string? error))
+                        return new StartupToggleOutcome(false, null, error ?? "Failed to update user startup state.");
+
+                    item.OriginalApprovedBytes = nextBytes;
+                    item.IsEnabled = targetEnabled;
+                    item.Impact = targetEnabled ? StartupImpactLevel.Low : StartupImpactLevel.Disabled;
+                    var after = new StateValue.Binary(Convert.ToBase64String(nextBytes));
+                    item.CurrentStateValue = after;
+
+                    var tx = new TransactionRecord(
+                        Guid.NewGuid(),
+                        Guid.NewGuid(),
+                        DateTimeOffset.UtcNow,
+                        "boot.startup",
+                        item.TargetId,
+                        item.AllowlistActionId,
+                        "CleanStartupToggleTitle",
+                        before,
+                        after,
+                        IsReversible: true,
+                        TransactionRecordStatus.Applied,
+                        Metadata: item.BuildTransactionMetadata());
+
+                    return new StartupToggleOutcome(true, tx,
+                        isAr ? $"تم {(targetEnabled ? "تفعيل" : "تعطيل")} {item.DisplayName}" : $"{item.DisplayName} {(targetEnabled ? "enabled" : "disabled")}");
+                }
+
+                if (isPortableMode)
+                    return new StartupToggleOutcome(false, null, "Machine-wide startup changes are disabled in Portable mode.");
+
+                BatchStep step = BuildElevatedStartupStep(item, targetEnabled);
+                var outcome = await _window._batchElevationClient.ExecuteAsync(
+                    Guid.NewGuid(),
+                    new[] { step },
+                    requestRestorePoint,
+                    "TxBootStartupToggle",
+                    ct);
+
+                if (outcome.Status == BatchLaunchStatus.Cancelled)
+                    return new StartupToggleOutcome(false, null, isAr ? "تم إلغاء إذن المسؤول (UAC)." : "Administrator permission cancelled.");
+
+                if (outcome.Status != BatchLaunchStatus.Completed || outcome.ExitCode != BatchElevatedRunner.ExitOk || outcome.Result == null)
+                    return new StartupToggleOutcome(false, null, outcome.Error ?? "Elevated startup toggle failed.");
+
+                var stepResult = outcome.Result.Steps.FirstOrDefault();
+                StateValue exactBefore = stepResult?.Before ?? item.CurrentStateValue;
+                StateValue exactAfter = stepResult?.After ?? item.CurrentStateValue;
+
+                if (exactAfter is StateValue.Binary binAfter)
+                    item.OriginalApprovedBytes = Convert.FromBase64String(binAfter.Base64);
+                item.IsEnabled = targetEnabled;
+                item.Impact = targetEnabled ? StartupImpactLevel.Low : StartupImpactLevel.Disabled;
+                item.CurrentStateValue = exactAfter;
+
+                var elevatedTx = new TransactionRecord(
+                    Guid.NewGuid(),
+                    Guid.NewGuid(),
+                    DateTimeOffset.UtcNow,
+                    "boot.startup",
+                    item.TargetId,
+                    item.AllowlistActionId,
+                    "CleanStartupToggleTitle",
+                    exactBefore,
+                    exactAfter,
+                    IsReversible: true,
+                    TransactionRecordStatus.Applied,
+                    Metadata: item.BuildTransactionMetadata());
+
+                return new StartupToggleOutcome(true, elevatedTx,
+                    isAr ? $"تم {(targetEnabled ? "تفعيل" : "تعطيل")} {item.DisplayName}" : $"{item.DisplayName} {(targetEnabled ? "enabled" : "disabled")}");
+            }
+
+            private static BatchStep BuildElevatedStartupStep(StartupEntryModel item, bool targetEnabled)
+            {
+                if (item.Source == StartupEntrySource.ScheduledTask)
+                {
+                    return new BatchStep(
+                        "s1",
+                        BatchActionAllowlist.BootScheduledTaskActionId,
+                        item.TargetId,
+                        item.CurrentStateValue,
+                        Params(("taskPath", item.TaskPath), ("enabled", targetEnabled)));
+                }
+
+                byte[] nextBytes = HardwareMonitorService.BuildApprovedBytes(item.OriginalApprovedBytes, targetEnabled);
+                string base64 = Convert.ToBase64String(nextBytes);
+
+                if (item.Source == StartupEntrySource.StartupFolderCommon)
+                {
+                    return new BatchStep(
+                        "s1",
+                        BatchActionAllowlist.BootStartupFolderActionId,
+                        item.TargetId,
+                        item.CurrentStateValue,
+                        Params(("fileName", item.Name), ("approvedBytes", base64)));
+                }
+
+                string view = item.View == RegistryView.Registry32 ? "registry32" : "registry64";
+                return new BatchStep(
+                    "s1",
+                    BatchActionAllowlist.BootRunApprovedActionId,
+                    item.TargetId,
+                    item.CurrentStateValue,
+                    Params(("view", view), ("valueName", item.Name), ("approvedBytes", base64)));
+            }
+
+            private static IReadOnlyDictionary<string, JsonElement> Params(params (string Key, object? Value)[] entries)
+            {
+                var dict = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                foreach (var (key, value) in entries)
+                    dict[key] = JsonDocument.Parse(JsonSerializer.Serialize(value)).RootElement.Clone();
+                return dict;
+            }
+        }
+
         private async void BtnScanAll_Click(object sender, RoutedEventArgs e)
         {
             BtnScanAll.IsEnabled = false;
-            TxtScanSummary.Text = (LocalizationManager.CurrentLanguage == "ar") ? "جاري فحص الجهاز..." : "Scanning PC...";
-
+            ButtonProgress.SetIsSuccess(BtnScanAll, false);
+            ButtonProgress.SetIsRunning(BtnScanAll, true);
             try
             {
-                var summary = await Task.Run(() => _cleanupService.ScanAllCaches());
-                await Dispatcher.InvokeAsync(() =>
+                bool ok = await CleanViewModel.ScanAllAsync();
+                SyncCleanUiFromViewModel();
+                ButtonProgress.SetIsRunning(BtnScanAll, false);
+                ButtonProgress.SetIsSuccess(BtnScanAll, ok);
+                if (ok)
                 {
-                    TxtTempDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{summary.TempFiles} ملف مؤقت (\u200E{summary.TempMb:F1} MB\u200E)" : $"{summary.TempFiles} temp files (\u200E{summary.TempMb:F1} MB\u200E)";
-                    TxtRecycleBinDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{summary.RecycleBinItems} عنصر (\u200E{summary.RecycleBinMb:F1} MB\u200E)" : $"{summary.RecycleBinItems} items (\u200E{summary.RecycleBinMb:F1} MB\u200E)";
-                    TxtBrowserDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"Chrome & Edge ({summary.BrowserCacheFiles} ملف، \u200E{summary.BrowserCacheMb:F1} MB\u200E)" : $"Chrome & Edge ({summary.BrowserCacheFiles} files, \u200E{summary.BrowserCacheMb:F1} MB\u200E)";
-                    TxtDevDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"npm, NuGet, pip ({summary.DevCacheFiles} ملف، \u200E{summary.DevCacheMb:F1} MB\u200E)" : $"npm, NuGet, pip ({summary.DevCacheFiles} files, \u200E{summary.DevCacheMb:F1} MB\u200E)";
-                    TxtScanSummary.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"المخلفات: \u200E{summary.TotalMb:F1} MB\u200E ({summary.TotalItems} ملف)" : $"Found: \u200E{summary.TotalMb:F1} MB\u200E ({summary.TotalItems} files)";
-                    _homeTempBytes = summary.TempBytes;
-                    _homeTempItems = summary.TempFiles;
+                    var summary = await Task.Run(() => _cleanupService.ScanCleanTargets(ShellViewModel.IsPortableMode));
+                    _homeTempBytes = summary.UserTempBytes;
+                    _homeTempItems = summary.UserTempFiles;
                     _homeRecycleBytes = summary.RecycleBinBytes;
                     _homeRecycleItems = summary.RecycleBinItems;
                     HomeViewModel.ApplyCounters(new HomeQuickActionCounters(
                         _homeTempBytes, _homeTempItems, _homeStartupEnabledCount,
                         _homeRecycleBytes, _homeRecycleItems, HomeViewModel.HistoryTransactionCount));
-                    TxtTargetFilesSize.Text = $"{summary.TotalMb:F1} MB";
                     TxtRecTempSize.Text = HomeViewModel.TempSizeText;
                     TxtRecRecycleBinSize.Text = HomeViewModel.RecycleBinSizeText;
-                    ShowToast((LocalizationManager.CurrentLanguage == "ar") ? $"اكتمل الفحص: \u200E{summary.TotalMb:F1} MB\u200E جاهزة للتنظيف" : $"Scan complete: \u200E{summary.TotalMb:F1} MB\u200E to clean", false);
-                });
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 LogError("BtnScanAll", ex);
-                TxtScanSummary.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تعذر إكمال الفحص" : "Scan failed";
                 ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر إكمال الفحص. تم تسجيل الخطأ." : "Scan failed. The error was logged.", true);
             }
             finally
             {
+                ButtonProgress.SetIsRunning(BtnScanAll, false);
                 BtnScanAll.IsEnabled = true;
             }
         }
 
         private async void BtnQuickClean_Click(object sender, RoutedEventArgs e)
         {
-            bool includeSensitive = ChkSensitiveOptIn?.IsChecked == true;
-            if (includeSensitive)
-            {
-                bool isAr = LocalizationManager.CurrentLanguage == "ar";
-                string title = LocalizationManager.GetString("SensitiveCleanConfirmTitle",
-                    isAr ? "تنظيف مواقع نظام حساسة" : "Clean sensitive system locations");
-                string badge = LocalizationManager.GetString("BadgeRequiresConfirmation", isAr ? "يتطلب تأكيد" : "Requires confirmation");
-                string body = LocalizationManager.GetString("SensitiveCleanConfirmBody",
-                    isAr
-                        ? "سيشمل التنظيف Prefetch وكاش تحديثات Windows وسجلات CBS وملفات Minidump وتقارير WER (الملفات الأقدم من 24 ساعة فقط). حذف كاش التحديثات أثناء تحديث معلّق قد يعطّله، وحذف السجلات يمحو أدلة تشخيص حديثة. هل تريد المتابعة؟"
-                        : "Cleanup will include Prefetch, the Windows Update download cache, CBS logs, Minidump files, and WER reports (files older than 24 hours only). Deleting the update cache during a pending update can break it, and deleting logs removes recent diagnostic evidence. Continue?");
-                bool confirmed = await ShowPreviewModalAsync(title, badge, body, isWarning: true);
-                if (!confirmed) return;
-            }
-
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
             try
             {
-                bool allowElevate = !ShellViewModel.IsPortableMode;
-                var res = await Task.Run(() => _cleanupService.QuickCleanTemp(elevateIfNeeded: allowElevate, includeSensitiveSystemLocations: includeSensitive));
-                ShowToast(res.Message, false);
-                LoadRecycleBinInfo();
-                if (TxtRecTempSize != null) TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
-                if (TxtTempDetails != null)
+                bool ok = await CleanViewModel.CleanTargetAsync(CleanTargetKind.TemporaryFiles);
+                SyncCleanUiFromViewModel();
+                if (ok)
                 {
-                    TxtTempDetails.Text = LocalizationManager.GetString(
-                        "TxtTempDetailsCleaned",
-                        LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف الملفات المؤقتة" : "Temporary files cleaned");
+                    LoadRecycleBinInfo();
+                    if (TxtRecTempSize != null) TxtRecTempSize.Text = HomeViewModel.TempSizeText;
+                    _ = RefreshHomeHistoryCountAsync();
                 }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -1896,43 +2350,43 @@ namespace Tempo
             }
         }
 
-        private async void BtnEmptyRecycleBin_Click(object sender, RoutedEventArgs e)
+        private async void BtnCleanWu_Click(object sender, RoutedEventArgs e)
         {
-            RecycleBinInfo before;
+            if (BtnCleanWu != null) BtnCleanWu.IsEnabled = false;
             try
             {
-                before = await Task.Run(() => _cleanupService.QueryRecycleBin());
+                await CleanViewModel.CleanTargetAsync(CleanTargetKind.WindowsUpdateCache);
+                SyncCleanUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                LogError("BtnEmptyRecycleBin.Query", ex);
-                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر قراءة سلة المحذوفات. تم تسجيل الخطأ." : "Reading the Recycle Bin failed. The error was logged.", true);
-                return;
+                LogError("BtnCleanWu", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تنظيف كاش التحديثات." : "Windows Update cache clean failed.", true);
             }
-            if (before.ItemCount == 0)
+            finally
             {
-                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "سلة المحذوفات فارغة بالفعل (0 عنصر)." : "Recycle Bin is already empty (0 items).", false);
-                return;
+                if (BtnCleanWu != null) BtnCleanWu.IsEnabled = CleanViewModel.CanCleanWindowsUpdate;
             }
+        }
 
-            bool isArRecycle = LocalizationManager.CurrentLanguage == "ar";
-            string title = isArRecycle ? "تفريغ سلة المحذوفات" : "Empty Recycle Bin";
-            string badge = LocalizationManager.GetString("BadgePermanentDelete", isArRecycle ? "حذف نهائي" : "Permanent delete");
-            string msg = isArRecycle
-                ? $"هل تريد تفريغ سلة المحذوفات نهائياً؟\n({before.ItemCount:N0} عنصر — {LocalizationManager.FormatMb(before.TotalSizeMb)})"
-                : $"Permanently empty the Recycle Bin?\n({before.ItemCount:N0} items — {LocalizationManager.FormatMb(before.TotalSizeMb)})";
-
-            bool confirmed = await ShowPreviewModalAsync(title, badge, msg, isWarning: true,
-                contractTokenHash: HomeViewModel.BuildRecycleBinPreview().Token.Sha256Hash);
-            if (!confirmed) return;
-
+        private async void BtnEmptyRecycleBin_Click(object sender, RoutedEventArgs e)
+        {
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
             try
             {
-                var res = await Task.Run(() => _cleanupService.EmptyRecycleBin());
-                ShowToast(res.Message, !res.Success);
-                LoadRecycleBinInfo();
+                if (!CleanViewModel.HasScanned)
+                {
+                    await CleanViewModel.ScanAllAsync();
+                }
+                bool ok = await CleanViewModel.CleanTargetAsync(CleanTargetKind.RecycleBin);
+                SyncCleanUiFromViewModel();
+                if (ok)
+                {
+                    LoadRecycleBinInfo();
+                    _ = RefreshHomeHistoryCountAsync();
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1951,14 +2405,9 @@ namespace Tempo
             if (btn != null) btn.IsEnabled = false;
             try
             {
-                var res = await Task.Run(() => _cleanupService.BrowserCacheFlush());
-                ShowToast(res.Message, !res.Success);
-                if (TxtBrowserDetails != null)
-                {
-                    TxtBrowserDetails.Text = LocalizationManager.GetString(
-                        "TxtBrowserDetailsCleaned",
-                        LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف كاش المتصفح" : "Browser cache cleaned");
-                }
+                await CleanViewModel.CleanTargetAsync(CleanTargetKind.BrowserCaches);
+                SyncCleanUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1973,38 +2422,88 @@ namespace Tempo
 
         private async void BtnDevClean_Click(object sender, RoutedEventArgs e)
         {
-            bool isAr = LocalizationManager.CurrentLanguage == "ar";
-            string title = isAr ? "تنظيف كاش المطورين" : "Clean Dev Cache";
-            string badge = LocalizationManager.GetString("BadgeRequiresConfirmation", isAr ? "يتطلب تأكيد" : "Requires confirmation");
-            string msg = isAr
-                ? "هل تريد حذف كاش حزم npm و NuGet و pip المؤقتة؟"
-                : "Clean temporary package caches for npm, NuGet, and pip?";
-
-            bool confirmed = await ShowPreviewModalAsync(title, badge, msg, isWarning: true);
-            if (confirmed)
+            var btn = sender as Button;
+            if (btn != null) btn.IsEnabled = false;
+            try
             {
-                var btn = sender as Button;
-                if (btn != null) btn.IsEnabled = false;
-                try
-                {
-                    var res = await Task.Run(() => _cleanupService.DevCachesFlush());
-                    ShowToast(res.Message, false);
-                    if (TxtDevDetails != null)
-                    {
-                        TxtDevDetails.Text = LocalizationManager.GetString(
-                            "TxtDevDetailsCleaned",
-                            LocalizationManager.CurrentLanguage == "ar" ? "تم تنظيف كاش المطورين" : "Developer cache cleaned");
-                    }
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    LogError("BtnDevClean", ex);
-                    ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تنظيف كاش المطورين. تم تسجيل الخطأ." : "Developer cache clean failed. The error was logged.", true);
-                }
-                finally
-                {
-                    if (btn != null) btn.IsEnabled = true;
-                }
+                await CleanViewModel.CleanTargetAsync(CleanTargetKind.DeveloperCaches);
+                SyncCleanUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnDevClean", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تنظيف كاش المطورين. تم تسجيل الخطأ." : "Developer cache clean failed. The error was logged.", true);
+            }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
+        }
+
+        private async void BtnDismAnalyze_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnDismAnalyze != null) BtnDismAnalyze.IsEnabled = false;
+            try
+            {
+                await CleanViewModel.AnalyzeDismAsync();
+                SyncCleanUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnDismAnalyze", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تحليل DISM." : "DISM analysis failed.", true);
+            }
+            finally
+            {
+                if (BtnDismAnalyze != null) BtnDismAnalyze.IsEnabled = CleanViewModel.CanAnalyzeDism;
+                if (BtnDismClean != null) BtnDismClean.IsEnabled = CleanViewModel.CanCleanDism;
+            }
+        }
+
+        private async void BtnDismClean_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnDismClean != null) BtnDismClean.IsEnabled = false;
+            try
+            {
+                await CleanViewModel.CleanDismAsync();
+                SyncCleanUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnDismClean", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تنظيف DISM." : "DISM cleanup failed.", true);
+            }
+            finally
+            {
+                if (BtnDismClean != null) BtnDismClean.IsEnabled = CleanViewModel.CanCleanDism;
+            }
+        }
+
+        private async void BtnCleanOptimizeRam_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnCleanOptimizeRam == null) return;
+            BtnCleanOptimizeRam.IsEnabled = false;
+            ButtonProgress.SetIsSuccess(BtnCleanOptimizeRam, false);
+            ButtonProgress.SetIsRunning(BtnCleanOptimizeRam, true);
+            try
+            {
+                bool ok = await CleanViewModel.OptimizeRamAsync();
+                SyncCleanUiFromViewModel();
+                ButtonProgress.SetIsRunning(BtnCleanOptimizeRam, false);
+                ButtonProgress.SetIsSuccess(BtnCleanOptimizeRam, ok);
+                FetchTelemetryAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnCleanOptimizeRam", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر تحسين الذاكرة." : "RAM optimization failed.", true);
+            }
+            finally
+            {
+                ButtonProgress.SetIsRunning(BtnCleanOptimizeRam, false);
+                BtnCleanOptimizeRam.IsEnabled = true;
             }
         }
 
@@ -3245,6 +3744,12 @@ namespace Tempo
                 if (TxtHomePortableNotice != null)
                     TxtHomePortableNotice.Text = HomeViewModel.PortableNoticeText;
             }
+            if (CleanViewModel != null)
+            {
+                CleanViewModel.RefreshPortableState();
+                SyncCleanUiFromViewModel();
+                SyncBootUiFromViewModel();
+            }
         }
 
         private void UpdateSettingsActiveButtonVisuals()
@@ -3318,6 +3823,12 @@ namespace Tempo
 
             ShellViewModel.SyncLanguage(isAr ? "ar" : "en");
             HomeViewModel?.RefreshLocalizedLabels();
+            if (CleanViewModel != null)
+            {
+                CleanViewModel.RefreshLocalizedLabels();
+                SyncCleanUiFromViewModel();
+                SyncBootUiFromViewModel();
+            }
             if (HomeViewModel != null)
             {
                 if (TxtRecHistoryCount != null) TxtRecHistoryCount.Text = HomeViewModel.HistoryCountText;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Win32;
 using Tempo.Services;
+using Tempo.Services.Elevation;
 using Xunit;
 
 namespace Tempo.Tests
@@ -245,6 +246,43 @@ namespace Tempo.Tests
             {
                 LocalizationManager.Initialize(previousLanguage);
             }
+        }
+
+        [Fact]
+        public void StartupEntry_FolderAndScheduledTaskSources_LockProtectedRedListEntries()
+        {
+            var entries = HardwareMonitorService.BuildAllStartupEntries(
+                registrySnapshots: Array.Empty<StartupEntrySnapshot>(),
+                folderSnapshots: new[]
+                {
+                    new StartupFolderEntrySnapshot(IsCommonAllUsers: false, "UserHelper.lnk", @"C:\Users\x\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\UserHelper.lnk", null, true),
+                    new StartupFolderEntrySnapshot(IsCommonAllUsers: true, "SharedAgent.lnk", @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\SharedAgent.lnk", new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, true)
+                },
+                scheduledTaskSnapshots: new[]
+                {
+                    new ScheduledTaskStartupSnapshot(@"\Vendor\Updater", "Vendor Updater", @"C:\Program Files\Vendor\updater.exe", true),
+                    new ScheduledTaskStartupSnapshot(@"\Microsoft\Windows\Defrag\ScheduledDefrag", "ScheduledDefrag", @"C:\Windows\System32\defrag.exe", true)
+                });
+
+            var userFolder = entries.Single(e => e.Name == "UserHelper.lnk");
+            Assert.Equal(StartupEntrySource.StartupFolderUser, userFolder.Source);
+            Assert.True(userFolder.IsUserScope);
+            Assert.False(userFolder.IsLockedProtected);
+            Assert.Equal(BatchActionAllowlist.BootStartupFolderActionId, userFolder.AllowlistActionId);
+
+            var commonFolder = entries.Single(e => e.Name == "SharedAgent.lnk");
+            Assert.Equal(StartupEntrySource.StartupFolderCommon, commonFolder.Source);
+            Assert.False(commonFolder.IsUserScope);
+            Assert.False(commonFolder.IsEnabled);
+            Assert.Equal("boot|folder|system|SharedAgent.lnk", commonFolder.TargetId);
+
+            var vendorTask = entries.Single(e => e.TaskPath == @"\Vendor\Updater");
+            Assert.Equal(StartupEntrySource.ScheduledTask, vendorTask.Source);
+            Assert.False(vendorTask.IsLockedProtected);
+            Assert.Equal(BatchActionAllowlist.BootScheduledTaskActionId, vendorTask.AllowlistActionId);
+
+            var msTask = entries.Single(e => e.TaskPath == @"\Microsoft\Windows\Defrag\ScheduledDefrag");
+            Assert.True(msTask.IsLockedProtected);
         }
     }
 }
