@@ -289,6 +289,10 @@ namespace Tempo.Tests
                         var app = new Tempo.App();
                         app.InitializeComponent();
                     }
+                    // Showing then closing the window must not shut down
+                    // the shared test-host Application.
+                    Application.Current.ShutdownMode =
+                        ShutdownMode.OnExplicitShutdown;
                     var win = new MainWindow
                     {
                         IsShowcaseMode = true,
