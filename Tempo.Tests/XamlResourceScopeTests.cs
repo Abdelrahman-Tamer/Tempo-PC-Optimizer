@@ -7,7 +7,6 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Threading;
 using System.Xml.Linq;
 using Tempo.Views;
 using Xunit;
@@ -293,8 +292,8 @@ namespace Tempo.Tests
                         var app = new Tempo.App();
                         app.InitializeComponent();
                     }
-                    // Showing then closing the window must not shut down
-                    // the shared test-host Application.
+                    // Closing the window must not shut down the shared
+                    // test-host Application.
                     Application.Current.ShutdownMode =
                         ShutdownMode.OnExplicitShutdown;
                     var win = new MainWindow
@@ -305,9 +304,10 @@ namespace Tempo.Tests
                         Top = -3000,
                     };
                     win.PauseBackgroundTimers();
-                    // Do not Show() in CI: force measure/arrange/layout
-                    // instead, which applies templates without needing an
-                    // interactive desktop session.
+                    // Do not Show() in CI and do not Measure/Arrange
+                    // the unshown Window (both fault on the runner);
+                    // UpdateLayout on the content applies templates
+                    // without an interactive desktop session.
                     PumpAndLayout(win);
                     try
                     {
