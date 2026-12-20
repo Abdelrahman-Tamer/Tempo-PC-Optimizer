@@ -4,36 +4,44 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </UserControl.Resources>
-    <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}"
-            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,10">
         <StackPanel>
-            <Grid Margin="0,0,0,4">
-                <TextBlock Text="{DynamicResource RestoreHistoryTitle}" Foreground="{StaticResource TextPrimary}"
-                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <Button x:Name="BtnRefreshHistory" Style="{StaticResource ActionBtnStencil}"
-                        Content="{DynamicResource RestoreHistoryRefresh}" HorizontalAlignment="Right"
-                        Padding="10,4" Click="BtnRefreshHistory_Click"/>
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{DynamicResource RestoreHistoryDesc}"
+                           Style="{StaticResource TempoBodyText}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <Button Grid.Column="1" x:Name="BtnRefreshHistory" Style="{StaticResource TempoSecondaryButton}" MinHeight="44"
+                        Content="{DynamicResource RestoreHistoryRefresh}" Click="BtnRefreshHistory_Click"/>
             </Grid>
-            <TextBlock Text="{DynamicResource RestoreHistoryDesc}" Foreground="{StaticResource TextSecondary}"
-                       FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
-            <TextBlock x:Name="TxtHistoryEmpty" Text="{DynamicResource RestoreHistoryEmpty}"
-                       Foreground="{StaticResource TextMuted}" FontSize="11" Visibility="Collapsed"/>
+            <Border Style="{StaticResource TempoStateBanner}" x:Name="HistoryEmptyBanner" Visibility="Collapsed">
+                <TextBlock x:Name="TxtHistoryEmpty" Text="{DynamicResource RestoreHistoryEmpty}"
+                           Style="{StaticResource TempoBodyText}" HorizontalAlignment="Center"/>
+            </Border>
             <ItemsControl x:Name="HistoryList">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Grid Margin="0,4">
+                        <Grid Margin="0,4" MinHeight="52">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="{Binding TitleKey}" Foreground="{StaticResource TextPrimary}"
-                                           FontSize="11" FontWeight="SemiBold"/>
-                                <TextBlock Foreground="{StaticResource TextMuted}" FontSize="10"><Run Text="{Binding Status, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding EntryCount, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding CreatedUtc, Mode=OneWay}"/></TextBlock>
+                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource Accent}"
+                                     VerticalAlignment="Center" Margin="4,0,10,0"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="{Binding TitleKey}" Style="{StaticResource TempoRowTitle}" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap">
+                                    <Run Text="{Binding Status, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding EntryCount, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding CreatedUtc, Mode=OneWay}"/>
+                                </TextBlock>
                             </StackPanel>
-                            <Button Grid.Column="1" Style="{StaticResource ActionBtnStencil}"
-                                    Content="{DynamicResource RestoreHistoryRollback}" Padding="10,4"
-                                    VerticalAlignment="Center" Visibility="{Binding CanRollback, Converter={StaticResource BoolToVis}}" Click="BtnRollback_Click"/>
+                            <Button Grid.Column="2" Style="{StaticResource TempoSecondaryButton}" MinHeight="44"
+                                    Content="{DynamicResource RestoreHistoryRollback}"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding CanRollback, Converter={StaticResource BoolToVis}}"
+                                    Click="BtnRollback_Click"/>
                         </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

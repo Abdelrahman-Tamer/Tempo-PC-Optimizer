@@ -214,7 +214,7 @@
     <system:String x:Key="TxtBrowserDetailsCleaned">تم تنظيف كاش المتصفح</system:String>
     <system:String x:Key="TxtDevDetailsCleaned">تم تنظيف كاش المطورين</system:String>
     <system:String x:Key="RestoreHistoryTitle">سجل الاستعادة</system:String>
-    <system:String x:Key="RestoreHistoryDesc">كل تغيير تحسين بيتسجل بحالته الأصلية. استرجع أي تغيير بضغطة واحدة.</system:String>
+    <system:String x:Key="RestoreHistoryDesc">كل تغيير متسجل. استرجعه بنقرة واحدة.</system:String>
     <system:String x:Key="RestoreHistoryEmpty">لا توجد تغييرات مسجلة بعد.</system:String>
     <system:String x:Key="RestoreHistoryRefresh">تحديث</system:String>
     <system:String x:Key="RestoreHistoryRollback">استعادة</system:String>
@@ -312,7 +312,7 @@
     <system:String x:Key="CleanerCatMinidump">Minidump (Admin، أقدم من 24 ساعة)</system:String>
     <system:String x:Key="CleanerCatDism">تنظيف مكونات DISM (Admin، تحليل أولًا، بطيء)</system:String>
     <system:String x:Key="PrivacyTitle">الخصوصية والتعديلات</system:String>
-    <system:String x:Key="PrivacyDesc">ثمانية مفاتيح صادقة تُقرأ من هذا الجهاز. عاين الفرق الدقيق أولًا؛ كل تغيير مسجل وقابل للاسترجاع. سياسات مؤسستك للقراءة فقط ولا تُكتب فوقها أبدًا.</system:String>
+    <system:String x:Key="PrivacyDesc">عاين الفرق الدقيق أولاً. سياسة مؤسستك تفضل للقراءة فقط.</system:String>
     <system:String x:Key="PrivacyPreview">معاينة</system:String>
     <system:String x:Key="PrivacyApply">تطبيق المحدد</system:String>
     <system:String x:Key="PrivacyPreviewFirst">عاين أولًا: لا يتغير شيء بدون فرق دقيق.</system:String>
@@ -353,7 +353,7 @@
     <system:String x:Key="PrivacyTweakVisualTitle">تقليل المؤثرات البصرية</system:String>
     <system:String x:Key="PrivacyTweakVisualDesc">إيقاف الشفافية وحركات النوافذ وشريط المهام. تنعيم الخطوط والصور المصغرة محفوظة ولا تُكتب أبدًا. قد يلزم تسجيل خروج أو إعادة تشغيل Explorer.</system:String>
     <system:String x:Key="ServicesTitle">الخدمات وحذف الزوائد والبروفايلات</system:String>
-    <system:String x:Key="ServicesDesc">الخدمات الآمنة تُضبط Manual فقط (لا تعطيل أبدًا ولا إيقاف لخدمة شغالة؛ يسري بعد إعادة التشغيل). البروفايلات اختيارات مسبقة فوق الحالة الحية — عاين الفرق الدقيق وألغِ تحديد ما تريد. حذف التطبيقات نهائي.</system:String>
+    <system:String x:Key="ServicesDesc">Manual فقط — بدون تعطيل أو إيقاف. عاين الفرق الدقيق؛ إزالة الديبلوت لا تُسترجع.</system:String>
     <system:String x:Key="ServicesPreview">معاينة</system:String>
     <system:String x:Key="ServicesApply">تطبيق المحدد</system:String>
     <system:String x:Key="ServicesPreviewFirst">عاين أولًا: لا يتغير شيء بدون فرق دقيق.</system:String>
@@ -546,4 +546,9 @@
     <system:String x:Key="CleanerCleanedInline">✓ تم تحرير المساحة</system:String>
     <system:String x:Key="CleanerWorking">جارٍ العمل…</system:String>
     <system:String x:Key="CleanerSelectedFormat">{0} محددة</system:String>
+    <system:String x:Key="ProtectionHubDesc">الخصوصية وخدمات آمنة واسترجاع بنقرة واحدة — كل تغيير متسجل.</system:String>
+    <system:String x:Key="ProtectionPrivacyDesc">ثمانية مفاتيح صادقة، بمعاينة قبل أي تغيير.</system:String>
+    <system:String x:Key="ProtectionServicesDesc">خدمات آمنة وبروفايلات وديبلوتر. Manual فقط، بدون تعطيل.</system:String>
+    <system:String x:Key="ProtectionRestoreDesc">تراجع عن التغييرات المسجلة لحالتها الأصلية.</system:String>
+    <system:String x:Key="PrivacyPolicyBadge">سياسة</system:String>
 </ResourceDictionary>

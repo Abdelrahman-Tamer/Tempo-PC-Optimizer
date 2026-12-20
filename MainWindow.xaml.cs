@@ -787,6 +787,12 @@ namespace Tempo
                 SelectShellSection(section);
         }
 
+        private void ProtectionHub_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string sub)
+                SelectShellSection("Protection", sub);
+        }
+
         private void ShellSubSection_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button b && b.Tag is string sub)
@@ -800,7 +806,7 @@ namespace Tempo
             _shellSubSection = subSection ?? section switch
             {
                 "Home" => "Overview",
-                "Protection" => "Privacy",
+                "Protection" => "ProtectionHub",
                 "Storage" => "Cleanup",
                 "Toolbox" => "Gaming",
                 "Apps" => "WinGet",
@@ -808,6 +814,7 @@ namespace Tempo
             };
 
             PanelOverview.Visibility = Visibility.Collapsed;
+            PanelProtection.Visibility = Visibility.Collapsed;
             PanelOptimize.Visibility = Visibility.Collapsed;
             PanelDiagnostic.Visibility = Visibility.Collapsed;
             PanelProcesses.Visibility = Visibility.Collapsed;
@@ -849,9 +856,32 @@ namespace Tempo
                     PanelDiagnostic.Visibility = Visibility.Visible;
                     if (!IsShowcaseMode) LoadStorageDrivesFast();
                     break;
+                case "ProtectionHub":
                 case "Privacy":
-                    PanelOptimize.Visibility = Visibility.Visible;
-                    SelectHubSection("PrivacyServices");
+                case "Services":
+                case "RestoreHistory":
+                    PanelProtection.Visibility = Visibility.Visible;
+                    ProtectionHub.Visibility =
+                        _shellSubSection == "ProtectionHub"
+                            ? Visibility.Visible : Visibility.Collapsed;
+                    SlotPrivacy.Visibility =
+                        _shellSubSection == "Privacy"
+                            ? Visibility.Visible : Visibility.Collapsed;
+                    SlotServices.Visibility =
+                        _shellSubSection == "Services"
+                            ? Visibility.Visible : Visibility.Collapsed;
+                    SlotProtectionRestore.Visibility =
+                        _shellSubSection == "RestoreHistory"
+                            ? Visibility.Visible : Visibility.Collapsed;
+                    if (_shellSubSection == "Privacy")
+                        EnsureSlot(SlotPrivacy,
+                            () => new PrivacyTweaksView());
+                    if (_shellSubSection == "Services")
+                        EnsureSlot(SlotServices,
+                            () => new ServicesProfilesView());
+                    if (_shellSubSection == "RestoreHistory")
+                        EnsureSlot(SlotProtectionRestore,
+                            () => new RestoreHistoryView());
                     break;
                 case "Gaming":
                     PanelOptimize.Visibility = Visibility.Visible;
@@ -919,7 +949,7 @@ namespace Tempo
             string homeSub = _shellSection switch
             {
                 "Home" => "Overview",
-                "Protection" => "Privacy",
+                "Protection" => "ProtectionHub",
                 "Storage" => "Cleanup",
                 "Toolbox" => "Gaming",
                 "Apps" => "WinGet",
@@ -940,7 +970,10 @@ namespace Tempo
             {
                 "Overview" => "ShellHome",
                 "SmartCare" => "ShellSmartCare",
-                "Privacy" => "ShellProtection",
+                "ProtectionHub" => "ShellProtection",
+                "Privacy" => "PrivacyTitle",
+                "Services" => "ServicesTitle",
+                "RestoreHistory" => "RestoreHistoryTitle",
                 "Cleanup" => "ShellStorage",
                 "Gaming" => "ShellGaming",
                 "Startup" => "ShellStartupPerformance",
@@ -958,7 +991,7 @@ namespace Tempo
                 // PR-U2: back arrow only on drill-down subpages,
                 // never on a main rail page.
                 bool isMainPage = _shellSubSection is "Overview"
-                    or "Privacy" or "Cleanup" or "Gaming" or "WinGet"
+                    or "ProtectionHub" or "Cleanup" or "Gaming" or "WinGet"
                     or "Settings" or "Feedback";
                 BtnShellBack.Visibility = isMainPage
                     ? Visibility.Collapsed : Visibility.Visible;

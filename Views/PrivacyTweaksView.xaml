@@ -1,65 +1,56 @@
 <UserControl x:Class="Tempo.Views.PrivacyTweaksView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}"
-            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
+    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,8">
         <StackPanel>
-            <Grid Margin="0,0,0,4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="{DynamicResource PrivacyTitle}"
-                           Foreground="{StaticResource TextPrimary}" FontSize="12"
-                           FontWeight="SemiBold" VerticalAlignment="Center"
-                           TextWrapping="Wrap"/>
-                <Button Grid.Column="1" Style="{StaticResource ActionBtnStencil}"
-                        Content="{DynamicResource PrivacyPreview}" Padding="10,4" Margin="6,0,0,0"
-                        MinHeight="44" Click="BtnPreviewPrivacy_Click"/>
-                <Button Grid.Column="2" Style="{StaticResource ActionBtnWarningStencil}"
-                        Content="{DynamicResource PrivacyApply}" Padding="10,4" Margin="6,0,0,0"
-                        MinHeight="44" Click="BtnApplyPrivacy_Click"/>
-            </Grid>
-            <TextBlock Text="{DynamicResource PrivacyDesc}"
-                       Foreground="{StaticResource TextSecondary}" FontSize="11"
-                       TextWrapping="Wrap" Margin="0,0,0,8"/>
-            <TextBlock x:Name="TxtPrivacyStatus" Foreground="{StaticResource TextMuted}"
-                       FontSize="10" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock Text="{DynamicResource PrivacyDesc}" Style="{StaticResource TempoBodyText}" Margin="0,0,0,8"/>
+            <TextBlock x:Name="TxtPrivacyStatus" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <ItemsControl x:Name="PrivacyList">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Grid Margin="0,4">
+                        <Grid Margin="0,4" MinHeight="52">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0"
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Title, Mode=OneWay}" Style="{StaticResource TempoRowTitle}" TextWrapping="Wrap"/>
+                                    <Border Style="{StaticResource TempoStatusPill}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                            Visibility="{Binding IsManagedByPolicy, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{DynamicResource PrivacyPolicyBadge}" Style="{StaticResource TempoCaptionText}"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Description}" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource TempoCaptionText}">
+                                    <Run Text="{Binding StateText, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding RiskText, Mode=OneWay}"/>
+                                </TextBlock>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource TempoToggleSwitch}"
                                       IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                       IsEnabled="{Binding CanSelect}"
-                                      MinWidth="44" MinHeight="44"
-                                      VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Foreground="{StaticResource TextPrimary}"
-                                           FontSize="11" FontWeight="SemiBold"
-                                           TextWrapping="Wrap">
-                                    <Run Text="{Binding Title, Mode=OneWay}"/>
-                                    <Run Text=" · "/>
-                                    <Run Text="{Binding StateText, Mode=OneWay}"/>
-                                    <Run Text=" · "/>
-                                    <Run Text="{Binding RiskText, Mode=OneWay}"/>
-                                </TextBlock>
-                                <TextBlock Text="{Binding Description}"
-                                           Foreground="{StaticResource TextMuted}"
-                                           FontSize="10" TextWrapping="Wrap"/>
-                            </StackPanel>
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.Name="{Binding Title, Mode=OneWay}"/>
                         </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock x:Name="TxtPrivacyPreview"
-                       Foreground="{StaticResource TextSecondary}" FontSize="10"
-                       TextWrapping="Wrap" Margin="0,8,0,0"/>
+            <TextBlock x:Name="TxtPrivacyPreview" Style="{StaticResource TempoBodyText}" Margin="0,8,0,0"/>
+            <Border Style="{StaticResource StickyActionBar}" Margin="-14,12,-14,-12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Style="{StaticResource TempoSecondaryButton}" MinHeight="44"
+                            Content="{DynamicResource PrivacyPreview}" Margin="0,0,8,0" Click="BtnPreviewPrivacy_Click"/>
+                    <Button Grid.Column="1" Style="{StaticResource TempoPrimaryButton}" MinHeight="44"
+                            Content="{DynamicResource PrivacyApply}" Click="BtnApplyPrivacy_Click"/>
+                </Grid>
+            </Border>
         </StackPanel>
     </Border>
 </UserControl>

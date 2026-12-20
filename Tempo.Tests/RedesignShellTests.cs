@@ -88,7 +88,8 @@ namespace Tempo.Tests
                 "\"Toolbox\"",
             })
                 Assert.Contains(target, code);
-            Assert.Contains("SelectHubSection(\"PrivacyServices\")", code);
+            Assert.Contains("\"ProtectionHub\"", code);
+            Assert.Contains("ProtectionHub_Click", code);
             Assert.Contains("EnsureSlot(SlotRestoreHistory", code);
             Assert.Contains("EnsureSlot(SlotBootInspector", code);
         }
@@ -134,5 +135,34 @@ namespace Tempo.Tests
             }
         }
 
+    }
+
+        [Fact]
+        public void Protection_U3HubDrillDownsTogglesAndStickyBars()
+        {
+            string xaml = Read("MainWindow.xaml");
+            string code = Read("MainWindow.xaml.cs");
+            string privacy = Read("Views", "PrivacyTweaksView.xaml");
+            string services = Read("Views", "ServicesProfilesView.xaml");
+            string restore = Read("Views", "RestoreHistoryView.xaml");
+            Assert.Contains("PanelProtection", xaml);
+            Assert.Contains("ProtectionHub", xaml);
+            Assert.Equal(3, xaml.Split("ProtectionHub_Click").Length - 1);
+            Assert.Contains("SlotProtectionRestore", xaml);
+            Assert.Contains("\"RestoreHistory\"", code);
+            foreach (string view in new[] { privacy, services })
+            {
+                Assert.Contains("TempoToggleSwitch", view);
+                Assert.Contains("StickyActionBar", view);
+                Assert.Contains("TempoPrimaryButton", view);
+                Assert.DoesNotContain("ActionBtnWarningStencil", view);
+                Assert.DoesNotContain("StaticResource SurfaceContainer", view);
+            }
+            Assert.Contains("IsManagedByPolicy", privacy);
+            Assert.Contains("PrivacyPolicyBadge", privacy);
+            Assert.Contains("HistoryEmptyBanner", restore);
+            Assert.Contains("TempoSecondaryButton", restore);
+            Assert.DoesNotContain("ActionBtnStencil", restore);
+        }
     }
 }

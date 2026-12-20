@@ -26,6 +26,8 @@ namespace Tempo.ViewModels
         public PrivacyTweak Tweak => _state.Tweak;
         public TweakState State => _state;
         public bool CanSelect => _state.CanApply;
+        public bool IsManagedByPolicy =>
+            _state.Kind == TweakStateKind.ManagedByPolicy;
         public bool IsSystem => Tweak.Scope == TweakScope.System;
 
         public string Title => LocalizationManager.GetString(
@@ -58,6 +60,7 @@ namespace Tempo.ViewModels
                 _isSelected = false;
             OnPropertyChanged(nameof(State));
             OnPropertyChanged(nameof(CanSelect));
+            OnPropertyChanged(nameof(IsManagedByPolicy));
             OnPropertyChanged(nameof(StateText));
             OnPropertyChanged(nameof(IsSelected));
         }

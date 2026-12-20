@@ -447,8 +447,6 @@
                                 <ContentControl x:Name="SlotWinGet"/>
                                 <ContentControl x:Name="SlotBenchmarks"/>
                                 <ContentControl x:Name="SlotSmartCleaner"/>
-                                <ContentControl x:Name="SlotPrivacy"/>
-                                <ContentControl x:Name="SlotServices"/>
                                 <!-- Module 4: Dev Caches (شرط أمان: تأكيد تفريغ كاش المطورين) -->
                                 <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
                                     <Grid>
@@ -493,6 +491,47 @@
                             <!-- ============================================== -->
                             <!-- TAB 3: DIAGNOSTIC (فحص العتاد والأدوات)         -->
                             <!-- ============================================== -->
+                            <!-- PR-U3: Protection hub + drill-downs -->
+                            <StackPanel x:Name="PanelProtection" Visibility="Collapsed">
+                                <StackPanel x:Name="ProtectionHub">
+                                    <TextBlock Text="{DynamicResource ProtectionHubDesc}" Style="{StaticResource TempoBodyText}" Margin="2,0,2,10"/>
+                                    <Border Style="{StaticResource TempoCard}" Padding="6">
+                                        <StackPanel>
+                                            <Button Style="{StaticResource TempoListRow}" Tag="Privacy" Click="ProtectionHub_Click" AutomationProperties.Name="{DynamicResource PrivacyTitle}">
+                                                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource PrivacyTitle}" Style="{StaticResource TempoRowTitle}"/>
+                                                        <TextBlock Text="{DynamicResource ProtectionPrivacyDesc}" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource TempoListRow}" Tag="Services" Click="ProtectionHub_Click" AutomationProperties.Name="{DynamicResource ServicesTitle}">
+                                                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource ServicesTitle}" Style="{StaticResource TempoRowTitle}"/>
+                                                        <TextBlock Text="{DynamicResource ProtectionServicesDesc}" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource TempoListRow}" Tag="RestoreHistory" Click="ProtectionHub_Click" AutomationProperties.Name="{DynamicResource RestoreHistoryTitle}">
+                                                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource RestoreHistoryTitle}" Style="{StaticResource TempoRowTitle}"/>
+                                                        <TextBlock Text="{DynamicResource ProtectionRestoreDesc}" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                                <ContentControl x:Name="SlotPrivacy" Visibility="Collapsed"/>
+                                <ContentControl x:Name="SlotServices" Visibility="Collapsed"/>
+                                <ContentControl x:Name="SlotProtectionRestore" Visibility="Collapsed"/>
+                            </StackPanel>
+
                             <StackPanel x:Name="PanelDiagnostic" Visibility="Collapsed">
                                 <!-- Telemetry Details Card -->
                                 <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
