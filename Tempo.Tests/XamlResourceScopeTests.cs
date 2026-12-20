@@ -66,8 +66,11 @@ namespace Tempo.Tests
             {
                 try
                 {
-                    var app = new Tempo.App();
-                    app.InitializeComponent();
+                    if (Application.Current == null)
+                    {
+                        var app = new Tempo.App();
+                        app.InitializeComponent();
+                    }
                     var views = new FrameworkElement[]
                     {
                         new SmartCareView(),
@@ -106,8 +109,11 @@ namespace Tempo.Tests
             {
                 try
                 {
-                    var app = new Tempo.App();
-                    app.InitializeComponent();
+                    if (Application.Current == null)
+                    {
+                        var app = new Tempo.App();
+                        app.InitializeComponent();
+                    }
                     var win = new MainWindow();
                     Assert.NotNull(win);
                     win.Close();
