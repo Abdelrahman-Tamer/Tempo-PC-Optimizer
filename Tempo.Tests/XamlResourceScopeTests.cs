@@ -329,8 +329,6 @@ namespace Tempo.Tests
                             ("Settings", "Startup"),
                             ("Feedback", "Feedback"),
                         };
-                        if (false)
-                        {
                         foreach (var (section, sub) in sections)
                         {
                             win.SelectShellSection(section, sub);
@@ -359,8 +357,7 @@ namespace Tempo.Tests
                         win.ApplyLanguageUi("en");
                         win.SelectShellSection("Home", "Overview");
                         PumpAndLayout(win);
-                        }
-                        // ApplyAllTemplates(win); // bisect
+                        ApplyAllTemplates(win);
                     }
                     finally
                     {
@@ -381,14 +378,18 @@ namespace Tempo.Tests
 
         private static void PumpAndLayout(Window win)
         {
-            win.Measure(new Size(480, 720));
-            win.Arrange(new Rect(0, 0, 480, 720));
-            win.UpdateLayout();
+            // Layout the content, not the Window itself: measuring an
+            // unshown Window is not a supported CI operation.
+            if (win.Content is FrameworkElement content)
+            {
+                content.Measure(new Size(480, 720));
+                content.Arrange(new Rect(0, 0, 480, 720));
+                content.UpdateLayout();
+            }
             win.Dispatcher.Invoke(() => { },
                 DispatcherPriority.Background);
-            win.Measure(new Size(480, 720));
-            win.Arrange(new Rect(0, 0, 480, 720));
-            win.UpdateLayout();
+            if (win.Content is FrameworkElement again)
+                again.UpdateLayout();
         }
 
         private static void ApplyAllTemplates(DependencyObject root)
