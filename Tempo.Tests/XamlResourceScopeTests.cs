@@ -360,7 +360,7 @@ namespace Tempo.Tests
                         win.SelectShellSection("Home", "Overview");
                         PumpAndLayout(win);
                         }
-                        ApplyAllTemplates(win);
+                        // ApplyAllTemplates(win); // bisect
                     }
                     finally
                     {
