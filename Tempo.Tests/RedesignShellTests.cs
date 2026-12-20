@@ -162,5 +162,20 @@ namespace Tempo.Tests
             Assert.Contains("TempoSecondaryButton", restore);
             Assert.DoesNotContain("ActionBtnStencil", restore);
         }
+
+        [Fact]
+        public void Apps_U4HubSegmentedStickyAndStartupTemplate()
+        {
+            string xaml = Read("MainWindow.xaml");
+            string winget = Read("Views", "WinGetHubView.xaml");
+            Assert.Contains("PanelApps", xaml);
+            Assert.Equal(3, xaml.Split("AppsHub_Click").Length - 1);
+            Assert.DoesNotContain("#161922", xaml);
+            Assert.DoesNotContain("#11141C", xaml);
+            Assert.Contains("TempoSegmentedButton", winget);
+            Assert.Contains("StickyActionBar", winget);
+            Assert.Contains("ThemedTextBox", winget);
+            Assert.DoesNotContain("ActionBtnWarningStencil", winget);
+        }
     }
 }

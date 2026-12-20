@@ -551,4 +551,8 @@
     <system:String x:Key="ProtectionServicesDesc">خدمات آمنة وبروفايلات وديبلوتر. Manual فقط، بدون تعطيل.</system:String>
     <system:String x:Key="ProtectionRestoreDesc">تراجع عن التغييرات المسجلة لحالتها الأصلية.</system:String>
     <system:String x:Key="PrivacyPolicyBadge">سياسة</system:String>
+    <system:String x:Key="AppsHubDesc">ثبّت وحدّث وهدّي وتحكم في اللي بيبدأ مع ويندوز.</system:String>
+    <system:String x:Key="AppsWinGetDesc">كتالوج مختار وتحديثات وإزالة — بمعاينة الأول.</system:String>
+    <system:String x:Key="AppsProcessesDesc">التطبيقات المفتوحة وتهدئتها وإنهاء آمن.</system:String>
+    <system:String x:Key="AppsStartupDesc">اختار اللي بيشتغل مع بدء ويندوز.</system:String>
 </ResourceDictionary>

@@ -551,4 +551,8 @@
     <system:String x:Key="ProtectionServicesDesc">Safe services, profiles, and debloater. Manual only, never disabled.</system:String>
     <system:String x:Key="ProtectionRestoreDesc">Undo recorded changes back to their original state.</system:String>
     <system:String x:Key="PrivacyPolicyBadge">Policy</system:String>
+    <system:String x:Key="AppsHubDesc">Install, update, calm, and control what starts with Windows.</system:String>
+    <system:String x:Key="AppsWinGetDesc">Curated catalog, updates, and uninstall — previewed first.</system:String>
+    <system:String x:Key="AppsProcessesDesc">Running apps, App Sleep, and safe End Task.</system:String>
+    <system:String x:Key="AppsStartupDesc">Choose what launches with Windows.</system:String>
 </ResourceDictionary>

@@ -20,6 +20,7 @@ namespace Tempo.Views
             InstalledList.ItemsSource = _viewModel.InstalledRows;
             _viewModel.PropertyChanged += OnViewModelChanged;
             SyncText();
+            Segment_Click(SegInstalled, new RoutedEventArgs());
         }
 
         private void OnViewModelChanged(object? sender,
@@ -32,6 +33,19 @@ namespace Tempo.Views
             TxtWinGetPreview.Text = _viewModel.PreviewText;
             TxtWinGetLog.Text = _viewModel.LogText;
             TxtWinGetLog.ScrollToEnd();
+        }
+
+        private void Segment_Click(object sender, RoutedEventArgs e)
+        {
+            bool catalog = sender == SegCatalog;
+            SegCatalog.IsChecked = catalog;
+            SegInstalled.IsChecked = !catalog;
+            TxtCatalogTitle.Visibility = catalog ? Visibility.Visible : Visibility.Collapsed;
+            CatalogList.Visibility = catalog ? Visibility.Visible : Visibility.Collapsed;
+            TxtUpgradesTitle.Visibility = catalog ? Visibility.Collapsed : Visibility.Visible;
+            UpgradeList.Visibility = catalog ? Visibility.Collapsed : Visibility.Visible;
+            TxtInstalledTitle.Visibility = catalog ? Visibility.Collapsed : Visibility.Visible;
+            InstalledList.Visibility = catalog ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void Option_Click(object sender, RoutedEventArgs e)
