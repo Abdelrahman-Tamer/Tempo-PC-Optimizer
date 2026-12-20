@@ -25,6 +25,7 @@ using Tempo.Controls;
 using Tempo.Services;
 using Tempo.Services.Elevation;
 using Tempo.Services.Optimization.Transactions;
+using Tempo.Services.Safety;
 using Tempo.Models;
 using Tempo.ViewModels;
 
@@ -160,6 +161,14 @@ namespace Tempo
         private TrayNotifyIcon? _trayIcon;
 
         public MainShellViewModel ShellViewModel { get; } = new();
+        public HomeViewModel HomeViewModel { get; private set; } = null!;
+        private readonly PreviewContractEngine _previewContractEngine = new();
+        private readonly OptimizationTransactionEngine _transactionEngine = new();
+        private long _homeTempBytes;
+        private int _homeTempItems;
+        private int _homeStartupEnabledCount;
+        private long _homeRecycleBytes;
+        private long _homeRecycleItems;
         public AppViewMode _currentView { get; private set; } = AppViewMode.Dashboard;
         public bool _isToolbarEnabled { get; set; } = true;
         public DockPosition _toolbarDock { get; set; } = DockPosition.TopToolbar;
@@ -197,6 +206,19 @@ namespace Tempo
 
             _hardwareMonitor = new HardwareMonitorService();
             _cleanupService = new CleanupService();
+            HomeViewModel = new HomeViewModel(
+                _previewContractEngine,
+                new WindowHomeCleanupAdapter(this),
+                new OptimizationEngineHomeAdapter(_transactionEngine),
+                new WindowHomePreviewHost(this),
+                navigateToStartup: () => SelectTab("Clean"),
+                navigateToHistory: () =>
+                {
+                    SelectTab("Tune");
+                    SelectTuneSubTab("History");
+                },
+                isPortableProvider: () => ShellViewModel.IsPortableMode,
+                toastCallback: (msg, warn) => ShowToast(msg, warn));
 
             this.Closed += Window_Closed;
 
@@ -297,6 +319,8 @@ namespace Tempo
             FetchTelemetryAsync();
             LoadStorageDrivesFast();
             LoadRecycleBinInfo();
+            LoadStartupApps();
+            _ = RefreshHomeHistoryCountAsync();
 
             // 6. Check for updates in background (Cached every 6-12 hours)
             _ = CheckForUpdatesBackgroundAsync(force: false);
@@ -599,6 +623,7 @@ namespace Tempo
             }
 
             try { _hardwareMonitor?.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { LogError("DisposeHardwareMonitor", ex); }
+            try { _transactionEngine?.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { LogError("DisposeTransactionEngine", ex); }
         }
 
         public void ExitApp()
@@ -940,7 +965,7 @@ namespace Tempo
             var cpuBrush = GetLoadBrush(cpuPercent);
             var ramBrush = GetLoadBrush(ramPercent);
 
-            // Overview Tab: CPU with Threshold Warnings (>85% Alert, 65-85% Warning)
+            // Overview Tab: CPU with Theme-Aware Threshold Warnings (>85% Alert, 65-85% Warning)
             if (TxtCpuPercent != null)
             {
                 TxtCpuPercent.Text = LocalizationManager.FormatPercent(cpuPercent);
@@ -950,18 +975,18 @@ namespace Tempo
             {
                 if (cpuPercent >= 85)
                 {
-                    CardCpuBorder.BorderBrush = (Brush)FindResource("RedAlert");
-                    CardCpuBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#291517"));
+                    CardCpuBorder.SetResourceReference(Border.BorderBrushProperty, "RedBorderBrush");
+                    CardCpuBorder.SetResourceReference(Border.BackgroundProperty, "RedSoftBrush");
                 }
                 else if (cpuPercent >= 65)
                 {
-                    CardCpuBorder.BorderBrush = (Brush)FindResource("AmberWarn");
-                    CardCpuBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#261D15"));
+                    CardCpuBorder.SetResourceReference(Border.BorderBrushProperty, "AmberBorderBrush");
+                    CardCpuBorder.SetResourceReference(Border.BackgroundProperty, "AmberSoftBrush");
                 }
                 else
                 {
-                    CardCpuBorder.BorderBrush = (Brush)FindResource("BorderMuted");
-                    CardCpuBorder.Background = (Brush)FindResource("SurfaceContainer");
+                    CardCpuBorder.SetResourceReference(Border.BorderBrushProperty, "BorderDefaultBrush");
+                    CardCpuBorder.SetResourceReference(Border.BackgroundProperty, "CardBackgroundBrush");
                 }
             }
             if (ProgCpuPercent != null)
@@ -971,11 +996,10 @@ namespace Tempo
             }
             if (TxtCpuClockTemp != null)
             {
-                string clockStr = cpuClock > 0.05f ? $"{cpuClock:F2} GHz" : "--";
-                TxtCpuClockTemp.Text = cpuTemp.HasValue ? $"{cpuTemp.Value:F0}°C | {clockStr}" : clockStr;
+                TxtCpuClockTemp.Text = HomeViewModel.FormatCpuSecondary(cpuTemp, cpuClock);
             }
 
-            // Overview Tab: RAM with Threshold Warnings (>85% Alert, 65-85% Warning)
+            // Overview Tab: RAM with Theme-Aware Threshold Warnings (>85% Alert, 65-85% Warning)
             if (TxtRamPercentValue != null)
             {
                 TxtRamPercentValue.Text = LocalizationManager.FormatPercent(ramPercent);
@@ -985,18 +1009,18 @@ namespace Tempo
             {
                 if (ramPercent >= 85)
                 {
-                    CardRamBorder.BorderBrush = (Brush)FindResource("RedAlert");
-                    CardRamBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#291517"));
+                    CardRamBorder.SetResourceReference(Border.BorderBrushProperty, "RedBorderBrush");
+                    CardRamBorder.SetResourceReference(Border.BackgroundProperty, "RedSoftBrush");
                 }
                 else if (ramPercent >= 65)
                 {
-                    CardRamBorder.BorderBrush = (Brush)FindResource("AmberWarn");
-                    CardRamBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#261D15"));
+                    CardRamBorder.SetResourceReference(Border.BorderBrushProperty, "AmberBorderBrush");
+                    CardRamBorder.SetResourceReference(Border.BackgroundProperty, "AmberSoftBrush");
                 }
                 else
                 {
-                    CardRamBorder.BorderBrush = (Brush)FindResource("BorderMuted");
-                    CardRamBorder.Background = (Brush)FindResource("SurfaceContainer");
+                    CardRamBorder.SetResourceReference(Border.BorderBrushProperty, "BorderDefaultBrush");
+                    CardRamBorder.SetResourceReference(Border.BackgroundProperty, "CardBackgroundBrush");
                 }
             }
             if (ProgRamPercent != null)
@@ -1116,33 +1140,25 @@ namespace Tempo
             if (BarRamTextV != null) { BarRamTextV.Text = $"{ramPercent:F0}%"; BarRamTextV.Foreground = ramBrush; }
             if (BarCpuTextV != null) { BarCpuTextV.Text = $"{cpuPercent:F0}%"; BarCpuTextV.Foreground = cpuBrush; }
 
-            // Real Resource Status calculation
-            int loadPercent = (int)(ramPercent * 0.5 + cpuPercent * 0.5);
-            if (loadPercent < 0) loadPercent = 0;
-            if (loadPercent > 100) loadPercent = 100;
+            // Real Resource Status calculation via HomeViewModel (Zero Placebo)
+            HomeViewModel.ApplyTelemetry(new HomeTelemetrySnapshot(
+                cpuPercent, cpuTemp, cpuClock,
+                totalRam, usedRam, freeRam, ramPercent));
 
-            TxtHealthPercent.Text = $"{loadPercent}%";
+            int loadPercent = HomeViewModel.LoadPercent;
+            TxtHealthPercent.Text = HomeViewModel.LoadPercentText;
+            TxtHealthStatus.Text = HomeViewModel.LoadStatusText;
 
-            if (loadPercent <= 50)
+            string statusBrushKey = loadPercent <= 50 ? "GreenBrush" : (loadPercent <= 80 ? "AmberBrush" : "RedBrush");
+            string statusSoftKey = loadPercent <= 50 ? "GreenSoftBrush" : (loadPercent <= 80 ? "AmberSoftBrush" : "RedSoftBrush");
+            string statusBorderKey = loadPercent <= 50 ? "GreenBorderBrush" : (loadPercent <= 80 ? "AmberBorderBrush" : "RedBorderBrush");
+
+            DotHealthGlow.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, statusBrushKey);
+            TxtHealthPercent.SetResourceReference(TextBlock.ForegroundProperty, statusBrushKey);
+            if (BadgeHeroLoad != null)
             {
-                TxtHealthStatus.Text = (LocalizationManager.CurrentLanguage == "ar")
-                    ? "استهلاك الموارد: منخفض ومستقر"
-                    : "Resource Usage: Low & Optimal";
-                DotHealthGlow.Fill = (SolidColorBrush)FindResource("TealHealth");
-            }
-            else if (loadPercent <= 80)
-            {
-                TxtHealthStatus.Text = (LocalizationManager.CurrentLanguage == "ar")
-                    ? "استهلاك الموارد: متوسط"
-                    : "Resource Usage: Moderate";
-                DotHealthGlow.Fill = (SolidColorBrush)FindResource("AmberWarn");
-            }
-            else
-            {
-                TxtHealthStatus.Text = (LocalizationManager.CurrentLanguage == "ar")
-                    ? "استهلاك الموارد: مرتفع"
-                    : "Resource Usage: High Load";
-                DotHealthGlow.Fill = (SolidColorBrush)FindResource("RedAlert");
+                BadgeHeroLoad.SetResourceReference(Border.BackgroundProperty, statusSoftKey);
+                BadgeHeroLoad.SetResourceReference(Border.BorderBrushProperty, statusBorderKey);
             }
 
             // Health status dot on companion pill (Horizontal & Vertical)
@@ -1199,7 +1215,12 @@ namespace Tempo
                 await Dispatcher.InvokeAsync(() =>
                 {
                     TxtRecycleBinDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"{info.ItemCount} عنصر (\u200E{info.TotalSizeMb:F1} MB\u200E)" : $"{info.ItemCount} items (\u200E{info.TotalSizeMb:F1} MB\u200E)";
-                    TxtRecRecycleBinSize.Text = $"{info.TotalSizeMb:F1} MB";
+                    _homeRecycleBytes = info.TotalSizeBytes;
+                    _homeRecycleItems = info.ItemCount;
+                    HomeViewModel.ApplyCounters(new HomeQuickActionCounters(
+                        _homeTempBytes, _homeTempItems, _homeStartupEnabledCount,
+                        _homeRecycleBytes, _homeRecycleItems, HomeViewModel.HistoryTransactionCount));
+                    TxtRecRecycleBinSize.Text = HomeViewModel.RecycleBinSizeText;
                 });
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -1236,6 +1257,10 @@ namespace Tempo
                         if (ListStartupRegularApps != null) ListStartupRegularApps.ItemsSource = regularApps;
 
                         int enabledCount = apps.Count(a => a.IsEnabled);
+                        _homeStartupEnabledCount = enabledCount;
+                        HomeViewModel.ApplyCounters(new HomeQuickActionCounters(
+                            _homeTempBytes, _homeTempItems, _homeStartupEnabledCount,
+                            _homeRecycleBytes, _homeRecycleItems, HomeViewModel.HistoryTransactionCount));
                         string countFormat = LocalizationManager.GetString(
                             "StartupActiveCountFormat",
                             LocalizationManager.CurrentLanguage == "ar" ? "{0} مفعّل" : "{0} Active");
@@ -1351,9 +1376,14 @@ namespace Tempo
                     var cDrive = drives.FirstOrDefault(d => d.DriveLetter.StartsWith("C", StringComparison.OrdinalIgnoreCase));
                     if (cDrive != null)
                     {
-                        TxtStorageFree.Text = (LocalizationManager.CurrentLanguage == "ar")
-                            ? $"\u200E{cDrive.FreeGb:F1} GB\u200E متاح"
-                            : $"\u200E{cDrive.FreeGb:F1} GB\u200E Free";
+                        string fmt = LocalizationManager.GetString(
+                            "HomeStorageSummaryFormat",
+                            LocalizationManager.CurrentLanguage == "ar" ? "{0} متاح من أصل {1}" : "{0} free of {1}");
+                        TxtStorageFree.Text = string.Format(
+                            CultureInfo.InvariantCulture,
+                            fmt,
+                            $"\u200E{cDrive.FreeGb:F1} GB\u200E",
+                            $"\u200E{cDrive.TotalGb:F1} GB\u200E");
                         ProgStorageUsed.Value = cDrive.UsedPercent;
                     }
                 });
@@ -1585,34 +1615,25 @@ namespace Tempo
                 ButtonProgress.SetIsSuccess(btn, false);
                 ButtonProgress.SetIsRunning(btn, true);
             }
-            ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "جاري تنظيف وتسريع الجهاز..." : "Cleaning PC & boosting RAM...", false);
 
             try
             {
-                var (ramRes, tempRes) = await Task.Run(async () =>
-                {
-                    var ram = _cleanupService.TurboRamBoost();
-                    var temp = _cleanupService.QuickCleanTemp();
-
-                    // Allow 350ms for Windows Memory Manager and filesystem to stabilize
-                    await Task.Delay(350);
-                    return (ram, temp);
-                });
-
-                ShowToast((LocalizationManager.CurrentLanguage == "ar")
-                    ? $"تم التسريع: تحرير \u200E{ramRes.ReclaimedMb:F1} MB\u200E رام و \u200E{tempRes.ReclaimedMb:F1} MB\u200E مؤقت"
-                    : $"Boosted: \u200E{ramRes.ReclaimedMb:F1} MB\u200E RAM & \u200E{tempRes.ReclaimedMb:F1} MB\u200E temp freed", false);
-
+                bool executed = await HomeViewModel.RunSmartCareAsync();
+                SyncHomeUndoUi();
                 if (btn != null)
                 {
                     ButtonProgress.SetIsRunning(btn, false);
-                    ButtonProgress.SetIsSuccess(btn, true);
+                    ButtonProgress.SetIsSuccess(btn, executed);
                 }
 
-                FetchTelemetryAsync();
-                LoadStorageDrivesFast();
-                LoadRecycleBinInfo();
-                TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
+                if (executed)
+                {
+                    TxtRecTempSize.Text = HomeViewModel.TempSizeText;
+                    TxtRecHistoryCount.Text = HomeViewModel.HistoryCountText;
+                    FetchTelemetryAsync();
+                    LoadStorageDrivesFast();
+                    LoadRecycleBinInfo();
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1629,19 +1650,166 @@ namespace Tempo
             }
         }
 
-        private void BtnApplyTempClean_Click(object sender, RoutedEventArgs e)
+        private async void BtnSmartCareUndo_Click(object sender, RoutedEventArgs e)
         {
-            BtnQuickClean_Click(sender, e);
+            if (BtnSmartCareUndo != null) BtnSmartCareUndo.IsEnabled = false;
+            try
+            {
+                await HomeViewModel.UndoLastSmartCareAsync();
+                SyncHomeUndoUi();
+                if (TxtRecHistoryCount != null) TxtRecHistoryCount.Text = HomeViewModel.HistoryCountText;
+                _ = RefreshTuneHistorySummaryAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnSmartCareUndo", ex);
+                ShowToast(LocalizationManager.GetString("HomeUndoFailedToast", "Could not restore previous state."), true);
+            }
+            finally
+            {
+                if (BtnSmartCareUndo != null) BtnSmartCareUndo.IsEnabled = true;
+            }
+        }
+
+        private async void BtnApplyTempClean_Click(object sender, RoutedEventArgs e)
+        {
+            var btn = sender as Button;
+            if (btn != null)
+            {
+                btn.IsEnabled = false;
+                ButtonProgress.SetIsSuccess(btn, false);
+                ButtonProgress.SetIsRunning(btn, true);
+            }
+            try
+            {
+                bool cleaned = await HomeViewModel.RunQuickTempCleanAsync();
+                if (btn != null)
+                {
+                    ButtonProgress.SetIsRunning(btn, false);
+                    ButtonProgress.SetIsSuccess(btn, cleaned);
+                }
+                if (cleaned)
+                {
+                    TxtRecTempSize.Text = HomeViewModel.TempSizeText;
+                    LoadStorageDrivesFast();
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnApplyTempClean", ex);
+                ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تعذر إكمال التنظيف. تم تسجيل الخطأ." : "Quick clean failed. The error was logged.", true);
+            }
+            finally
+            {
+                if (btn != null)
+                {
+                    ButtonProgress.SetIsRunning(btn, false);
+                    btn.IsEnabled = true;
+                }
+            }
         }
 
         private void BtnApplyStartup_Click(object sender, RoutedEventArgs e)
         {
-            SelectTab("Settings");
+            HomeViewModel.NavigateToStartup();
         }
 
         private void BtnApplyRecycleBin_Click(object sender, RoutedEventArgs e)
         {
             BtnEmptyRecycleBin_Click(sender, e);
+        }
+
+        private void BtnApplyHistory_Click(object sender, RoutedEventArgs e)
+        {
+            HomeViewModel.NavigateToHistory();
+        }
+
+        private void SyncHomeUndoUi()
+        {
+            if (PanelSmartCareUndo == null || TxtSmartCareUndoSummary == null || BtnSmartCareUndo == null)
+                return;
+
+            if (string.IsNullOrWhiteSpace(HomeViewModel.UndoSummaryText))
+            {
+                PanelSmartCareUndo.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            TxtSmartCareUndoSummary.Text = HomeViewModel.UndoSummaryText;
+            BtnSmartCareUndo.Visibility = HomeViewModel.CanUndo ? Visibility.Visible : Visibility.Collapsed;
+            PanelSmartCareUndo.Visibility = Visibility.Visible;
+        }
+
+        private async Task RefreshHomeHistoryCountAsync()
+        {
+            try
+            {
+                var history = await _transactionEngine.GetHistoryAsync();
+                if (_isClosed) return;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isClosed) return;
+                    HomeViewModel.UpdateHistoryCount(history.Count);
+                    if (TxtRecHistoryCount != null) TxtRecHistoryCount.Text = HomeViewModel.HistoryCountText;
+                });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("RefreshHomeHistoryCount", ex);
+            }
+        }
+
+        private sealed class WindowHomeCleanupAdapter : IHomeCleanupAdapter
+        {
+            private readonly MainWindow _window;
+            public WindowHomeCleanupAdapter(MainWindow window) => _window = window;
+
+            public async Task<HomeSmartCareExecutionResult> ExecuteSmartCareAsync(
+                bool isPortableMode,
+                OperationPreview approvedPreview,
+                CancellationToken ct = default)
+            {
+                return await Task.Run(async () =>
+                {
+                    var ram = _window._cleanupService.TurboRamBoost();
+                    // Portable Mode Fail-Closed: NEVER pass elevateIfNeeded=true in Portable mode
+                    var temp = _window._cleanupService.QuickCleanTemp(elevateIfNeeded: false);
+                    await Task.Delay(250, ct);
+                    return new HomeSmartCareExecutionResult(
+                        RamFreedMb: ram.ReclaimedMb,
+                        TempFreedMb: temp.ReclaimedMb,
+                        DeletedTempFiles: temp.DeletedFilesCount,
+                        SkippedElevatedScope: isPortableMode,
+                        UsedElevation: false,
+                        RecordedTransactions: Array.Empty<TransactionRecord>(),
+                        Warning: temp.Warning);
+                }, ct);
+            }
+
+            public Task<CleanupResult> ExecuteTempCleanAsync(
+                bool isPortableMode,
+                OperationPreview approvedPreview,
+                CancellationToken ct = default)
+                => Task.Run(() => _window._cleanupService.QuickCleanTemp(elevateIfNeeded: false), ct);
+
+            public Task<CleanupResult> ExecuteRecycleBinEmptyAsync(
+                OperationPreview approvedPreview,
+                CancellationToken ct = default)
+                => Task.Run(() => _window._cleanupService.EmptyRecycleBin(), ct);
+        }
+
+        private sealed class WindowHomePreviewHost : IHomePreviewHost
+        {
+            private readonly MainWindow _window;
+            public WindowHomePreviewHost(MainWindow window) => _window = window;
+
+            public Task<bool> ShowPreviewAsync(
+                OperationPreview preview,
+                string title,
+                string badgeText,
+                string summaryBody,
+                bool isWarning)
+                => _window.ShowPreviewModalAsync(title, badgeText, summaryBody, isWarning, preview.Token?.Sha256Hash);
         }
 
         private async void BtnScanAll_Click(object sender, RoutedEventArgs e)
@@ -1659,9 +1827,16 @@ namespace Tempo
                     TxtBrowserDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"Chrome & Edge ({summary.BrowserCacheFiles} ملف، \u200E{summary.BrowserCacheMb:F1} MB\u200E)" : $"Chrome & Edge ({summary.BrowserCacheFiles} files, \u200E{summary.BrowserCacheMb:F1} MB\u200E)";
                     TxtDevDetails.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"npm, NuGet, pip ({summary.DevCacheFiles} ملف، \u200E{summary.DevCacheMb:F1} MB\u200E)" : $"npm, NuGet, pip ({summary.DevCacheFiles} files, \u200E{summary.DevCacheMb:F1} MB\u200E)";
                     TxtScanSummary.Text = (LocalizationManager.CurrentLanguage == "ar") ? $"المخلفات: \u200E{summary.TotalMb:F1} MB\u200E ({summary.TotalItems} ملف)" : $"Found: \u200E{summary.TotalMb:F1} MB\u200E ({summary.TotalItems} files)";
+                    _homeTempBytes = summary.TempBytes;
+                    _homeTempItems = summary.TempFiles;
+                    _homeRecycleBytes = summary.RecycleBinBytes;
+                    _homeRecycleItems = summary.RecycleBinItems;
+                    HomeViewModel.ApplyCounters(new HomeQuickActionCounters(
+                        _homeTempBytes, _homeTempItems, _homeStartupEnabledCount,
+                        _homeRecycleBytes, _homeRecycleItems, HomeViewModel.HistoryTransactionCount));
                     TxtTargetFilesSize.Text = $"{summary.TotalMb:F1} MB";
-                    TxtRecTempSize.Text = $"{summary.TempMb:F1} MB";
-                    TxtRecRecycleBinSize.Text = $"{summary.RecycleBinMb:F1} MB";
+                    TxtRecTempSize.Text = HomeViewModel.TempSizeText;
+                    TxtRecRecycleBinSize.Text = HomeViewModel.RecycleBinSizeText;
                     ShowToast((LocalizationManager.CurrentLanguage == "ar") ? $"اكتمل الفحص: \u200E{summary.TotalMb:F1} MB\u200E جاهزة للتنظيف" : $"Scan complete: \u200E{summary.TotalMb:F1} MB\u200E to clean", false);
                 });
             }
@@ -1698,7 +1873,8 @@ namespace Tempo
             if (btn != null) btn.IsEnabled = false;
             try
             {
-                var res = await Task.Run(() => _cleanupService.QuickCleanTemp(elevateIfNeeded: true, includeSensitiveSystemLocations: includeSensitive));
+                bool allowElevate = !ShellViewModel.IsPortableMode;
+                var res = await Task.Run(() => _cleanupService.QuickCleanTemp(elevateIfNeeded: allowElevate, includeSensitiveSystemLocations: includeSensitive));
                 ShowToast(res.Message, false);
                 LoadRecycleBinInfo();
                 if (TxtRecTempSize != null) TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
@@ -1746,7 +1922,8 @@ namespace Tempo
                 ? $"هل تريد تفريغ سلة المحذوفات نهائياً؟\n({before.ItemCount:N0} عنصر — {LocalizationManager.FormatMb(before.TotalSizeMb)})"
                 : $"Permanently empty the Recycle Bin?\n({before.ItemCount:N0} items — {LocalizationManager.FormatMb(before.TotalSizeMb)})";
 
-            bool confirmed = await ShowPreviewModalAsync(title, badge, msg, isWarning: true);
+            bool confirmed = await ShowPreviewModalAsync(title, badge, msg, isWarning: true,
+                contractTokenHash: HomeViewModel.BuildRecycleBinPreview().Token.Sha256Hash);
             if (!confirmed) return;
 
             var btn = sender as Button;
@@ -1990,7 +2167,7 @@ namespace Tempo
             }
         }
 
-        public async Task<bool> ShowPreviewModalAsync(string title, string badgeText, string contractDetails, bool isWarning = true)
+        public async Task<bool> ShowPreviewModalAsync(string title, string badgeText, string contractDetails, bool isWarning = true, string? contractTokenHash = null)
         {
             if (_isClosed || PreviewModalOverlay == null)
             {
@@ -2013,6 +2190,19 @@ namespace Tempo
                 BadgePreviewModal.BorderBrush = (Brush)FindResource(isWarning ? "AmberBorderBrush" : "GreenBorderBrush");
             }
             if (TxtPreviewModalBody != null) TxtPreviewModalBody.Text = contractDetails;
+            if (PanelPreviewContractToken != null && TxtPreviewContractToken != null)
+            {
+                if (!string.IsNullOrWhiteSpace(contractTokenHash))
+                {
+                    TxtPreviewContractToken.Text = contractTokenHash;
+                    PanelPreviewContractToken.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    TxtPreviewContractToken.Text = string.Empty;
+                    PanelPreviewContractToken.Visibility = Visibility.Collapsed;
+                }
+            }
             if (BtnPreviewModalConfirm != null)
             {
                 BtnPreviewModalConfirm.Style = (Style)FindResource(isWarning ? "TempoAmberButton" : "TempoPrimaryButton");
@@ -3047,6 +3237,14 @@ namespace Tempo
                 TxtSettingsHelperStatus.Foreground = (Brush)FindResource(
                     ShellViewModel.IsPortableMode ? "AmberBrush" : "GreenBrush");
             }
+            if (HomeViewModel != null)
+            {
+                HomeViewModel.RefreshPortableNotice();
+                if (BannerHomePortableNotice != null)
+                    BannerHomePortableNotice.Visibility = HomeViewModel.HasPortableNotice ? Visibility.Visible : Visibility.Collapsed;
+                if (TxtHomePortableNotice != null)
+                    TxtHomePortableNotice.Text = HomeViewModel.PortableNoticeText;
+            }
         }
 
         private void UpdateSettingsActiveButtonVisuals()
@@ -3119,6 +3317,14 @@ namespace Tempo
             if (CompanionBarVertical != null) CompanionBarVertical.FlowDirection = dir;
 
             ShellViewModel.SyncLanguage(isAr ? "ar" : "en");
+            HomeViewModel?.RefreshLocalizedLabels();
+            if (HomeViewModel != null)
+            {
+                if (TxtRecHistoryCount != null) TxtRecHistoryCount.Text = HomeViewModel.HistoryCountText;
+                if (TxtHealthStatus != null) TxtHealthStatus.Text = HomeViewModel.LoadStatusText;
+                if (TxtEstimatedDuration != null) TxtEstimatedDuration.Text = HomeViewModel.EstimatedDurationText;
+                SyncHomeUndoUi();
+            }
             UpdateRuntimeModeUi();
             UpdateTrayMenu();
 

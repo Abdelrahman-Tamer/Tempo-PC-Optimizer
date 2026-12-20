@@ -264,4 +264,35 @@
     <system:String x:Key="BadgePermanentDelete">حذف نهائي</system:String>
     <system:String x:Key="BadgeManualOnly">Manual فقط</system:String>
     <system:String x:Key="TxtBootTipDefault">قائمة بدء التشغيل: تعطيل التطبيقات غير الضرورية التي تعمل في الخلفية يساعد على تحسين استجابة الإقلاع.</system:String>
+
+    <!-- Home Smart Care v3 -->
+    <system:String x:Key="HomeLoadLabel">الحمل </system:String>
+    <system:String x:Key="HomeLoadOptimal">استهلاك الموارد: منخفض ومستقر</system:String>
+    <system:String x:Key="HomeLoadModerate">استهلاك الموارد: متوسط</system:String>
+    <system:String x:Key="HomeLoadHigh">استهلاك الموارد: مرتفع</system:String>
+    <system:String x:Key="HomeStorageSummaryFormat">{0} متاح من أصل {1}</system:String>
+    <system:String x:Key="HomeTempUnavailableFallback">التردد: {0}</system:String>
+    <system:String x:Key="HomeClockUnavailable">المستشعر غير متاح</system:String>
+    <system:String x:Key="HomeHistoryTitleShort">سجل الاستعادة</system:String>
+    <system:String x:Key="HomeHistoryDescShort">عرض التعديلات المسجلة وحالة التراجع</system:String>
+    <system:String x:Key="HomeHistoryCountFormat">{0} معاملة</system:String>
+    <system:String x:Key="HomeBtnView">عرض</system:String>
+    <system:String x:Key="HomeUndoButton">تراجع عن الأخير</system:String>
+    <system:String x:Key="HomeUndoRestoredToast">تمت استعادة {0} تعديل قابل للتراجع.</system:String>
+    <system:String x:Key="HomeUndoPartialToast">تمت استعادة {0}، وفشل {1}.</system:String>
+    <system:String x:Key="HomeUndoFailedToast">تعذر استعادة الحالة السابقة.</system:String>
+    <system:String x:Key="HomeNonReversibleSummary">تنظيف المؤقت وتحرير الذاكرة غير قابلين للتراجع؛ تم تسجيلهما للمراجعة.</system:String>
+    <system:String x:Key="HomePortableSkippedNotice">الوضع المحمول: نطاق المستخدم فقط (تم تخطي ملفات النظام وطلب المسؤول).</system:String>
+    <system:String x:Key="HomeSmartCarePreviewTitle">معاينة التنظيف والتسريع</system:String>
+    <system:String x:Key="HomeTempPreviewTitle">تنظيف الملفات المؤقتة</system:String>
+    <system:String x:Key="HomeRecyclePreviewTitle">تفريغ سلة المحذوفات</system:String>
+    <system:String x:Key="HomeRecyclePermanentWarning">حذف نهائي: لا يمكن استعادة الملفات من سلة المحذوفات بعد التفريغ.</system:String>
+    <system:String x:Key="HomeContractTokenLabel">رمز العقد (SHA-256)</system:String>
+    <system:String x:Key="HomeBadgeSafe">آمن</system:String>
+    <system:String x:Key="HomeBadgeReversible">قابل للتراجع</system:String>
+    <system:String x:Key="HomeCleanedStatus">تم التنظيف</system:String>
+    <system:String x:Key="HomeRecycleEmptyToast">سلة المحذوفات فارغة بالفعل (0 عنصر).</system:String>
+    <system:String x:Key="HomeSmartCareCompletedFormat">تم التسريع: تحرير {0} رام و {1} مؤقت</system:String>
+    <system:String x:Key="HomeSmartCareCancelledToast">تم إلغاء المعاينة — لم يتم إجراء أي تغييرات.</system:String>
+    <system:String x:Key="HomeQuickActionsCount4">4</system:String>
 </ResourceDictionary>
