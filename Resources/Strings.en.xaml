@@ -264,4 +264,35 @@
     <system:String x:Key="BadgePermanentDelete">Permanent delete</system:String>
     <system:String x:Key="BadgeManualOnly">Manual only</system:String>
     <system:String x:Key="TxtBootTipDefault">Startup list: disabling non-essential background applications helps improve boot responsiveness.</system:String>
+
+    <!-- Home Smart Care v3 -->
+    <system:String x:Key="HomeLoadLabel">LOAD </system:String>
+    <system:String x:Key="HomeLoadOptimal">Resource Usage: Low &amp; Optimal</system:String>
+    <system:String x:Key="HomeLoadModerate">Resource Usage: Moderate</system:String>
+    <system:String x:Key="HomeLoadHigh">Resource Usage: High Load</system:String>
+    <system:String x:Key="HomeStorageSummaryFormat">{0} free of {1}</system:String>
+    <system:String x:Key="HomeTempUnavailableFallback">Clock: {0}</system:String>
+    <system:String x:Key="HomeClockUnavailable">Sensor unavailable</system:String>
+    <system:String x:Key="HomeHistoryTitleShort">Restore History</system:String>
+    <system:String x:Key="HomeHistoryDescShort">View logged changes and rollback state</system:String>
+    <system:String x:Key="HomeHistoryCountFormat">{0} logged</system:String>
+    <system:String x:Key="HomeBtnView">View</system:String>
+    <system:String x:Key="HomeUndoButton">Undo Last</system:String>
+    <system:String x:Key="HomeUndoRestoredToast">Restored {0} reversible change(s).</system:String>
+    <system:String x:Key="HomeUndoPartialToast">Restored {0}, failed {1}.</system:String>
+    <system:String x:Key="HomeUndoFailedToast">Could not restore previous state.</system:String>
+    <system:String x:Key="HomeNonReversibleSummary">Temp purge and RAM trim are not reversible; logged for audit.</system:String>
+    <system:String x:Key="HomePortableSkippedNotice">Portable mode: user-scope only (system temp &amp; UAC skipped).</system:String>
+    <system:String x:Key="HomeSmartCarePreviewTitle">Clean &amp; Boost Preview</system:String>
+    <system:String x:Key="HomeTempPreviewTitle">Clean Temporary Files</system:String>
+    <system:String x:Key="HomeRecyclePreviewTitle">Empty Recycle Bin</system:String>
+    <system:String x:Key="HomeRecyclePermanentWarning">Permanent delete: items in the Recycle Bin cannot be recovered after emptying.</system:String>
+    <system:String x:Key="HomeContractTokenLabel">Contract Token (SHA-256)</system:String>
+    <system:String x:Key="HomeBadgeSafe">Safe</system:String>
+    <system:String x:Key="HomeBadgeReversible">Reversible</system:String>
+    <system:String x:Key="HomeCleanedStatus">Cleaned</system:String>
+    <system:String x:Key="HomeRecycleEmptyToast">Recycle Bin is already empty (0 items).</system:String>
+    <system:String x:Key="HomeSmartCareCompletedFormat">Boosted: {0} RAM &amp; {1} temp freed</system:String>
+    <system:String x:Key="HomeSmartCareCancelledToast">Preview cancelled — zero changes made.</system:String>
+    <system:String x:Key="HomeQuickActionsCount4">4</system:String>
 </ResourceDictionary>
