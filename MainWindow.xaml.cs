@@ -854,6 +854,7 @@ namespace Tempo
                 case "Restore":
                 case "Settings":
                     PanelSettings.Visibility = Visibility.Visible;
+                    BorderBootPerformance.Visibility = _shellSubSection == "Settings" ? Visibility.Collapsed : Visibility.Visible;
                     EnsureSlot(SlotRestoreHistory,
                         () => new RestoreHistoryView());
                     EnsureSlot(SlotBootInspector,
@@ -902,6 +903,7 @@ namespace Tempo
                     break;
                 case "Boot":
                     PanelSettings.Visibility = Visibility.Visible;
+                    BorderBootPerformance.Visibility = Visibility.Visible;
                     EnsureSlot(SlotBootInspector,
                         () => new BootInspectorView());
                     break;
@@ -3369,6 +3371,21 @@ namespace Tempo
                     ? Visibility.Visible
                     : Visibility.Collapsed;
             }
+        }
+
+        private void SettingsRestore_Click(object sender, RoutedEventArgs e)
+            => SelectShellSection("Protection", "RestoreHistory");
+
+        private void BtnCopyDiagnostics_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var (totalGb, usedGb, _, pct) = _hardwareMonitor.GetRamMetrics();
+                var (cpuPct, _, _) = _hardwareMonitor.GetCpuMetrics();
+                Clipboard.SetText($"Tempo v{UpdateService.GetCurrentVersion()} | OS: {Environment.OSVersion.VersionString} | RAM: {usedGb:F1}GB/{totalGb:F1}GB ({pct:F0}%) | CPU: {cpuPct:F0}%");
+                if (sender is Button b) b.Content = LocalizationManager.GetString("FeedbackDiagnosticsCopied", "✓ Diagnostics copied");
+            }
+            catch (Exception ex) { LogError("CopyDiagnostics", ex); }
         }
 
         private async void BtnSubmitFeedback_Click(object sender, RoutedEventArgs e)

@@ -191,5 +191,17 @@ namespace Tempo.Tests
             Assert.Contains("StickyActionBar", gaming);
             Assert.DoesNotContain("ActionBtnWarningStencil", gaming);
         }
+
+        [Fact]
+        public void SettingsFeedback_U6AppearanceRestoreCopyDiagnostics()
+        {
+            string main = Read("MainWindow.xaml");
+            string code = Read("MainWindow.xaml.cs");
+            Assert.Contains("SettingsAppearanceTitle", main);
+            Assert.Contains("SettingsRestore_Click", main);
+            Assert.Contains("BtnCopyDiagnostics_Click", main);
+            Assert.Contains("FeedbackDiagnosticsCopied", code);
+            Assert.Contains("BorderBootPerformance.Visibility", code);
+        }
     }
 }
