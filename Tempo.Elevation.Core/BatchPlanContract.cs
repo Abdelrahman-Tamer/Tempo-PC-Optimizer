@@ -420,7 +420,7 @@ namespace Tempo.Services.Elevation
             return true;
         }
 
-        private static void WriteStateValue(Utf8JsonWriter writer, StateValue value)
+        internal static void WriteStateValue(Utf8JsonWriter writer, StateValue value)
         {
             writer.WriteStartObject();
             switch (value)
@@ -453,7 +453,7 @@ namespace Tempo.Services.Elevation
             writer.WriteEndObject();
         }
 
-        private static bool TryReadNullableState(JsonElement element, out StateValue? value, out string error)
+        internal static bool TryReadNullableState(JsonElement element, out StateValue? value, out string error)
         {
             value = null;
             error = string.Empty;
@@ -462,7 +462,7 @@ namespace Tempo.Services.Elevation
             return TryReadState(element, out value, out error);
         }
 
-        private static bool TryReadState(JsonElement element, out StateValue? value, out string error)
+        internal static bool TryReadState(JsonElement element, out StateValue? value, out string error)
         {
             value = null;
             error = string.Empty;

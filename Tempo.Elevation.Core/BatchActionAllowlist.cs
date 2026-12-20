@@ -188,10 +188,7 @@ namespace Tempo.Services.Elevation
                     return false;
                 }
 
-                if (HardcodedRedList.IsRedListed(step.TargetId)
-                    || step.Parameters.Values.Any(p =>
-                        p.ValueKind == JsonValueKind.String
-                        && HardcodedRedList.IsRedListed(p.GetString())))
+                if (!HardcodedRedList.ValidateBatchStep(step).IsAllowed)
                 {
                     error = "Step touches a red-listed target.";
                     return false;
@@ -533,88 +530,6 @@ namespace Tempo.Services.Elevation
                 || targetId.Contains(":/", StringComparison.Ordinal))
                 return false;
             return true;
-        }
-    }
-
-    /// <summary>
-    /// Second line of defense inside the helper: rejects critical services,
-    /// protected registry areas, and banned operations even if parameters were
-    /// otherwise well-formed.
-    /// </summary>
-    public static class HardcodedRedList
-    {
-        private static readonly HashSet<string> CriticalServices =
-            new(StringComparer.OrdinalIgnoreCase)
-            {
-                "WinDefend", "SecurityHealthService", "Sense",
-                "wuauserv", "UsoSvc", "TrustedInstaller", "CryptSvc",
-                "mpssvc", "BFE", "Dhcp", "Dnscache", "NlaSvc", "Netman",
-                "AudioSrv", "AudioEndpointBuilder",
-                "RpcSs", "DcomLaunch", "LSM", "SamSs", "EventLog",
-                "PlugPlay", "Power", "ProfSvc", "Schedule", "Winmgmt",
-                "UserManager", "SystemEventsBroker"
-            };
-
-        private static readonly string[] ProtectedFragments =
-        {
-            @"windows defender",
-            @"windowsupdate",
-            @"windows update",
-            @"firewall",
-            @"tcpip",
-            @"memory management",
-            @"currentcontrolset\services",
-            @"pagefile",
-            @"disabledefender",
-            @"disablewindowsupdate",
-            @"disablefirewall",
-            @"registrycleaner",
-            @"registry cleaner",
-            @"resetbase"
-        };
-
-        private static readonly HashSet<string> BannedOperationTokens =
-            new(StringComparer.OrdinalIgnoreCase)
-            {
-                "resetbase",
-                "defrag",
-                "retrim",
-                "ssdtrim",
-                "trim"
-            };
-
-        public static bool IsRedListed(string? value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return false;
-
-            string normalized = value.Trim().ToLowerInvariant().Replace('/', '\\');
-            foreach (string fragment in ProtectedFragments)
-            {
-                if (normalized.Contains(fragment, StringComparison.Ordinal))
-                    return true;
-            }
-
-            string compact = new string(normalized.Where(char.IsAsciiLetterOrDigit).ToArray());
-            foreach (string banned in new[]
-                     {
-                         "disabledefender", "disablewindowsupdate",
-                         "disablefirewall", "registrycleaner",
-                         "windowsdefender", "pagefile", "resetbase"
-                     })
-            {
-                if (compact.Contains(banned, StringComparison.Ordinal))
-                    return true;
-            }
-
-            foreach (string token in normalized.Split(
-                         new[] { '\\', ':', ';', ',', ' ', '\t', '|', '=', '-', '_' },
-                         StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (CriticalServices.Contains(token) || BannedOperationTokens.Contains(token))
-                    return true;
-            }
-            return false;
         }
     }
 }
