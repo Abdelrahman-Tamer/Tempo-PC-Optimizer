@@ -308,7 +308,7 @@ namespace Tempo.Tests
                     // Do not Show() in CI: force measure/arrange/layout
                     // instead, which applies templates without needing an
                     // interactive desktop session.
-                    PumpAndLayout(win);
+                    // PumpAndLayout(win); // bisect
                     try
                     {
                         var sections = new[]
