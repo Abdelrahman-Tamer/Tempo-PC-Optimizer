@@ -560,4 +560,10 @@
     <system:String x:Key="ToolboxBootDesc">افحص تأثير بدء التشغيل وغيّر عناصر الإقلاع بأمان.</system:String>
     <system:String x:Key="ToolboxBenchmarksDesc">قياسات صادقة قبل وبعد يمكنك تصديرها.</system:String>
     <system:String x:Key="ToolboxHardwareDesc">قراءات الهاردوير الحية وتفاصيل الجهاز.</system:String>
+    <system:String x:Key="SettingsAppearanceTitle">المظهر</system:String>
+    <system:String x:Key="SettingsThemeLight">فاتح</system:String>
+    <system:String x:Key="SettingsThemeDark">داكن</system:String>
+    <system:String x:Key="SettingsRestoreDesc">راجع التعديلات السابقة وتراجع عنها</system:String>
+    <system:String x:Key="FeedbackCopyDiagnostics">نسخ بيانات التشخيص</system:String>
+    <system:String x:Key="FeedbackDiagnosticsCopied">✓ تم نسخ بيانات التشخيص</system:String>
 </ResourceDictionary>
