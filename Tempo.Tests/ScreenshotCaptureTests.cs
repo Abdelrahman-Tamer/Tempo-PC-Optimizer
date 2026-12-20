@@ -16,55 +16,48 @@ namespace Tempo.Tests
     // LocalUI: renders the real WPF window and writes showcase screenshots into
     // docs/assets. Run locally only; CI excludes it via --filter "Category!=LocalUI"
     // so CI never modifies docs/assets (ADR 0001).
+    [Collection("LocalizationState")]
     [Trait("Category", "LocalUI")]
     public class ScreenshotCaptureTests
     {
         [Fact]
         public void GenerateFreshShowcaseScreenshots()
         {
-            Exception? threadEx = null;
-            var t = new Thread(() =>
+            WpfStaRunner.Run(() =>
             {
+                Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                string assetsDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "docs", "assets"));
+                string enDir = Path.Combine(assetsDir, "en");
+                string arDir = Path.Combine(assetsDir, "ar");
+                Directory.CreateDirectory(enDir);
+                Directory.CreateDirectory(arDir);
+
+                var win = new MainWindow();
+                win.IsShowcaseMode = true;
+                win.PauseBackgroundTimers();
+                win.ShowInTaskbar = false;
+                win.Left = -3000;
+                win.Top = -3000;
+                win.Show();
+
+                WaitDispatcher(800);
+
+                string prevLang = LocalizationManager.CurrentLanguage;
                 try
                 {
-                    var app = Application.Current ?? new Application();
-                    app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-
-                    string assetsDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "docs", "assets"));
-                    string enDir = Path.Combine(assetsDir, "en");
-                    string arDir = Path.Combine(assetsDir, "ar");
-                    Directory.CreateDirectory(enDir);
-                    Directory.CreateDirectory(arDir);
-
-                    var win = new MainWindow();
-                    win.IsShowcaseMode = true;
-                    win.PauseBackgroundTimers();
-                    win.ShowInTaskbar = false;
-                    win.Left = -3000;
-                    win.Top = -3000;
-                    win.Show();
-
-                    WaitDispatcher(800);
-
                     // 1. Capture English Suite (also populates root fallback dir as English default)
                     CaptureSuiteForWindow(win, "en", enDir, assetsDir);
 
                     // 2. Capture Arabic Suite
                     CaptureSuiteForWindow(win, "ar", arDir, null);
-
+                }
+                finally
+                {
+                    LocalizationManager.Initialize(prevLang);
                     win.Close();
                 }
-                catch (Exception ex)
-                {
-                    threadEx = ex;
-                }
             });
-
-            t.SetApartmentState(ApartmentState.STA);
-            t.Start();
-            t.Join();
-
-            if (threadEx != null) throw new Exception("Screenshot generation failed: " + threadEx.Message, threadEx);
 
             string checkEn = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "docs", "assets", "en", "screen_overview.png"));
             string checkAr = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "docs", "assets", "ar", "screen_overview.png"));

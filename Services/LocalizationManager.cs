@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 
@@ -31,7 +32,7 @@ namespace Tempo.Services
 
                     // Find existing Strings dictionary if any
                     var existing = app.Resources.MergedDictionaries
-                        .FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains("Strings."));
+                        .FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains("Strings.", StringComparison.OrdinalIgnoreCase));
 
                     if (existing != null)
                     {
@@ -46,7 +47,7 @@ namespace Tempo.Services
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                // Fallback gracefully
+                // Fallback gracefully when running outside full WPF pack URI host
             }
 
             if (notify)
@@ -71,26 +72,34 @@ namespace Tempo.Services
             return fallback;
         }
 
+        public static CultureInfo GetActiveFormattingCulture()
+            => CurrentLanguage == "ar"
+                ? CultureInfo.GetCultureInfo("ar-SA")
+                : CultureInfo.GetCultureInfo("en-US");
+
         // LTR/RTL Safe Number & Unit Formatting Helpers (Always Left-to-Right Mark isolated)
-        public static string FormatMb(double mb) => $"\u200E{mb:F1} MB\u200E";
-        public static string FormatPercent(double val) => $"\u200E{val:F0}%\u200E";
+        public static string FormatMb(double mb)
+            => string.Create(CultureInfo.InvariantCulture, $"\u200E{mb:F1} MB\u200E");
+
+        public static string FormatPercent(double val)
+            => string.Create(CultureInfo.InvariantCulture, $"\u200E{val:F0}%\u200E");
 
         public static string FormatRamSummary(double usedGb, double totalGb)
         {
             if (CurrentLanguage == "ar")
             {
-                return $"\u200E{usedGb:F1} GB\u200E من أصل \u200E{totalGb:F1} GB\u200E";
+                return string.Create(CultureInfo.InvariantCulture, $"\u200E{usedGb:F1} GB\u200E من أصل \u200E{totalGb:F1} GB\u200E");
             }
-            return $"\u200E{usedGb:F1} GB\u200E of \u200E{totalGb:F1} GB\u200E";
+            return string.Create(CultureInfo.InvariantCulture, $"\u200E{usedGb:F1} GB\u200E of \u200E{totalGb:F1} GB\u200E");
         }
 
         public static string FormatStorageSummary(double freeGb, double totalGb, double usedPercent)
         {
             if (CurrentLanguage == "ar")
             {
-                return $"\u200E{freeGb:F1} GB\u200E متاح من أصل \u200E{totalGb:F1} GB\u200E (\u200E{usedPercent:F0}%\u200E)";
+                return string.Create(CultureInfo.InvariantCulture, $"\u200E{freeGb:F1} GB\u200E متاح من أصل \u200E{totalGb:F1} GB\u200E (\u200E{usedPercent:F0}%\u200E)");
             }
-            return $"\u200E{freeGb:F1} GB\u200E free of \u200E{totalGb:F1} GB\u200E (\u200E{usedPercent:F0}%\u200E)";
+            return string.Create(CultureInfo.InvariantCulture, $"\u200E{freeGb:F1} GB\u200E free of \u200E{totalGb:F1} GB\u200E (\u200E{usedPercent:F0}%\u200E)");
         }
     }
 }

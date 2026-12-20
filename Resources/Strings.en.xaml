@@ -5,6 +5,7 @@
     <!-- Header & Window Controls -->
     <system:String x:Key="AppTitle">Tempo</system:String>
     <system:String x:Key="AppSubtitle">PC Optimizer</system:String>
+    <system:String x:Key="PortableChipText">Portable • Admin Off</system:String>
     <system:String x:Key="BtnTooltipMinimize">Minimize</system:String>
     <system:String x:Key="BtnTooltipClose">Close</system:String>
     <system:String x:Key="BtnTooltipToolbar">Mini Bar</system:String>
@@ -14,12 +15,16 @@
     <!-- Navigation Rail -->
     <system:String x:Key="NavOverview">Home</system:String>
     <system:String x:Key="NavOptimize">Clean</system:String>
+    <system:String x:Key="NavTune">Tune</system:String>
+    <system:String x:Key="NavProcesses">Apps</system:String>
     <system:String x:Key="NavDiagnostic">Hardware</system:String>
     <system:String x:Key="NavSettings">Settings</system:String>
     <system:String x:Key="NavTooltipOverview">Home Dashboard</system:String>
     <system:String x:Key="NavTooltipOptimize">Clean Junk &amp; Boost RAM</system:String>
+    <system:String x:Key="NavTooltipTune">Privacy, Services, Profiles &amp; History</system:String>
     <system:String x:Key="NavTooltipDiagnostic">Hardware Stats &amp; Drives</system:String>
     <system:String x:Key="NavTooltipSettings">Settings &amp; About</system:String>
+    <system:String x:Key="BadgeNewText">NEW</system:String>
 
     <!-- Overview Tab -->
     <system:String x:Key="CardHealthTitle">PC Health</system:String>
@@ -97,8 +102,19 @@
     <system:String x:Key="ToolResMon">Resource Monitor</system:String>
 
     <!-- Settings Tab -->
-    <system:String x:Key="SettingsLanguageTitle">Language / اللغة</system:String>
-    <system:String x:Key="SettingsLanguageDesc">Choose your language:</system:String>
+    <system:String x:Key="SettingsLanguageTitle">Language &amp; Theme</system:String>
+    <system:String x:Key="SettingsLanguageDesc">Choose your language and theme:</system:String>
+    <system:String x:Key="SettingsThemeTitle">Theme</system:String>
+    <system:String x:Key="BtnThemeDark">Dark Theme</system:String>
+    <system:String x:Key="BtnThemeLight">Light Theme</system:String>
+    <system:String x:Key="SettingsRuntimeTitle">Runtime &amp; Elevation</system:String>
+    <system:String x:Key="SettingsRuntimeModeLabel">Runtime Mode</system:String>
+    <system:String x:Key="SettingsHelperStatusLabel">Elevated Helper</system:String>
+    <system:String x:Key="RuntimeModeInstalled">Installed</system:String>
+    <system:String x:Key="RuntimeModePortable">Portable</system:String>
+    <system:String x:Key="HelperStatusVerified">Fail-Closed Verified</system:String>
+    <system:String x:Key="HelperStatusDisabledPortable">Disabled (Portable Fail-Closed)</system:String>
+    <system:String x:Key="HelperStatusBlocked">Blocked ({0})</system:String>
     <system:String x:Key="SettingsStartupSecurityGroup">🛡️ Protected &amp; Antivirus Apps (Keep On)</system:String>
     <system:String x:Key="SettingsStartupRegularGroup">⚡ Startup Apps</system:String>
     <system:String x:Key="BtnOpenWindowsStartup">Windows Settings</system:String>
@@ -179,7 +195,6 @@
     <system:String x:Key="SettingsStartWithWindowsDesc">Launch quietly into the desktop mini bar without delaying boot</system:String>
 
     <!-- Processes & RAM Manager -->
-    <system:String x:Key="NavProcesses">Apps</system:String>
     <system:String x:Key="NavTooltipProcesses">Process Management</system:String>
     <system:String x:Key="ProcessesTitle">Active Applications</system:String>
     <system:String x:Key="ProcessesSubTitle">Overview of primary desktop applications and total memory consumption</system:String>
@@ -213,4 +228,40 @@
     <system:String x:Key="TxtTempDetailsCleaned">Temporary files cleaned</system:String>
     <system:String x:Key="TxtBrowserDetailsCleaned">Browser cache cleaned</system:String>
     <system:String x:Key="TxtDevDetailsCleaned">Developer cache cleaned</system:String>
+
+    <!-- Tune Section (v3 Shell) -->
+    <system:String x:Key="TuneSubPrivacy">Privacy</system:String>
+    <system:String x:Key="TuneSubServices">Services</system:String>
+    <system:String x:Key="TuneSubProfiles">Profiles</system:String>
+    <system:String x:Key="TuneSubDebloat">Debloat</system:String>
+    <system:String x:Key="TuneSubHistory">History</system:String>
+    <system:String x:Key="TunePrivacyTitle">Privacy Controls</system:String>
+    <system:String x:Key="TunePrivacyBadge">Reversible</system:String>
+    <system:String x:Key="TunePrivacyDesc">Registry privacy controls with automatic original-value backup via the transaction ledger.</system:String>
+    <system:String x:Key="TuneServicesTitle">Safe Services</system:String>
+    <system:String x:Key="TuneServicesBadge">Manual Only</system:String>
+    <system:String x:Key="TuneServicesDesc">Protected by HardcodedRedList (27 critical Windows services). Non-critical services switch to Manual on demand, never Disabled.</system:String>
+    <system:String x:Key="TuneProfilesTitle">Power &amp; Visual Profiles</system:String>
+    <system:String x:Key="TuneProfilesBadge">Zero Placebo</system:String>
+    <system:String x:Key="TuneProfilesDesc">Real Windows power schemes and visual animation flags only.</system:String>
+    <system:String x:Key="TuneDebloatTitle">Allowlist Debloater</system:String>
+    <system:String x:Key="TuneDebloatBadge">Preview Req</system:String>
+    <system:String x:Key="TuneDebloatDesc">Explicit preview-as-contract required before removing any allowlisted optional package.</system:String>
+    <system:String x:Key="TuneRedListAlertTitle">HardcodedRedList Active</system:String>
+    <system:String x:Key="TuneRedListAlertDesc">27 critical Windows services and protected system paths are permanently excluded from modification.</system:String>
+    <system:String x:Key="TuneHistoryTitle">Restore History</system:String>
+    <system:String x:Key="TuneHistoryDesc">Persistent rollback ledger for reversible system changes.</system:String>
+    <system:String x:Key="TuneHistoryEmpty">No recorded transactions yet. Reversible changes applied through v3 engines will appear here.</system:String>
+    <system:String x:Key="TunePendingSliceNote">Safety core verified — interactive controls wire up in upcoming optimization tasks.</system:String>
+
+    <!-- Preview-as-Contract Modal & Safety Badges -->
+    <system:String x:Key="ModalGuardFooter">HardcodedRedList active • Zero unverified targets touched</system:String>
+    <system:String x:Key="BtnModalCancel">Cancel</system:String>
+    <system:String x:Key="BtnModalConfirm">Confirm</system:String>
+    <system:String x:Key="PreviewTitlePrefix">Preview</system:String>
+    <system:String x:Key="BadgeCloseBrowserFirst">Close browser first</system:String>
+    <system:String x:Key="BadgeRequiresConfirmation">Requires confirmation</system:String>
+    <system:String x:Key="BadgePermanentDelete">Permanent delete</system:String>
+    <system:String x:Key="BadgeManualOnly">Manual only</system:String>
+    <system:String x:Key="TxtBootTipDefault">Startup list: disabling non-essential background applications helps improve boot responsiveness.</system:String>
 </ResourceDictionary>

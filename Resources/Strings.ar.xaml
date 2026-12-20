@@ -5,6 +5,7 @@
     <!-- Header & Window Controls -->
     <system:String x:Key="AppTitle">Tempo</system:String>
     <system:String x:Key="AppSubtitle">تسريع وتنظيف الجهاز</system:String>
+    <system:String x:Key="PortableChipText">محمول • الأدمن معطّل</system:String>
     <system:String x:Key="BtnTooltipMinimize">تصغير</system:String>
     <system:String x:Key="BtnTooltipClose">إغلاق</system:String>
     <system:String x:Key="BtnTooltipToolbar">الشريط المصغر</system:String>
@@ -14,12 +15,15 @@
     <!-- Navigation Rail (بسيط وواضح لكل ناطق بالعربية) -->
     <system:String x:Key="NavOverview">الرئيسية</system:String>
     <system:String x:Key="NavOptimize">التنظيف</system:String>
-    <system:String x:Key="NavDiagnostic">الجهاز</system:String>
+    <system:String x:Key="NavTune">الضبط</system:String>
+    <system:String x:Key="NavDiagnostic">العتاد</system:String>
     <system:String x:Key="NavSettings">الإعدادات</system:String>
     <system:String x:Key="NavTooltipOverview">الشاشة الرئيسية</system:String>
     <system:String x:Key="NavTooltipOptimize">تنظيف المخلفات وتسريع الرام</system:String>
+    <system:String x:Key="NavTooltipTune">الخصوصية والخدمات والأوضاع والسجل</system:String>
     <system:String x:Key="NavTooltipDiagnostic">حالة الجهاز والأقراص</system:String>
     <system:String x:Key="NavTooltipSettings">الإعدادات وعن البرنامج</system:String>
+    <system:String x:Key="BadgeNewText">جديد</system:String>
 
     <!-- Overview Tab -->
     <system:String x:Key="CardHealthTitle">حالة الجهاز</system:String>
@@ -97,8 +101,19 @@
     <system:String x:Key="ToolResMon">مراقب الموارد</system:String>
 
     <!-- Settings Tab -->
-    <system:String x:Key="SettingsLanguageTitle">اللغة / Language</system:String>
-    <system:String x:Key="SettingsLanguageDesc">اختر لغة العرض المفضلة:</system:String>
+    <system:String x:Key="SettingsLanguageTitle">اللغة والمظهر</system:String>
+    <system:String x:Key="SettingsLanguageDesc">اختر لغة العرض والمظهر المفضل:</system:String>
+    <system:String x:Key="SettingsThemeTitle">المظهر</system:String>
+    <system:String x:Key="BtnThemeDark">الوضع الداكن</system:String>
+    <system:String x:Key="BtnThemeLight">الوضع الفاتح</system:String>
+    <system:String x:Key="SettingsRuntimeTitle">وضع التشغيل والصلاحيات</system:String>
+    <system:String x:Key="SettingsRuntimeModeLabel">وضع التشغيل</system:String>
+    <system:String x:Key="SettingsHelperStatusLabel">المساعد المرتفع</system:String>
+    <system:String x:Key="RuntimeModeInstalled">مثبّت</system:String>
+    <system:String x:Key="RuntimeModePortable">محمول (Portable)</system:String>
+    <system:String x:Key="HelperStatusVerified">موثّق ومفعّل</system:String>
+    <system:String x:Key="HelperStatusDisabledPortable">معطّل (وضع محمول آمن)</system:String>
+    <system:String x:Key="HelperStatusBlocked">محظور ({0})</system:String>
     <system:String x:Key="SettingsStartupSecurityGroup">🛡️ برامج الحماية والأمان (يُنصح بإبقائها مفعلة)</system:String>
     <system:String x:Key="SettingsStartupRegularGroup">⚡ برامج بدء التشغيل العامة</system:String>
     <system:String x:Key="BtnOpenWindowsStartup">إعدادات ويندوز</system:String>
@@ -213,4 +228,40 @@
     <system:String x:Key="TxtTempDetailsCleaned">تم تنظيف الملفات المؤقتة</system:String>
     <system:String x:Key="TxtBrowserDetailsCleaned">تم تنظيف كاش المتصفح</system:String>
     <system:String x:Key="TxtDevDetailsCleaned">تم تنظيف كاش المطورين</system:String>
+
+    <!-- Tune Section (v3 Shell) -->
+    <system:String x:Key="TuneSubPrivacy">الخصوصية</system:String>
+    <system:String x:Key="TuneSubServices">الخدمات</system:String>
+    <system:String x:Key="TuneSubProfiles">الأوضاع</system:String>
+    <system:String x:Key="TuneSubDebloat">الإزالة</system:String>
+    <system:String x:Key="TuneSubHistory">السجل</system:String>
+    <system:String x:Key="TunePrivacyTitle">مفاتيح الخصوصية</system:String>
+    <system:String x:Key="TunePrivacyBadge">قابل للتراجع</system:String>
+    <system:String x:Key="TunePrivacyDesc">مفاتيح خصوصية مع حفظ تلقائي لقيم السجل الأصلية عبر سجل الاستعادة.</system:String>
+    <system:String x:Key="TuneServicesTitle">الخدمات الآمنة</system:String>
+    <system:String x:Key="TuneServicesBadge">Manual فقط</system:String>
+    <system:String x:Key="TuneServicesDesc">محمية بالقائمة الحمراء (27 خدمة نظام أساسية). يتم تحويل الخدمات غير الحرجة إلى Manual عند الحاجة دون تعطيل دائم.</system:String>
+    <system:String x:Key="TuneProfilesTitle">أوضاع الطاقة والمظهر</system:String>
+    <system:String x:Key="TuneProfilesBadge">بدون وهم</system:String>
+    <system:String x:Key="TuneProfilesDesc">خطط طاقة ويندوز وإعدادات الحركة الحقيقية فقط.</system:String>
+    <system:String x:Key="TuneDebloatTitle">إزالة التطبيقات بالقائمة البيضاء</system:String>
+    <system:String x:Key="TuneDebloatBadge">معاينة مطلوبة</system:String>
+    <system:String x:Key="TuneDebloatDesc">تتطلب معاينة صريحة قبل إزالة أي حزمة اختيارية من القائمة البيضاء.</system:String>
+    <system:String x:Key="TuneRedListAlertTitle">القائمة الحمراء مفعّلة</system:String>
+    <system:String x:Key="TuneRedListAlertDesc">27 خدمة نظام أساسية ومسارات ويندوز الحساسة محمية ومستبعدة نهائياً من التعديل.</system:String>
+    <system:String x:Key="TuneHistoryTitle">سجل الاستعادة</system:String>
+    <system:String x:Key="TuneHistoryDesc">سجل دائم للتراجع عن التعديلات القابلة للاستعادة.</system:String>
+    <system:String x:Key="TuneHistoryEmpty">لا توجد تعديلات مسجلة بعد. ستظهر التعديلات المنفذة عبر محركات v3 هنا.</system:String>
+    <system:String x:Key="TunePendingSliceNote">نواة الأمان مفعّلة — سيتم ربط التنفيذ التفاعلي في المهام القادمة.</system:String>
+
+    <!-- Preview-as-Contract Modal & Safety Badges -->
+    <system:String x:Key="ModalGuardFooter">القائمة الحمراء مفعّلة • لا يتم المساس بأي هدف غير موثّق</system:String>
+    <system:String x:Key="BtnModalCancel">إلغاء</system:String>
+    <system:String x:Key="BtnModalConfirm">تأكيد</system:String>
+    <system:String x:Key="PreviewTitlePrefix">معاينة</system:String>
+    <system:String x:Key="BadgeCloseBrowserFirst">أغلق المتصفح أولاً</system:String>
+    <system:String x:Key="BadgeRequiresConfirmation">يتطلب تأكيد</system:String>
+    <system:String x:Key="BadgePermanentDelete">حذف نهائي</system:String>
+    <system:String x:Key="BadgeManualOnly">Manual فقط</system:String>
+    <system:String x:Key="TxtBootTipDefault">قائمة بدء التشغيل: تعطيل التطبيقات غير الضرورية التي تعمل في الخلفية يساعد على تحسين استجابة الإقلاع.</system:String>
 </ResourceDictionary>

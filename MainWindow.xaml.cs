@@ -21,8 +21,12 @@ using System.Windows.Threading;
 using System.Security;
 using System.ComponentModel;
 using System.Text.RegularExpressions;
+using Tempo.Controls;
 using Tempo.Services;
+using Tempo.Services.Elevation;
+using Tempo.Services.Optimization.Transactions;
 using Tempo.Models;
+using Tempo.ViewModels;
 
 // Disambiguate System.Windows.Forms types
 using TrayNotifyIcon = System.Windows.Forms.NotifyIcon;
@@ -71,28 +75,28 @@ namespace Tempo
 
         public Brush BadgeBg => MediaType switch
         {
-            "SSD" => new SolidColorBrush(Color.FromArgb(40, 0, 102, 255)),
-            "HDD" => new SolidColorBrush(Color.FromArgb(40, 68, 221, 193)),
-            _ => new SolidColorBrush(Color.FromArgb(40, 140, 150, 165))
+            "SSD" => Application.Current?.TryFindResource("PrimarySoftBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(40, 37, 99, 235)),
+            "HDD" => Application.Current?.TryFindResource("GreenSoftBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(40, 16, 185, 129)),
+            _ => Application.Current?.TryFindResource("InsetBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(40, 140, 150, 165))
         };
         public Brush BadgeBorder => MediaType switch
         {
-            "SSD" => new SolidColorBrush(Color.FromArgb(80, 0, 102, 255)),
-            "HDD" => new SolidColorBrush(Color.FromArgb(80, 68, 221, 193)),
-            _ => new SolidColorBrush(Color.FromArgb(80, 140, 150, 165))
+            "SSD" => Application.Current?.TryFindResource("PrimaryBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(80, 37, 99, 235)),
+            "HDD" => Application.Current?.TryFindResource("GreenBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(80, 16, 185, 129)),
+            _ => Application.Current?.TryFindResource("BorderDefaultBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(80, 140, 150, 165))
         };
         public Brush BadgeFg => MediaType switch
         {
-            "SSD" => new SolidColorBrush(Color.FromArgb(255, 179, 197, 255)),
-            "HDD" => new SolidColorBrush(Color.FromArgb(255, 68, 221, 193)),
-            _ => new SolidColorBrush(Color.FromArgb(255, 160, 170, 185))
+            "SSD" => Application.Current?.TryFindResource("PrimaryTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(96, 165, 250)),
+            "HDD" => Application.Current?.TryFindResource("GreenBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(16, 185, 129)),
+            _ => Application.Current?.TryFindResource("TextSecondaryBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(148, 163, 184))
         };
 
         public Brush ProgressBrush => UsedPercent switch
         {
-            > 85 => new SolidColorBrush(Color.FromArgb(255, 255, 85, 85)),
-            > 70 => new SolidColorBrush(Color.FromArgb(255, 255, 183, 125)),
-            _ => new SolidColorBrush(Color.FromArgb(255, 68, 221, 193))
+            > 85 => Application.Current?.TryFindResource("RedBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(239, 68, 68)),
+            > 70 => Application.Current?.TryFindResource("AmberBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(245, 158, 11)),
+            _ => Application.Current?.TryFindResource("GreenBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(16, 185, 129))
         };
     }
 
@@ -115,6 +119,7 @@ namespace Tempo
         public bool IsToolbarEnabled { get; set; } = true;
         public DockPosition ToolbarDock { get; set; } = DockPosition.TopToolbar;
         public string SelectedLanguage { get; set; } = "en"; // Default is English!
+        public string SelectedTheme { get; set; } = "dark";
     }
 
     public partial class MainWindow : Window
@@ -154,24 +159,29 @@ namespace Tempo
         private UpdateInfo? _availableUpdate;
         private TrayNotifyIcon? _trayIcon;
 
+        public MainShellViewModel ShellViewModel { get; } = new();
         public AppViewMode _currentView { get; private set; } = AppViewMode.Dashboard;
         public bool _isToolbarEnabled { get; set; } = true;
         public DockPosition _toolbarDock { get; set; } = DockPosition.TopToolbar;
         public string _selectedLanguage { get; set; } = "en";
+        public string _selectedTheme { get; set; } = "dark";
         public bool IsShowcaseMode { get; set; } = false;
         private bool _isPeeked = false;
         // Single-flight telemetry gate: flag resets in finally, so an
         // exception in collection or UI update cannot freeze counters.
         private readonly SingleFlightGate _telemetryGate = new();
         private CancellationTokenSource? _trayOptimizeCts;
+        private TaskCompletionSource<bool>? _previewModalTcs;
         // Set on Closed: in-flight telemetry/tray work must no-op
         // instead of touching a closed window (PR #4 follow-up).
         private volatile bool _isClosed;
         private bool _isPinned = false;
         private int _telemetryTickCount = 0;
 
-        private const double DashboardWidth = 440.0;
-        private const double DashboardHeight = 700.0;
+        private const double DashboardWidth = 520.0;
+        private const double DashboardHeight = 826.0;
+        private const double DashboardMinWidth = 480.0;
+        private const double DashboardMinHeight = 640.0;
         // Floating Companion Bar Dimensions (Clean Minimalist Pill with KPI Gauges)
         private const double BarWidthH = 375.0;
         private const double BarHeightH = 38.0;
@@ -181,6 +191,7 @@ namespace Tempo
         public MainWindow()
         {
             InitializeComponent();
+            DataContext = ShellViewModel;
 
             LoadAppIconAndLogos();
 
@@ -190,8 +201,14 @@ namespace Tempo
             this.Closed += Window_Closed;
 
             LoadSettings();
+            ThemeManager.Initialize(_selectedTheme);
+            ThemeManager.ThemeChanged += OnThemeChanged;
             LocalizationManager.Initialize(_selectedLanguage);
             LocalizationManager.LanguageChanged += OnLanguageChanged;
+            ShellViewModel.SyncTheme(ThemeManager.CurrentTheme);
+            ShellViewModel.SyncLanguage(LocalizationManager.CurrentLanguage);
+            ShellViewModel.RefreshRuntimeMode();
+            UpdateRuntimeModeUi();
             InitSystemTray();
 
             // 1. Hardware Telemetry Polling (1.5s interval, fully paused when minimized)
@@ -545,6 +562,13 @@ namespace Tempo
 
         private void OnLanguageChanged(string lang) => ApplyLanguageUi(lang);
 
+        private void OnThemeChanged(string theme)
+        {
+            ShellViewModel.SyncTheme(theme);
+            UpdateSettingsActiveButtonVisuals();
+            SelectTab(ShellViewModel.CurrentSection);
+        }
+
         internal void PauseBackgroundTimers()
         {
             _telemetryTimer?.Stop();
@@ -554,6 +578,8 @@ namespace Tempo
         private void Window_Closed(object? sender, EventArgs e)
         {
             _isClosed = true;
+            _previewModalTcs?.TrySetResult(false);
+            ThemeManager.ThemeChanged -= OnThemeChanged;
             LocalizationManager.LanguageChanged -= OnLanguageChanged;
             _telemetryTimer?.Stop();
             _processesRefreshTimer?.Stop();
@@ -608,11 +634,14 @@ namespace Tempo
             this.ShowInTaskbar = true;
             this.Topmost = false;
             this.Opacity = 1.0;
+            this.ResizeMode = ResizeMode.CanResizeWithGrip;
+            this.MinWidth = DashboardMinWidth;
+            this.MinHeight = DashboardMinHeight;
             this.Width = DashboardWidth;
             this.Height = DashboardHeight;
 
             RestoreSavedDashboardPosition();
-            SelectTab("Overview");
+            SelectTab(ShellViewModel.CurrentSection);
             UpdateToolbarSettingsUI();
         }
 
@@ -645,6 +674,9 @@ namespace Tempo
             this.ShowInTaskbar = false;
             this.Topmost = true;
             this.Opacity = 1.0;
+            this.MinWidth = 0;
+            this.MinHeight = 0;
+            this.ResizeMode = ResizeMode.NoResize;
 
             var wa = GetCurrentMonitorWorkArea();
 
@@ -678,19 +710,87 @@ namespace Tempo
         }
 
         // Dedicated Tab Button Handlers
-        public void TabNavOverview_Click(object sender, RoutedEventArgs e) => SelectTab("Overview");
-        public void TabNavOptimize_Click(object sender, RoutedEventArgs e) => SelectTab("Optimize");
-        public void TabNavDiagnostic_Click(object sender, RoutedEventArgs e) => SelectTab("Diagnostic");
-        public void TabNavProcesses_Click(object sender, RoutedEventArgs e) => SelectTab("Processes");
-        public void BtnGoToProcesses_Click(object sender, RoutedEventArgs e) => SelectTab("Processes");
+        public void TabNavOverview_Click(object sender, RoutedEventArgs e) => SelectTab("Home");
+        public void TabNavOptimize_Click(object sender, RoutedEventArgs e) => SelectTab("Clean");
+        public void TabNavTune_Click(object sender, RoutedEventArgs e) => SelectTab("Tune");
+        public void TabNavDiagnostic_Click(object sender, RoutedEventArgs e) => SelectTab("Hardware");
+        public void TabNavProcesses_Click(object sender, RoutedEventArgs e) => SelectTab("Apps");
+        public void BtnGoToProcesses_Click(object sender, RoutedEventArgs e) => SelectTab("Apps");
         public void TabNavSettings_Click(object sender, RoutedEventArgs e) => SelectTab("Settings");
         public void TabNavFeedback_Click(object sender, RoutedEventArgs e) => SelectTab("Feedback");
 
+        private void TuneSubTab_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton rb && rb.Tag is string sub)
+            {
+                SelectTuneSubTab(sub);
+            }
+        }
+
+        public void SelectTuneSubTab(string subTab)
+        {
+            ShellViewModel.SelectTuneSubTab(subTab);
+            string active = ShellViewModel.ActiveTuneSubTab;
+
+            if (SubPaneTunePrivacy != null) SubPaneTunePrivacy.Visibility = active == "Privacy" ? Visibility.Visible : Visibility.Collapsed;
+            if (SubPaneTuneServices != null) SubPaneTuneServices.Visibility = active == "Services" ? Visibility.Visible : Visibility.Collapsed;
+            if (SubPaneTuneProfiles != null) SubPaneTuneProfiles.Visibility = active == "Profiles" ? Visibility.Visible : Visibility.Collapsed;
+            if (SubPaneTuneDebloat != null) SubPaneTuneDebloat.Visibility = active == "Debloat" ? Visibility.Visible : Visibility.Collapsed;
+            if (SubPaneTuneHistory != null) SubPaneTuneHistory.Visibility = active == "History" ? Visibility.Visible : Visibility.Collapsed;
+
+            if (SubTabTunePrivacy != null) SubTabTunePrivacy.IsChecked = active == "Privacy";
+            if (SubTabTuneServices != null) SubTabTuneServices.IsChecked = active == "Services";
+            if (SubTabTuneProfiles != null) SubTabTuneProfiles.IsChecked = active == "Profiles";
+            if (SubTabTuneDebloat != null) SubTabTuneDebloat.IsChecked = active == "Debloat";
+            if (SubTabTuneHistory != null) SubTabTuneHistory.IsChecked = active == "History";
+
+            if (active == "History" && !IsShowcaseMode)
+            {
+                _ = RefreshTuneHistorySummaryAsync();
+            }
+        }
+
+        private async Task RefreshTuneHistorySummaryAsync()
+        {
+            try
+            {
+                var engine = new OptimizationTransactionEngine();
+                var history = await engine.GetHistoryAsync();
+                if (_isClosed) return;
+                bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isClosed || TxtTuneHistorySummary == null) return;
+                    if (history.Count == 0)
+                    {
+                        TxtTuneHistorySummary.Text = LocalizationManager.GetString(
+                            "TuneHistoryEmpty",
+                            isAr ? "لا توجد تعديلات مسجلة بعد. ستظهر التعديلات المنفذة عبر محركات v3 هنا." : "No recorded transactions yet. Reversible changes applied through v3 engines will appear here.");
+                    }
+                    else
+                    {
+                        int activeCount = history.Count(h => h.Status == TransactionRecordStatus.Applied && h.IsReversible);
+                        TxtTuneHistorySummary.Text = isAr
+                            ? $"السجل: {history.Count} معاملة ({activeCount} نشطة قابلة للاستعادة)."
+                            : $"Ledger: {history.Count} transaction(s) recorded ({activeCount} active reversible).";
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("RefreshTuneHistory", ex);
+            }
+        }
+
         public void SelectTab(string tabName)
         {
+            string normalized = MainShellViewModel.NormalizeSection(tabName);
+            ShellViewModel.SelectSection(normalized);
+
             // 1. Instantly toggle visibility (0ms UI latency)
             PanelOverview.Visibility = Visibility.Collapsed;
             PanelOptimize.Visibility = Visibility.Collapsed;
+            PanelTune.Visibility = Visibility.Collapsed;
             PanelDiagnostic.Visibility = Visibility.Collapsed;
             PanelProcesses.Visibility = Visibility.Collapsed;
             PanelSettings.Visibility = Visibility.Collapsed;
@@ -699,49 +799,48 @@ namespace Tempo
             // 2. Reset Indicators and colors
             IndOverview.Visibility = Visibility.Collapsed;
             IndOptimize.Visibility = Visibility.Collapsed;
+            IndTune.Visibility = Visibility.Collapsed;
             IndDiagnostic.Visibility = Visibility.Collapsed;
             IndProcesses.Visibility = Visibility.Collapsed;
             IndSettings.Visibility = Visibility.Collapsed;
             IndFeedback.Visibility = Visibility.Collapsed;
 
-            var muted = (SolidColorBrush)FindResource("TextSecondary");
-            var accent = (SolidColorBrush)FindResource("PrimaryAccent");
+            var muted = (SolidColorBrush)FindResource("TextSecondaryBrush");
+            var accent = (SolidColorBrush)FindResource("PrimaryTextBrush");
 
             IconNavOverview.Fill = muted; TxtNavOverview.Foreground = muted;
             IconNavOptimize.Fill = muted; TxtNavOptimize.Foreground = muted;
+            IconNavTune.Stroke = muted; TxtNavTune.Foreground = muted;
             IconNavDiagnostic.Fill = muted; TxtNavDiagnostic.Foreground = muted;
             IconNavProcesses.Fill = muted; TxtNavProcesses.Foreground = muted;
             IconNavSettings.Fill = muted; TxtNavSettings.Foreground = muted;
             IconNavFeedback.Fill = muted; TxtNavFeedback.Foreground = muted;
 
             _processesRefreshTimer?.Stop();
+            MainContentScrollViewer?.ScrollToTop();
 
-            switch (tabName)
+            switch (normalized)
             {
-                case "Overview":
                 case "Home":
                     PanelOverview.Visibility = Visibility.Visible;
                     IndOverview.Visibility = Visibility.Visible;
                     IconNavOverview.Fill = accent; TxtNavOverview.Foreground = accent;
                     break;
 
-                case "Optimize":
-                case "Cleanup":
+                case "Clean":
                     PanelOptimize.Visibility = Visibility.Visible;
                     IndOptimize.Visibility = Visibility.Visible;
                     IconNavOptimize.Fill = accent; TxtNavOptimize.Foreground = accent;
                     if (!IsShowcaseMode) LoadRecycleBinInfo();
                     break;
 
-                case "Diagnostic":
-                case "Performance":
-                    PanelDiagnostic.Visibility = Visibility.Visible;
-                    IndDiagnostic.Visibility = Visibility.Visible;
-                    IconNavDiagnostic.Fill = accent; TxtNavDiagnostic.Foreground = accent;
-                    if (!IsShowcaseMode) LoadStorageDrivesFast();
+                case "Tune":
+                    PanelTune.Visibility = Visibility.Visible;
+                    IndTune.Visibility = Visibility.Visible;
+                    IconNavTune.Stroke = accent; TxtNavTune.Foreground = accent;
+                    SelectTuneSubTab(ShellViewModel.ActiveTuneSubTab);
                     break;
 
-                case "Processes":
                 case "Apps":
                     PanelProcesses.Visibility = Visibility.Visible;
                     IndProcesses.Visibility = Visibility.Visible;
@@ -753,10 +852,19 @@ namespace Tempo
                     }
                     break;
 
+                case "Hardware":
+                    PanelDiagnostic.Visibility = Visibility.Visible;
+                    IndDiagnostic.Visibility = Visibility.Visible;
+                    IconNavDiagnostic.Fill = accent; TxtNavDiagnostic.Foreground = accent;
+                    if (!IsShowcaseMode) LoadStorageDrivesFast();
+                    break;
+
                 case "Settings":
                     PanelSettings.Visibility = Visibility.Visible;
                     IndSettings.Visibility = Visibility.Visible;
                     IconNavSettings.Fill = accent; TxtNavSettings.Foreground = accent;
+                    UpdateSettingsActiveButtonVisuals();
+                    UpdateRuntimeModeUi();
                     if (!IsShowcaseMode) LoadStartupApps();
                     break;
 
@@ -1146,10 +1254,11 @@ namespace Tempo
                         if (TxtRegularAppsCount != null) TxtRegularAppsCount.Text = $"{regularApps.Count(a => a.IsEnabled)}/{regularApps.Count}";
 
                         // Populate Boot Diagnostics Pod
+                        var fmtCulture = LocalizationManager.GetActiveFormattingCulture();
                         if (TxtBiosTimeVal != null) TxtBiosTimeVal.Text = boot.BiosTimeSeconds.HasValue ? $"{boot.BiosTimeSeconds.Value.ToString("F1", CultureInfo.InvariantCulture)}s" : "--";
                         if (TxtTotalBootVal != null) TxtTotalBootVal.Text = boot.MainPathBootSeconds.HasValue ? $"{boot.MainPathBootSeconds.Value.ToString("F1", CultureInfo.InvariantCulture)}s" : "--";
                         if (TxtAppsDelayVal != null) TxtAppsDelayVal.Text = (boot.IsMeasured && boot.ActiveAppsDelaySeconds.HasValue) ? $"+{boot.ActiveAppsDelaySeconds.Value.ToString("F1", CultureInfo.InvariantCulture)}s" : "--";
-                        if (TxtBootAt != null) TxtBootAt.Text = boot.LastBootUpTime.HasValue ? string.Format(LocalizationManager.GetString("BootAtFormat", LocalizationManager.CurrentLanguage == "ar" ? "تم الإقلاع في {0}" : "Booted at {0}"), boot.LastBootUpTime.Value.ToString("g")) : "--";
+                        if (TxtBootAt != null) TxtBootAt.Text = boot.LastBootUpTime.HasValue ? string.Format(LocalizationManager.GetString("BootAtFormat", LocalizationManager.CurrentLanguage == "ar" ? "تم الإقلاع في {0}" : "Booted at {0}"), boot.LastBootUpTime.Value.ToString("g", fmtCulture)) : "--";
                         if (TxtBootUptime != null) TxtBootUptime.Text = boot.Uptime.HasValue ? string.Format(LocalizationManager.GetString("BootUptimeFormat", LocalizationManager.CurrentLanguage == "ar" ? "وقت التشغيل: {0}" : "Uptime: {0}"), $"{(int)boot.Uptime.Value.TotalHours}h {boot.Uptime.Value.Minutes}m") : "--";
 
                         if (boot.IsMeasured && !string.IsNullOrWhiteSpace(boot.RatingText))
@@ -1427,18 +1536,13 @@ namespace Tempo
                     : "";
 
                 string title = isAr ? "إيقاف برنامج بدء التشغيل" : "Disable Startup App";
+                string badge = LocalizationManager.GetString("BadgeRequiresConfirmation", isAr ? "يتطلب تأكيد" : "Requires confirmation");
                 string msg = isAr
                     ? $"هل تريد إيقاف تشغيل {app.DisplayName} تلقائياً عند فتح الجهاز؟" + securityNotice
                     : $"Stop {app.DisplayName} from starting automatically with Windows?" + securityNotice;
 
-                var confirm = MessageBox.Show(
-                    msg,
-                    title,
-                    MessageBoxButton.YesNo,
-                    isSecurityApp ? MessageBoxImage.Warning : MessageBoxImage.Question,
-                    MessageBoxResult.No);
-
-                if (confirm != MessageBoxResult.Yes) return;
+                bool confirmed = await ShowPreviewModalAsync(title, badge, msg, isWarning: true);
+                if (!confirmed) return;
 
                 btn.IsEnabled = false;
                 bool ok;
@@ -1475,7 +1579,12 @@ namespace Tempo
         public async void BtnHeroOptimize_Click(object sender, RoutedEventArgs e)
         {
             var btn = sender as Button;
-            if (btn != null) btn.IsEnabled = false;
+            if (btn != null)
+            {
+                btn.IsEnabled = false;
+                ButtonProgress.SetIsSuccess(btn, false);
+                ButtonProgress.SetIsRunning(btn, true);
+            }
             ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "جاري تنظيف وتسريع الجهاز..." : "Cleaning PC & boosting RAM...", false);
 
             try
@@ -1494,6 +1603,12 @@ namespace Tempo
                     ? $"تم التسريع: تحرير \u200E{ramRes.ReclaimedMb:F1} MB\u200E رام و \u200E{tempRes.ReclaimedMb:F1} MB\u200E مؤقت"
                     : $"Boosted: \u200E{ramRes.ReclaimedMb:F1} MB\u200E RAM & \u200E{tempRes.ReclaimedMb:F1} MB\u200E temp freed", false);
 
+                if (btn != null)
+                {
+                    ButtonProgress.SetIsRunning(btn, false);
+                    ButtonProgress.SetIsSuccess(btn, true);
+                }
+
                 FetchTelemetryAsync();
                 LoadStorageDrivesFast();
                 LoadRecycleBinInfo();
@@ -1506,7 +1621,11 @@ namespace Tempo
             }
             finally
             {
-                if (btn != null) btn.IsEnabled = true;
+                if (btn != null)
+                {
+                    ButtonProgress.SetIsRunning(btn, false);
+                    btn.IsEnabled = true;
+                }
             }
         }
 
@@ -1566,12 +1685,13 @@ namespace Tempo
                 bool isAr = LocalizationManager.CurrentLanguage == "ar";
                 string title = LocalizationManager.GetString("SensitiveCleanConfirmTitle",
                     isAr ? "تنظيف مواقع نظام حساسة" : "Clean sensitive system locations");
+                string badge = LocalizationManager.GetString("BadgeRequiresConfirmation", isAr ? "يتطلب تأكيد" : "Requires confirmation");
                 string body = LocalizationManager.GetString("SensitiveCleanConfirmBody",
                     isAr
                         ? "سيشمل التنظيف Prefetch وكاش تحديثات Windows وسجلات CBS وملفات Minidump وتقارير WER (الملفات الأقدم من 24 ساعة فقط). حذف كاش التحديثات أثناء تحديث معلّق قد يعطّله، وحذف السجلات يمحو أدلة تشخيص حديثة. هل تريد المتابعة؟"
                         : "Cleanup will include Prefetch, the Windows Update download cache, CBS logs, Minidump files, and WER reports (files older than 24 hours only). Deleting the update cache during a pending update can break it, and deleting logs removes recent diagnostic evidence. Continue?");
-                var confirm = MessageBox.Show(body, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-                if (confirm != MessageBoxResult.Yes) return;
+                bool confirmed = await ShowPreviewModalAsync(title, badge, body, isWarning: true);
+                if (!confirmed) return;
             }
 
             var btn = sender as Button;
@@ -1619,19 +1739,15 @@ namespace Tempo
                 return;
             }
 
-            string title = (LocalizationManager.CurrentLanguage == "ar") ? "تفريغ سلة المحذوفات" : "Empty Recycle Bin";
-            string msg = (LocalizationManager.CurrentLanguage == "ar")
+            bool isArRecycle = LocalizationManager.CurrentLanguage == "ar";
+            string title = isArRecycle ? "تفريغ سلة المحذوفات" : "Empty Recycle Bin";
+            string badge = LocalizationManager.GetString("BadgePermanentDelete", isArRecycle ? "حذف نهائي" : "Permanent delete");
+            string msg = isArRecycle
                 ? $"هل تريد تفريغ سلة المحذوفات نهائياً؟\n({before.ItemCount:N0} عنصر — {LocalizationManager.FormatMb(before.TotalSizeMb)})"
                 : $"Permanently empty the Recycle Bin?\n({before.ItemCount:N0} items — {LocalizationManager.FormatMb(before.TotalSizeMb)})";
 
-            var confirm = MessageBox.Show(
-                msg,
-                title,
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Warning,
-                MessageBoxResult.Cancel);
-
-            if (confirm != MessageBoxResult.OK) return;
+            bool confirmed = await ShowPreviewModalAsync(title, badge, msg, isWarning: true);
+            if (!confirmed) return;
 
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
@@ -1680,18 +1796,15 @@ namespace Tempo
 
         private async void BtnDevClean_Click(object sender, RoutedEventArgs e)
         {
-            string title = (LocalizationManager.CurrentLanguage == "ar") ? "تنظيف كاش المطورين" : "Clean Dev Cache";
-            string msg = (LocalizationManager.CurrentLanguage == "ar")
+            bool isAr = LocalizationManager.CurrentLanguage == "ar";
+            string title = isAr ? "تنظيف كاش المطورين" : "Clean Dev Cache";
+            string badge = LocalizationManager.GetString("BadgeRequiresConfirmation", isAr ? "يتطلب تأكيد" : "Requires confirmation");
+            string msg = isAr
                 ? "هل تريد حذف كاش حزم npm و NuGet و pip المؤقتة؟"
                 : "Clean temporary package caches for npm, NuGet, and pip?";
 
-            var confirm = MessageBox.Show(
-                msg,
-                title,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            if (confirm == MessageBoxResult.Yes)
+            bool confirmed = await ShowPreviewModalAsync(title, badge, msg, isWarning: true);
+            if (confirmed)
             {
                 var btn = sender as Button;
                 if (btn != null) btn.IsEnabled = false;
@@ -1782,17 +1895,18 @@ namespace Tempo
                     return;
                 }
 
-                var brush = (SolidColorBrush)FindResource(isWarning ? "AmberWarn" : "TealHealth");
+                string colorKey = isWarning ? "AmberBrush" : "GreenBrush";
+                var brush = (SolidColorBrush)FindResource(colorKey);
                 string iconData = isWarning
                     ? "M12,2 C6.48,2 2,6.48 2,12 C2,17.52 6.48,22 12,22 C17.52,22 22,17.52 22,12 C22,6.48 17.52,2 12,2 Z M13,17 L11,17 L11,15 L13,15 L13,17 Z M13,13 L11,13 L11,7 L13,7 L13,13 Z"
                     : "M12,2 C6.48,2 2,6.48 2,12 C2,17.52 6.48,22 12,22 C17.52,22 22,17.52 22,12 C22,6.48 17.52,2 12,2 Z M10,17 L5,12 L6.41,10.59 L10,14.17 L17.59,6.58 L19,8 L10,17 Z";
 
                 _toastTimer?.Stop();
 
-                    ToastText.Text = message;
-                    ToastText.Foreground = brush;
-                    ToastBanner.BorderBrush = brush;
-                    ToastBanner.Background = new SolidColorBrush(Color.FromArgb(248, 20, 24, 32));
+                ToastText.Text = message;
+                ToastText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+                ToastBanner.SetResourceReference(Border.BorderBrushProperty, colorKey);
+                ToastBanner.SetResourceReference(Border.BackgroundProperty, "ToastBackgroundBrush");
                     if (ToastIcon != null)
                     {
                         ToastIcon.Fill = brush;
@@ -1842,37 +1956,82 @@ namespace Tempo
         {
             if (_isToolbarEnabled)
             {
-                BtnToggleToolbar.Content = (LocalizationManager.CurrentLanguage == "ar") ? "مفعّل" : "Enabled";
-                BtnToggleToolbar.Foreground = (SolidColorBrush)FindResource("TealHealth");
+                BtnToggleToolbar.Content = LocalizationManager.GetString("BtnStateEnabled", LocalizationManager.CurrentLanguage == "ar" ? "مفعّل" : "Enabled");
+                BtnToggleToolbar.Foreground = (Brush)FindResource("GreenBrush");
                 ToolbarPlacementPanel.Visibility = Visibility.Visible;
             }
             else
             {
-                BtnToggleToolbar.Content = (LocalizationManager.CurrentLanguage == "ar") ? "معطّل" : "Disabled";
-                BtnToggleToolbar.Foreground = (SolidColorBrush)FindResource("TextMuted");
+                BtnToggleToolbar.Content = LocalizationManager.GetString("BtnStateDisabled", LocalizationManager.CurrentLanguage == "ar" ? "معطّل" : "Disabled");
+                BtnToggleToolbar.Foreground = (Brush)FindResource("TextMutedBrush");
                 ToolbarPlacementPanel.Visibility = Visibility.Collapsed;
             }
 
-            // Update Active highlights for the 2 dock placement buttons
-            var activeBorder = (SolidColorBrush)FindResource("PrimaryCobalt");
-            var activeBg = new SolidColorBrush(Color.FromArgb(255, 34, 38, 49));
-            var normalBorder = (SolidColorBrush)FindResource("BorderMuted");
-            var normalBg = new SolidColorBrush(Color.FromArgb(255, 22, 25, 34));
+            var activeBorder = (Brush)FindResource("PrimaryBrush");
+            var activeBg = (Brush)FindResource("PrimarySoftBrush");
+            var normalBorder = (Brush)FindResource("BorderStrongBrush");
+            var normalBg = (Brush)FindResource("ElevatedBackgroundBrush");
+            var activeFg = (Brush)FindResource("PrimaryTextBrush");
+            var normalFg = (Brush)FindResource("TextSecondaryBrush");
 
             if (BtnDockTop != null)
             {
                 bool isTop = _toolbarDock == DockPosition.TopToolbar;
                 BtnDockTop.BorderBrush = isTop ? activeBorder : normalBorder;
                 BtnDockTop.Background = isTop ? activeBg : normalBg;
-                BtnDockTop.Foreground = isTop ? (SolidColorBrush)FindResource("PrimaryAccent") : (SolidColorBrush)FindResource("TextSecondary");
+                BtnDockTop.Foreground = isTop ? activeFg : normalFg;
             }
             if (BtnDockSide != null)
             {
                 bool isSide = _toolbarDock == DockPosition.Side;
                 BtnDockSide.BorderBrush = isSide ? activeBorder : normalBorder;
                 BtnDockSide.Background = isSide ? activeBg : normalBg;
-                BtnDockSide.Foreground = isSide ? (SolidColorBrush)FindResource("PrimaryAccent") : (SolidColorBrush)FindResource("TextSecondary");
+                BtnDockSide.Foreground = isSide ? activeFg : normalFg;
             }
+        }
+
+        public async Task<bool> ShowPreviewModalAsync(string title, string badgeText, string contractDetails, bool isWarning = true)
+        {
+            if (_isClosed || PreviewModalOverlay == null)
+            {
+                return false;
+            }
+
+            _previewModalTcs?.TrySetResult(false);
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _previewModalTcs = tcs;
+
+            if (TxtPreviewModalTitle != null) TxtPreviewModalTitle.Text = title;
+            if (TxtPreviewModalBadge != null)
+            {
+                TxtPreviewModalBadge.Text = badgeText;
+                TxtPreviewModalBadge.Foreground = (Brush)FindResource(isWarning ? "AmberBrush" : "GreenBrush");
+            }
+            if (BadgePreviewModal != null)
+            {
+                BadgePreviewModal.Background = (Brush)FindResource(isWarning ? "AmberSoftBrush" : "GreenSoftBrush");
+                BadgePreviewModal.BorderBrush = (Brush)FindResource(isWarning ? "AmberBorderBrush" : "GreenBorderBrush");
+            }
+            if (TxtPreviewModalBody != null) TxtPreviewModalBody.Text = contractDetails;
+            if (BtnPreviewModalConfirm != null)
+            {
+                BtnPreviewModalConfirm.Style = (Style)FindResource(isWarning ? "TempoAmberButton" : "TempoPrimaryButton");
+            }
+
+            PreviewModalOverlay.Visibility = Visibility.Visible;
+            return await tcs.Task;
+        }
+
+        private void BtnPreviewModalCancel_Click(object sender, RoutedEventArgs e)
+        {
+            if (PreviewModalOverlay != null) PreviewModalOverlay.Visibility = Visibility.Collapsed;
+            _previewModalTcs?.TrySetResult(false);
+        }
+
+        private void BtnPreviewModalConfirm_Click(object sender, RoutedEventArgs e)
+        {
+            if (PreviewModalOverlay != null) PreviewModalOverlay.Visibility = Visibility.Collapsed;
+            _previewModalTcs?.TrySetResult(true);
         }
 
         private void SetDock_Click(object sender, RoutedEventArgs e)
@@ -2370,6 +2529,7 @@ namespace Tempo
                         _isToolbarEnabled = s.IsToolbarEnabled;
                         _toolbarDock = s.ToolbarDock;
                         _selectedLanguage = string.IsNullOrWhiteSpace(s.SelectedLanguage) ? "en" : s.SelectedLanguage;
+                        _selectedTheme = string.Equals(s.SelectedTheme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
                         return;
                     }
                 }
@@ -2381,6 +2541,7 @@ namespace Tempo
 
             _isToolbarEnabled = true;
             _toolbarDock = DockPosition.TopToolbar;
+            _selectedTheme = "dark";
         }
 
         public void SaveSettings()
@@ -2391,7 +2552,8 @@ namespace Tempo
                 {
                     IsToolbarEnabled = _isToolbarEnabled,
                     ToolbarDock = _toolbarDock,
-                    SelectedLanguage = _selectedLanguage
+                    SelectedLanguage = _selectedLanguage,
+                    SelectedTheme = _selectedTheme
                 };
                 File.WriteAllText(GetSettingsFilePath(), JsonSerializer.Serialize(s));
             }
@@ -2849,78 +3011,125 @@ namespace Tempo
             ApplyLanguageUi("ar");
         }
 
-        public void ApplyLanguageUi(string lang)
+        private void BtnThemeDark_Click(object sender, RoutedEventArgs e) => ApplyTheme("dark");
+
+        private void BtnThemeLight_Click(object sender, RoutedEventArgs e) => ApplyTheme("light");
+
+        public void ApplyTheme(string theme)
         {
-            bool isAr = string.Equals(lang, "ar", StringComparison.OrdinalIgnoreCase);
-            var dir = isAr ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            _selectedTheme = string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
+            ThemeManager.SetTheme(_selectedTheme);
+            ShellViewModel.SyncTheme(_selectedTheme);
+            SaveSettings();
+            UpdateSettingsActiveButtonVisuals();
+            UpdateToolbarSettingsUI();
+            SelectTab(ShellViewModel.CurrentSection);
+        }
 
-            try
+        private void UpdateRuntimeModeUi()
+        {
+            ShellViewModel.RefreshRuntimeMode();
+            if (PortableModeChip != null)
             {
-                string dictUri = isAr
-                    ? "pack://application:,,,/Tempo;component/Resources/Strings.ar.xaml"
-                    : "pack://application:,,,/Tempo;component/Resources/Strings.en.xaml";
-                var newDict = new ResourceDictionary { Source = new Uri(dictUri, UriKind.RelativeOrAbsolute) };
-                var existing = this.Resources.MergedDictionaries
-                    .FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains("Strings."));
-                if (existing != null)
-                {
-                    int idx = this.Resources.MergedDictionaries.IndexOf(existing);
-                    this.Resources.MergedDictionaries[idx] = newDict;
-                }
-                else
-                {
-                    this.Resources.MergedDictionaries.Add(newDict);
-                }
+                PortableModeChip.Visibility = ShellViewModel.PortableBadgeVisibility;
             }
-            catch { }
-
-            // Keep Window Chrome Header stable (Window controls stay anchored on the right)
-            if (DashboardHeader != null) DashboardHeader.FlowDirection = FlowDirection.LeftToRight;
-
-            // Content Area flows naturally in the selected language (LTR for English, RTL for Arabic)
-            if (MainContentGrid != null) MainContentGrid.FlowDirection = dir;
-            if (BorderStartupSecurityApps != null) BorderStartupSecurityApps.FlowDirection = dir;
-            if (BorderStartupRegularApps != null) BorderStartupRegularApps.FlowDirection = dir;
-            if (ToastBanner != null) ToastBanner.FlowDirection = dir;
-            if (CompanionBarHorizontal != null) CompanionBarHorizontal.FlowDirection = dir;
-            if (CompanionBarVertical != null) CompanionBarVertical.FlowDirection = dir;
-            if (UpdateModalOverlay != null) UpdateModalOverlay.FlowDirection = dir;
-
-            // Update System Tray menu texts
-            UpdateTrayMenu();
-
-            if (ProgCpuPercent != null) ProgCpuPercent.FlowDirection = dir;
-            if (ProgRamPercent != null) ProgRamPercent.FlowDirection = dir;
-            if (ProgStorageUsed != null) ProgStorageUsed.FlowDirection = dir;
-
-            if (BorderNavRail != null)
+            if (TxtPortableModeChip != null)
             {
-                BorderNavRail.BorderThickness = isAr ? new Thickness(1, 0, 0, 0) : new Thickness(0, 0, 1, 0);
-                BorderNavRail.CornerRadius = isAr ? new CornerRadius(0, 0, 10, 0) : new CornerRadius(0, 0, 0, 10);
+                TxtPortableModeChip.Text = ShellViewModel.PortableBadgeText;
             }
+            if (TxtSettingsRuntimeMode != null)
+            {
+                TxtSettingsRuntimeMode.Text = ShellViewModel.RuntimeModeText;
+            }
+            if (TxtSettingsHelperStatus != null)
+            {
+                TxtSettingsHelperStatus.Text = ShellViewModel.HelperStatusText;
+                TxtSettingsHelperStatus.Foreground = (Brush)FindResource(
+                    ShellViewModel.IsPortableMode ? "AmberBrush" : "GreenBrush");
+            }
+        }
 
-            var indAlign = isAr ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            if (IndOverview != null) IndOverview.HorizontalAlignment = indAlign;
-            if (IndOptimize != null) IndOptimize.HorizontalAlignment = indAlign;
-            if (IndDiagnostic != null) IndDiagnostic.HorizontalAlignment = indAlign;
-            if (IndSettings != null) IndSettings.HorizontalAlignment = indAlign;
+        private void UpdateSettingsActiveButtonVisuals()
+        {
+            bool isAr = string.Equals(LocalizationManager.CurrentLanguage, "ar", StringComparison.OrdinalIgnoreCase);
+            bool isLight = string.Equals(ThemeManager.CurrentTheme, "light", StringComparison.OrdinalIgnoreCase);
 
-            // Highlight active language button in Settings
-            var activeBg = (Brush)FindResource("PrimaryCobalt");
-            var inactiveBg = (Brush)FindResource("SurfaceContainer");
+            var activeBg = (Brush)FindResource("PrimaryBrush");
+            var activeBorder = (Brush)FindResource("PrimaryBrush");
+            var inactiveBg = (Brush)FindResource("ElevatedBackgroundBrush");
+            var inactiveBorder = (Brush)FindResource("BorderStrongBrush");
             var activeFg = Brushes.White;
-            var inactiveFg = (Brush)FindResource("TextSecondary");
+            var inactiveFg = (Brush)FindResource("TextSecondaryBrush");
 
             if (BtnLangEnglish != null)
             {
                 BtnLangEnglish.Background = isAr ? inactiveBg : activeBg;
+                BtnLangEnglish.BorderBrush = isAr ? inactiveBorder : activeBorder;
                 BtnLangEnglish.Foreground = isAr ? inactiveFg : activeFg;
             }
             if (BtnLangArabic != null)
             {
                 BtnLangArabic.Background = isAr ? activeBg : inactiveBg;
+                BtnLangArabic.BorderBrush = isAr ? activeBorder : inactiveBorder;
                 BtnLangArabic.Foreground = isAr ? activeFg : inactiveFg;
             }
+            if (BtnThemeDark != null)
+            {
+                BtnThemeDark.Background = isLight ? inactiveBg : activeBg;
+                BtnThemeDark.BorderBrush = isLight ? inactiveBorder : activeBorder;
+                BtnThemeDark.Foreground = isLight ? inactiveFg : activeFg;
+            }
+            if (BtnThemeLight != null)
+            {
+                BtnThemeLight.Background = isLight ? activeBg : inactiveBg;
+                BtnThemeLight.BorderBrush = isLight ? activeBorder : inactiveBorder;
+                BtnThemeLight.Foreground = isLight ? activeFg : inactiveFg;
+            }
+        }
+
+        public void ApplyLanguageUi(string lang)
+        {
+            bool isAr = string.Equals(lang, "ar", StringComparison.OrdinalIgnoreCase);
+            var dir = isAr ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+            // Remove any stale local Strings dictionary so Application.Current resources win cleanly
+            var staleLocalStrings = this.Resources.MergedDictionaries
+                .Where(d => d.Source != null && d.Source.OriginalString.Contains("Strings.", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            foreach (var stale in staleLocalStrings)
+            {
+                this.Resources.MergedDictionaries.Remove(stale);
+            }
+
+            if (!string.Equals(LocalizationManager.CurrentLanguage, isAr ? "ar" : "en", StringComparison.OrdinalIgnoreCase))
+            {
+                LocalizationManager.SetLanguage(isAr ? "ar" : "en", notify: false);
+            }
+
+            // Native Window & Overlay FlowDirection (mirrors titlebar, rail, content, and modals cleanly)
+            this.FlowDirection = dir;
+            if (MainDashboardView != null) MainDashboardView.FlowDirection = dir;
+            if (MainContentGrid != null) MainContentGrid.FlowDirection = dir;
+            if (BorderStartupSecurityApps != null) BorderStartupSecurityApps.FlowDirection = dir;
+            if (BorderStartupRegularApps != null) BorderStartupRegularApps.FlowDirection = dir;
+            if (ToastBanner != null) ToastBanner.FlowDirection = dir;
+            if (PreviewModalOverlay != null) PreviewModalOverlay.FlowDirection = dir;
+            if (UpdateModalOverlay != null) UpdateModalOverlay.FlowDirection = dir;
+            if (CompanionBarHorizontal != null) CompanionBarHorizontal.FlowDirection = dir;
+            if (CompanionBarVertical != null) CompanionBarVertical.FlowDirection = dir;
+
+            ShellViewModel.SyncLanguage(isAr ? "ar" : "en");
+            UpdateRuntimeModeUi();
+            UpdateTrayMenu();
+
+            if (BorderNavRail != null)
+            {
+                BorderNavRail.BorderThickness = new Thickness(0, 0, 1, 0);
+                BorderNavRail.CornerRadius = new CornerRadius(0, 0, 0, 12);
+            }
+
+            UpdateSettingsActiveButtonVisuals();
+            UpdateToolbarSettingsUI();
 
             if (TxtAboutVersion != null)
             {
@@ -2935,6 +3144,21 @@ namespace Tempo
                     : "Designed & Engineered by Eng. Abdelrahman Emam";
             }
 
+            // Ensure Boot Performance text never shows stale Arabic in English mode (even in showcase)
+            if (IsShowcaseMode)
+            {
+                if (TxtBootRating != null && string.IsNullOrEmpty(TxtBootRating.Text))
+                {
+                    TxtBootRating.Text = LocalizationManager.GetString("BootNA", isAr ? "غير متوفر" : "N/A");
+                }
+                if (TxtBootTip != null)
+                {
+                    TxtBootTip.Text = LocalizationManager.GetString("TxtBootTipDefault",
+                        isAr ? "قائمة بدء التشغيل: تعطيل التطبيقات غير الضرورية التي تعمل في الخلفية يساعد على تحسين استجابة الإقلاع."
+                             : "Startup list: disabling non-essential background applications helps improve boot responsiveness.");
+                }
+            }
+
             // Refresh data views to re-evaluate formatted text in current language
             if (!IsShowcaseMode)
             {
@@ -2945,6 +3169,10 @@ namespace Tempo
                 if (PanelProcesses.Visibility == Visibility.Visible)
                 {
                     LoadRunningProcessesFast();
+                }
+                if (PanelTune.Visibility == Visibility.Visible && ShellViewModel.ActiveTuneSubTab == "History")
+                {
+                    _ = RefreshTuneHistorySummaryAsync();
                 }
             }
         }
@@ -3048,17 +3276,17 @@ namespace Tempo
             int instanceCount = appItem.Instances.Count;
 
             string title = LocalizationManager.GetString("EndTaskConfirmTitle", isAr ? "إنهاء المهمة" : "End Task");
+            string badge = LocalizationManager.GetString("BadgeRequiresConfirmation", isAr ? "يتطلب تأكيد" : "Requires confirmation");
             string bodyFormat = LocalizationManager.GetString("EndTaskConfirmBody",
                 isAr
                     ? "سيتم إغلاق {0} ({1} نسخة معروضة بالضبط). أي عمل غير محفوظ سيضيع. هل تريد المتابعة؟"
                     : "This will close {0} (exactly {1} displayed instance(s)). Unsaved work will be lost. Continue?");
-            var confirm = MessageBox.Show(
-                string.Format(bodyFormat, appDisplay, instanceCount),
+            bool confirmed = await ShowPreviewModalAsync(
                 title,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No);
-            if (confirm != MessageBoxResult.Yes) return;
+                badge,
+                string.Format(bodyFormat, appDisplay, instanceCount),
+                isWarning: true);
+            if (!confirmed) return;
 
             if (btn != null) btn.IsEnabled = false;
             var captured = appItem.Instances.ToList();
