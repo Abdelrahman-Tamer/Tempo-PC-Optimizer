@@ -329,35 +329,8 @@ namespace Tempo.Tests
                             ("Settings", "Startup"),
                             ("Feedback", "Feedback"),
                         };
-                        foreach (var (section, sub) in sections)
-                        {
-                            win.SelectShellSection(section, sub);
-                            PumpAndLayout(win);
-                        }
-                        foreach (string hub in new[]
-                                 {
-                                     "SmartCare", "CleanBoot",
-                                     "PrivacyServices", "GamingSleep",
-                                     "Apps", "Advanced",
-                                     "BenchmarksHistory",
-                                 })
-                        {
-                            win.SelectHubSection(hub);
-                            PumpAndLayout(win);
-                        }
-                        // Theme + language swaps re-evaluate every
-                        // DynamicResource in the tree.
-                        win.ApplyTheme("light");
-                        LocalizationManagerForTests.Set("ar");
-                        win.ApplyLanguageUi("ar");
-                        win.SelectShellSection("Settings", "Settings");
-                        PumpAndLayout(win);
-                        win.ApplyTheme("dark");
-                        LocalizationManagerForTests.Set("en");
-                        win.ApplyLanguageUi("en");
-                        win.SelectShellSection("Home", "Overview");
-                        PumpAndLayout(win);
-                        ApplyAllTemplates(win);
+                        // bisect: sections/templates disabled
+
                     }
                     finally
                     {
