@@ -301,7 +301,10 @@ namespace Tempo.Tests
                         Top = -3000,
                     };
                     win.PauseBackgroundTimers();
-                    win.Show();
+                    // Do not Show() in CI: force measure/arrange/layout
+                    // instead, which applies templates without needing an
+                    // interactive desktop session.
+                    PumpAndLayout(win);
                     try
                     {
                         var sections = new[]
@@ -369,9 +372,13 @@ namespace Tempo.Tests
 
         private static void PumpAndLayout(Window win)
         {
+            win.Measure(new Size(480, 720));
+            win.Arrange(new Rect(0, 0, 480, 720));
             win.UpdateLayout();
             win.Dispatcher.Invoke(() => { },
                 DispatcherPriority.Background);
+            win.Measure(new Size(480, 720));
+            win.Arrange(new Rect(0, 0, 480, 720));
             win.UpdateLayout();
         }
 
