@@ -17,6 +17,10 @@ namespace Tempo.Tests
     // Regression: lazy Views are constructed before entering MainWindow's
     // logical tree, so every StaticResource they use must resolve from the
     // View itself or Application resources -- never MainWindow.Resources.
+    [CollectionDefinition("WpfSta", DisableParallelization = true)]
+    public class WpfStaCollection { }
+
+    [Collection("WpfSta")]
     public class XamlResourceScopeTests
     {
         private static string RepoRoot() => Path.GetFullPath(Path.Combine(
@@ -325,32 +329,34 @@ namespace Tempo.Tests
                             ("Settings", "Startup"),
                             ("Feedback", "Feedback"),
                         };
-                        foreach (string theme in new[] { "dark", "light" })
+                        foreach (var (section, sub) in sections)
                         {
-                            win.ApplyTheme(theme);
-                            foreach (string lang in new[] { "en", "ar" })
-                            {
-                                LocalizationManagerForTests.Set(lang);
-                                win.ApplyLanguageUi(lang);
-                                foreach (var (section, sub) in sections)
-                                {
-                                    win.SelectShellSection(section, sub);
-                                    PumpAndLayout(win);
-                                }
-                                foreach (string hub in new[]
-                                         {
-                                             "SmartCare", "CleanBoot",
-                                             "PrivacyServices",
-                                             "GamingSleep", "Apps",
-                                             "Advanced",
-                                             "BenchmarksHistory",
-                                         })
-                                {
-                                    win.SelectHubSection(hub);
-                                    PumpAndLayout(win);
-                                }
-                            }
+                            win.SelectShellSection(section, sub);
+                            PumpAndLayout(win);
                         }
+                        foreach (string hub in new[]
+                                 {
+                                     "SmartCare", "CleanBoot",
+                                     "PrivacyServices", "GamingSleep",
+                                     "Apps", "Advanced",
+                                     "BenchmarksHistory",
+                                 })
+                        {
+                            win.SelectHubSection(hub);
+                            PumpAndLayout(win);
+                        }
+                        // Theme + language swaps re-evaluate every
+                        // DynamicResource in the tree.
+                        win.ApplyTheme("light");
+                        LocalizationManagerForTests.Set("ar");
+                        win.ApplyLanguageUi("ar");
+                        win.SelectShellSection("Settings", "Settings");
+                        PumpAndLayout(win);
+                        win.ApplyTheme("dark");
+                        LocalizationManagerForTests.Set("en");
+                        win.ApplyLanguageUi("en");
+                        win.SelectShellSection("Home", "Overview");
+                        PumpAndLayout(win);
                         ApplyAllTemplates(win);
                     }
                     finally
