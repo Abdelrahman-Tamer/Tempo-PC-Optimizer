@@ -135,8 +135,6 @@ namespace Tempo.Tests
             }
         }
 
-    }
-
         [Fact]
         public void Protection_U3HubDrillDownsTogglesAndStickyBars()
         {
