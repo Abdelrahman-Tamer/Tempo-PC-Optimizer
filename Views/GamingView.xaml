@@ -14,15 +14,6 @@
                            Foreground="{DynamicResource TextPrimary}" FontSize="12"
                            FontWeight="SemiBold" VerticalAlignment="Center"
                            TextWrapping="Wrap"/>
-                <Button Grid.Column="1" Style="{StaticResource TempoSecondaryButton}"
-                        Content="{DynamicResource GamingPreview}" Padding="10,4" Margin="6,0,0,0"
-                        MinHeight="44" MinWidth="44" Click="BtnPreview_Click"/>
-                <Button Grid.Column="2" Style="{StaticResource TempoPrimaryButton}"
-                        Content="{DynamicResource GamingStart}" Padding="10,4" Margin="6,0,0,0"
-                        MinHeight="44" MinWidth="44" Click="BtnStart_Click"/>
-                <Button Grid.Column="3" Style="{StaticResource TempoSecondaryButton}"
-                        Content="{DynamicResource GamingStop}" Padding="10,4" Margin="6,0,0,0"
-                        MinHeight="44" MinWidth="44" Click="BtnStop_Click"/>
             </Grid>
             <TextBlock Text="{DynamicResource GamingDesc}"
                        Foreground="{DynamicResource TextSecondary}" FontSize="11"
@@ -57,14 +48,11 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <WrapPanel Margin="0,8,0,0">
-                <CheckBox x:Name="ChkPower" Style="{StaticResource TempoToggleSwitch}" Content="{DynamicResource GamingPowerOption}"
-                          MinHeight="44" Margin="0,0,12,6" Click="Option_Click"/>
-                <CheckBox x:Name="ChkTrim" Style="{StaticResource TempoToggleSwitch}" Content="{DynamicResource GamingTrimOption}"
-                          MinHeight="44" Margin="0,0,12,6" Click="Option_Click"/>
-                <CheckBox x:Name="ChkAuto" Style="{StaticResource TempoToggleSwitch}" Content="{DynamicResource GamingAutoOption}"
-                          MinHeight="44" Margin="0,0,12,6" Click="Option_Click"/>
-            </WrapPanel>
+<StackPanel Margin="0,8,0,0">
+                <Grid MinHeight="44"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="{DynamicResource GamingPowerOption}" Foreground="{DynamicResource TextPrimary}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/><CheckBox Grid.Column="1" x:Name="ChkPower" Style="{StaticResource TempoToggleSwitch}" AutomationProperties.Name="{DynamicResource GamingPowerOption}" MinHeight="44" VerticalAlignment="Center" Click="Option_Click"/></Grid>
+                <Grid MinHeight="44"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="{DynamicResource GamingTrimOption}" Foreground="{DynamicResource TextPrimary}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/><CheckBox Grid.Column="1" x:Name="ChkTrim" Style="{StaticResource TempoToggleSwitch}" AutomationProperties.Name="{DynamicResource GamingTrimOption}" MinHeight="44" VerticalAlignment="Center" Click="Option_Click"/></Grid>
+                <Grid MinHeight="44"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="{DynamicResource GamingAutoOption}" Foreground="{DynamicResource TextPrimary}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/><CheckBox Grid.Column="1" x:Name="ChkAuto" Style="{StaticResource TempoToggleSwitch}" AutomationProperties.Name="{DynamicResource GamingAutoOption}" MinHeight="44" VerticalAlignment="Center" Click="Option_Click"/></Grid>
+            </StackPanel>
             <TextBlock x:Name="TxtGamingStatus" Foreground="{DynamicResource TextMuted}"
                        FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="TxtGamingPreview" Foreground="{DynamicResource TextSecondary}"
