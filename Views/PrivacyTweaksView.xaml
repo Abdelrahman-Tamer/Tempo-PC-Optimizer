@@ -17,13 +17,13 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Title, Mode=OneWay}" Style="{StaticResource TempoRowTitle}" TextWrapping="Wrap"/>
-                                    <Border Style="{StaticResource TempoStatusPill}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                <DockPanel LastChildFill="True">
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource TempoStatusPill}" Margin="8,0,0,0" VerticalAlignment="Center"
                                             Visibility="{Binding IsManagedByPolicy, Converter={StaticResource BoolToVis}}">
                                         <TextBlock Text="{DynamicResource PrivacyPolicyBadge}" Style="{StaticResource TempoCaptionText}"/>
                                     </Border>
-                                </StackPanel>
+                                    <TextBlock Text="{Binding Title, Mode=OneWay}" Style="{StaticResource TempoRowTitle}" TextWrapping="Wrap"/>
+                                </DockPanel>
                                 <TextBlock Text="{Binding Description}" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap"/>
                                 <TextBlock Style="{StaticResource TempoCaptionText}">
                                     <Run Text="{Binding StateText, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding RiskText, Mode=OneWay}"/>
