@@ -1744,30 +1744,16 @@ namespace Tempo
                 {
                     var res = await Task.Run(() =>
                     {
-                    var trimRes = _cleanupService.OptimizeDrive(letter, vm.MediaType);
-                    if (!trimRes.Success && (trimRes.Message.Contains("Administrator") || trimRes.Message.Contains("مسؤول") || trimRes.Message.Contains("40001") || trimRes.Message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        var (elevatedOk, userCancelled, elevatedMsg) = CleanupService.ExecuteTrimElevated(letter, vm.MediaType);
-                        if (elevatedOk)
+                        var trimRes = _cleanupService.OptimizeDrive(letter, vm.MediaType);
+                        if (!trimRes.Success && (trimRes.Message.Contains("Administrator") || trimRes.Message.Contains("مسؤول") || trimRes.Message.Contains("40001") || trimRes.Message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)))
                         {
-                            trimRes.Success = true;
+                            // Elevated SSD TRIM/defrag path retired (Task 2 security core).
                             trimRes.Message = isArMsg
-                                ? (isSsd ? $"اكتمل تنشيط TRIM للقرص {letter}: بنجاح (بصلاحيات المسؤول)" : $"اكتمل إلغاء تجزئة القرص {letter}: بنجاح (بصلاحيات المسؤول)")
-                                : (isSsd ? $"Retrim on drive {letter}: complete (Administrator)" : $"Defrag on drive {letter}: complete (Administrator)");
+                                ? "تم تعطيل تشغيل TRIM بصلاحيات مرتفعة في هذا الإصدار."
+                                : "Elevated drive TRIM/defrag is retired; run Tempo as Administrator or use Windows Optimize Drives.";
                         }
-                        else if (userCancelled)
-                        {
-                            trimRes.Success = false;
-                            trimRes.Message = elevatedMsg;
-                        }
-                        else if (!string.IsNullOrEmpty(elevatedMsg))
-                        {
-                            trimRes.Success = false;
-                            trimRes.Message = elevatedMsg;
-                        }
-                    }
 
-                    return trimRes;
+                        return trimRes;
                     });
 
                     ShowToast(res.Message, !res.Success);

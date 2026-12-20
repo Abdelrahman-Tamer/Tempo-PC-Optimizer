@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>13</LangVersion>
+    <!-- AllowUnsafeBlocks: Disabled for security; zero unsafe code required -->
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <AssemblyName>Tempo.ElevatedHelper</AssemblyName>
+    <Product>Tempo PC Optimizer</Product>
+    <Company>Eng. Abdelrahman Emam</Company>
+    <Authors>Eng. Abdelrahman Emam</Authors>
+    <Version>2.2.8</Version>
+    <AssemblyVersion>2.2.8.0</AssemblyVersion>
+    <FileVersion>2.2.8.0</FileVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Locked restore: packages.lock.json is committed; CI restores in locked mode -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tempo.Elevation.Core\Tempo.Elevation.Core.csproj" />
+  </ItemGroup>
+
+</Project>

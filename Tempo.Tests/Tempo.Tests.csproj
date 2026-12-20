@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Tempo.csproj" />
+    <ProjectReference Include="..\Tempo.Elevation.Core\Tempo.Elevation.Core.csproj" />
   </ItemGroup>
 
 </Project>

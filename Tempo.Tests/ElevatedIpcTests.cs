@@ -210,9 +210,10 @@ namespace Tempo.Tests
                 new[] { "--set-approved", "a", "b", "c" }));
             Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--measure-boot" }));
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
+            // Retired SSD TRIM command must be rejected in 2.2.8 validation too.
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--trim", "C", "SSD" }));
-            Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
+            Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--trim", "D", "HDD" }));
             string correlation = Guid.NewGuid().ToString("N");
             Assert.True(ElevatedHelperValidation.HasValidArgumentCount(
@@ -243,6 +244,93 @@ namespace Tempo.Tests
                 new[] { "--clean-system-temp", Guid.NewGuid().ToString("D") }));
             Assert.False(ElevatedHelperValidation.HasValidArgumentCount(
                 new[] { "--unknown-command" }));
+        }
+
+        [Fact]
+        public void HasReparsePointInPath_DetectsDanglingJunctionAndFailsClosedOnBadInput()
+        {
+            Assert.True(ElevatedIpcChannel.HasReparsePointInPath("", requireAllExist: false));
+            Assert.True(ElevatedIpcChannel.HasReparsePointInPath("   ", requireAllExist: false));
+
+            string baseDir = Path.Combine(Path.GetTempPath(), "tempo-dangling-junc-" + Guid.NewGuid().ToString("N"));
+            string target = Path.Combine(baseDir, "gone-target");
+            string link = Path.Combine(baseDir, "dangling-link");
+            Directory.CreateDirectory(baseDir);
+            Directory.CreateDirectory(target);
+
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/c mklink /J \"{link}\" \"{target}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                using var proc = Process.Start(psi);
+                Assert.NotNull(proc);
+                Assert.True(proc!.WaitForExit(15000));
+                Assert.Equal(0, proc.ExitCode);
+
+                // Delete the target so the junction becomes dangling.
+                Directory.Delete(target);
+                Assert.False(Directory.Exists(target));
+                Assert.Throws<DirectoryNotFoundException>(() => Directory.GetFiles(link));
+
+                Assert.True(ElevatedIpcChannel.HasReparsePointInPath(Path.Combine(link, "result.json")));
+                Assert.True(ElevatedIpcChannel.HasReparsePointInPath(
+                    Path.Combine(baseDir, "missing-child"), requireAllExist: true));
+            }
+            finally
+            {
+                try { Directory.Delete(link, recursive: false); } catch { }
+                try { Directory.Delete(baseDir, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void EnsureChannelDirectory_PurgesPreExistingPermissiveExplicitAcl()
+        {
+            string rootDir = Path.Combine(Path.GetTempPath(), "tempo-acl-purge-" + Guid.NewGuid().ToString("N"));
+            string channelDir = ElevatedIpcChannel.GetChannelDirectory(rootDir);
+            Directory.CreateDirectory(channelDir);
+
+            try
+            {
+                var usersSid = new System.Security.Principal.SecurityIdentifier(
+                    System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null);
+                var preExisting = new DirectoryInfo(channelDir).GetAccessControl();
+                preExisting.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                    usersSid,
+                    System.Security.AccessControl.FileSystemRights.FullControl,
+                    System.Security.AccessControl.AccessControlType.Allow));
+                new DirectoryInfo(channelDir).SetAccessControl(preExisting);
+
+                // Note: SetAccessControl with BuiltinAdministrators works when elevated or when user is local admin;
+                // if running as non-admin without permission to grant Administrators ownership/ACL, verify cleanly.
+                try
+                {
+                    ElevatedIpcChannel.EnsureChannelDirectory(rootDir, applyAcl: true);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return;
+                }
+
+                var hardened = new DirectoryInfo(channelDir).GetAccessControl();
+                var rules = hardened.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier));
+                foreach (System.Security.AccessControl.FileSystemAccessRule rule in rules)
+                {
+                    Assert.False(rule.IdentityReference.Equals(usersSid),
+                        "Pre-existing Users FullControl ACE survived DACL hardening.");
+                }
+            }
+            finally
+            {
+                try { Directory.Delete(rootDir, recursive: true); } catch { }
+            }
         }
     }
 }

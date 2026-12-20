@@ -17,6 +17,7 @@ using System.Threading.Tasks;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 using Tempo.Models;
+using Tempo.Services.Elevation;
 
 using System.Windows;
 using System.Windows.Media;
@@ -2652,6 +2653,13 @@ namespace Tempo.Services
 
         private static (bool Success, bool UserCancelled) RelaunchSelfElevated(string arguments)
         {
+            var trustVerdict = RuntimeModeDetector.EnsureElevationAllowed(App.GetOwnExePath());
+            if (!trustVerdict.Allowed)
+            {
+                Log($"RelaunchSelfElevated blocked before UAC: {trustVerdict.Reason}", "WARN");
+                return (false, false);
+            }
+
             try
             {
                 string exePath = App.GetOwnExePath();
