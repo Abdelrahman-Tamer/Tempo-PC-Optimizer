@@ -555,4 +555,9 @@
     <system:String x:Key="AppsWinGetDesc">كتالوج مختار وتحديثات وإزالة — بمعاينة الأول.</system:String>
     <system:String x:Key="AppsProcessesDesc">التطبيقات المفتوحة وتهدئتها وإنهاء آمن.</system:String>
     <system:String x:Key="AppsStartupDesc">اختار اللي بيشتغل مع بدء ويندوز.</system:String>
+    <system:String x:Key="ToolboxHubDesc">الألعاب والإقلاع والقياسات والهاردوير في مكان واحد هادئ.</system:String>
+    <system:String x:Key="ToolboxGamingDesc">قواعد الألعاب وتهدئة الخلفية وخيارات الجلسة.</system:String>
+    <system:String x:Key="ToolboxBootDesc">افحص تأثير بدء التشغيل وغيّر عناصر الإقلاع بأمان.</system:String>
+    <system:String x:Key="ToolboxBenchmarksDesc">قياسات صادقة قبل وبعد يمكنك تصديرها.</system:String>
+    <system:String x:Key="ToolboxHardwareDesc">قراءات الهاردوير الحية وتفاصيل الجهاز.</system:String>
 </ResourceDictionary>
