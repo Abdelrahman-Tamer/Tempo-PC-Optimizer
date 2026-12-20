@@ -308,7 +308,7 @@ namespace Tempo.Tests
                     // Do not Show() in CI: force measure/arrange/layout
                     // instead, which applies templates without needing an
                     // interactive desktop session.
-                    // PumpAndLayout(win); // bisect
+                    PumpAndLayout(win);
                     try
                     {
                         var sections = new[]
@@ -351,18 +351,8 @@ namespace Tempo.Tests
 
         private static void PumpAndLayout(Window win)
         {
-            // Layout the content, not the Window itself: measuring an
-            // unshown Window is not a supported CI operation.
             if (win.Content is FrameworkElement content)
-            {
-                content.Measure(new Size(480, 720));
-                content.Arrange(new Rect(0, 0, 480, 720));
                 content.UpdateLayout();
-            }
-            win.Dispatcher.Invoke(() => { },
-                DispatcherPriority.Background);
-            if (win.Content is FrameworkElement again)
-                again.UpdateLayout();
         }
 
         private static void ApplyAllTemplates(DependencyObject root)
