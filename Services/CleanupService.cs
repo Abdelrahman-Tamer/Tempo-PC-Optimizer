@@ -1666,6 +1666,109 @@ namespace Tempo.Services
 
             return summary;
         }
+
+        public (long UserTempBytes, int UserTempFiles, long WindowsUpdateBytes, int WindowsUpdateFiles, long BrowserCacheBytes, int BrowserCacheFiles, long RecycleBinBytes, long RecycleBinItems, long DevCacheBytes, int DevCacheFiles)
+            ScanCleanTargets(bool isPortableMode)
+        {
+            var (userTempBytes, userTempFiles) = ScanDirectoriesReadOnly(
+                GetUserTemporaryDirectories(), includeSensitiveSystemLocations: false);
+
+            long wuBytes = 0;
+            int wuFiles = 0;
+            if (!isPortableMode)
+            {
+                string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (!string.IsNullOrWhiteSpace(winDir))
+                {
+                    (wuBytes, wuFiles) = ScanDirectoriesReadOnly(
+                        new[] { Path.Combine(winDir, "SoftwareDistribution", "Download") },
+                        includeSensitiveSystemLocations: true);
+                }
+            }
+
+            var (browserBytes, browserFiles) = ScanDirectoriesReadOnly(
+                GetBrowserCacheDirectories(), includeSensitiveSystemLocations: false);
+
+            long rbBytes = 0;
+            long rbItems = 0;
+            try
+            {
+                var rb = QueryRecycleBin();
+                rbBytes = rb.TotalSizeBytes;
+                rbItems = rb.ItemCount;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Log($"[Warning] Failed to scan Recycle Bin: {ex.Message}");
+            }
+
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var devDirs = new[]
+            {
+                Path.Combine(localApp, "npm-cache"),
+                Path.Combine(localApp, @"pip\cache"),
+                Path.Combine(localApp, @"NuGet\v3-cache")
+            };
+            var (devBytes, devFiles) = ScanDirectoriesReadOnly(devDirs, includeSensitiveSystemLocations: false);
+
+            return (userTempBytes, userTempFiles, wuBytes, wuFiles, browserBytes, browserFiles, rbBytes, rbItems, devBytes, devFiles);
+        }
+
+        public CleanupResult CleanUserTempOnly()
+        {
+            long totalFreedBytes = 0;
+            int deletedFiles = 0;
+            int skippedFiles = 0;
+            var userDirs = GetUserTemporaryDirectories();
+            int directoriesScanned = userDirs.Count(Directory.Exists);
+            CleanDirectoriesInternal(userDirs, ref totalFreedBytes, ref deletedFiles, ref skippedFiles, includeSensitiveSystemLocations: false);
+
+            bool isAr = LocalizationManager.CurrentLanguage == "ar";
+            return CleanupResult.FromOperations(
+                "Temporary Files",
+                directoriesScanned,
+                totalFreedBytes,
+                deletedFiles,
+                skippedFiles,
+                isAr
+                    ? $"تم تنظيف {deletedFiles} ملف مؤقت (\u200E{Math.Round(totalFreedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E)"
+                    : $"Cleaned {deletedFiles} temp files (\u200E{Math.Round(totalFreedBytes / (1024.0 * 1024.0), 2):F1} MB\u200E)");
+        }
+
+        private static (long Bytes, int Files) ScanDirectoriesReadOnly(
+            IEnumerable<string> directories,
+            bool includeSensitiveSystemLocations)
+        {
+            long totalBytes = 0;
+            int totalFiles = 0;
+
+            foreach (var dir in directories)
+            {
+                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
+                if (HasReparseAncestor(dir)) continue;
+                var di = new DirectoryInfo(dir);
+                try
+                {
+                    foreach (var fi in SafeEnumerateFiles(di, apply24HourCutoff: true))
+                    {
+                        try
+                        {
+                            if (!IsSafePath(fi.FullName, includeSensitiveSystemLocations)) continue;
+                            totalBytes += fi.Length;
+                            totalFiles++;
+                        }
+                        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or PathTooLongException or IOException or UnauthorizedAccessException or SecurityException)
+                        {
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is DirectoryNotFoundException or PathTooLongException or IOException or UnauthorizedAccessException or SecurityException)
+                {
+                }
+            }
+
+            return (totalBytes, totalFiles);
+        }
     }
 
     public class CleanupScanSummary

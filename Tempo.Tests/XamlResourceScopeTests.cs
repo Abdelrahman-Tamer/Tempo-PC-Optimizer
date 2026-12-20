@@ -180,6 +180,7 @@ namespace Tempo.Tests
                         Assert.Equal(640.0, win.MinHeight);
 
                         string[] sections = { "Home", "Clean", "Tune", "Apps", "Hardware", "Settings", "Feedback" };
+                        string[] cleanTabs = { "Cleaner", "Boot" };
                         string[] tuneTabs = { "Privacy", "Services", "Profiles", "Debloat", "History" };
                         string[] themes = { "dark", "light" };
                         string[] langs = { "en", "ar" };
@@ -195,7 +196,16 @@ namespace Tempo.Tests
                                 foreach (string section in sections)
                                 {
                                     win.SelectTab(section);
-                                    if (section == "Tune")
+                                    if (section == "Clean")
+                                    {
+                                        foreach (string sub in cleanTabs)
+                                        {
+                                            win.SelectCleanSubTab(sub);
+                                            PumpAndLayout(win);
+                                            Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                        }
+                                    }
+                                    else if (section == "Tune")
                                     {
                                         foreach (string sub in tuneTabs)
                                         {
@@ -213,14 +223,35 @@ namespace Tempo.Tests
                             }
                         }
 
-                        // Verify minimum compact responsive footprint (480x640) has zero horizontal scrollbar
+                        // Verify minimum compact responsive footprint (480x640) has zero horizontal scrollbar across Clean subviews too
                         win.Width = 480.0;
                         win.Height = 640.0;
-                        foreach (string section in sections)
+                        foreach (string theme in themes)
                         {
-                            win.SelectTab(section);
-                            PumpAndLayout(win);
-                            Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                            win.ApplyTheme(theme);
+                            foreach (string lang in langs)
+                            {
+                                LocalizationManager.SetLanguage(lang);
+                                win.ApplyLanguageUi(lang);
+                                foreach (string section in sections)
+                                {
+                                    win.SelectTab(section);
+                                    if (section == "Clean")
+                                    {
+                                        foreach (string sub in cleanTabs)
+                                        {
+                                            win.SelectCleanSubTab(sub);
+                                            PumpAndLayout(win);
+                                            Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                        }
+                                    }
+                                    else
+                                    {
+                                        PumpAndLayout(win);
+                                        Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                    }
+                                }
+                            }
                         }
 
                         ApplyAllTemplates(win);

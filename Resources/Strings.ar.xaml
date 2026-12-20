@@ -295,4 +295,27 @@
     <system:String x:Key="HomeSmartCareCompletedFormat">تم التسريع: تحرير {0} رام و {1} مؤقت</system:String>
     <system:String x:Key="HomeSmartCareCancelledToast">تم إلغاء المعاينة — لم يتم إجراء أي تغييرات.</system:String>
     <system:String x:Key="HomeQuickActionsCount4">4</system:String>
+
+    <!-- Clean Page & Boot/Startup v3 (T6) -->
+    <system:String x:Key="CleanSubCleaner">المنظف الذكي</system:String>
+    <system:String x:Key="CleanSubBoot">الإقلاع وبدء التشغيل</system:String>
+    <system:String x:Key="CleanRestoreGuardTitle">حماية نقطة الاستعادة</system:String>
+    <system:String x:Key="CleanRestoreGuardDesc">إنشاء نقطة استعادة تلقائية قبل تعديل إعدادات النظام.</system:String>
+    <system:String x:Key="CleanCreateRpBtn">إنشاء</system:String>
+    <system:String x:Key="CleanSmartCleanerTitle">المنظف الذكي</system:String>
+    <system:String x:Key="CleanPortableNotice">الوضع المحمول: تم تعطيل كاش النظام وتحديثات ويندوز وDISM ونقطة الاستعادة وقياس الإقلاع وتعديلات النظام/المهام بدون UAC.</system:String>
+    <system:String x:Key="CleanDisabledPortable">معطّل في الوضع المحمول (يتطلب مسؤول)</system:String>
+    <system:String x:Key="CleanWuTitle">كاش تحديثات ويندوز</system:String>
+    <system:String x:Key="CleanWuDefaultDesc">حزم SoftwareDistribution القديمة</system:String>
+    <system:String x:Key="CleanBadgeSafeAdmin">آمن • مسؤول</system:String>
+    <system:String x:Key="CleanDismTitle">تنظيف مكونات DISM</system:String>
+    <system:String x:Key="CleanBadgeConfirmAdmin">تأكيد • مسؤول</system:String>
+    <system:String x:Key="CleanDismAnalyzeFirst">اضغط تحليل أولاً لفحص مكونات WinSxS بأمان</system:String>
+    <system:String x:Key="CleanDismAnalyzeBtn">تحليل</system:String>
+    <system:String x:Key="CleanDismCleanBtn">تنظيف</system:String>
+    <system:String x:Key="CleanStartupToggleTitle">تبديل عنصر بدء التشغيل</system:String>
+    <system:String x:Key="CleanRestoreAllStartupBtn">استعادة الكل</system:String>
+    <system:String x:Key="CleanUndoLastStartupBtn">تراجع عن الأخير</system:String>
+    <system:String x:Key="SettingsBootManagerDesc">فحص زمن BIOS والإقلاع ومصادر بدء التشغيل وسجل الاستعادة</system:String>
+    <system:String x:Key="SettingsOpenBootManagerBtn">المدير ←</system:String>
 </ResourceDictionary>

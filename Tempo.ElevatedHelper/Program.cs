@@ -22,7 +22,11 @@ internal static class Program
         if (!ElevatedIpcChannel.TryParseCorrelationId(args[1], out Guid planId))
             return 12;
 
-        return BatchElevatedRunner.Run(planId, args[2]);
+        var restorePointService = new Win32RestorePointService();
+        var options = new BatchRunnerOptions(
+            Handlers: ProductionBatchHandlers.CreateRegistry(restorePointService),
+            RestorePoints: restorePointService);
+        return BatchElevatedRunner.Run(planId, args[2], options);
     }
 
     private static bool IsAdministrator()

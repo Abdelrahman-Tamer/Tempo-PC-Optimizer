@@ -14,6 +14,7 @@ using System.Security.Principal;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 using Tempo.Models;
@@ -137,6 +138,28 @@ namespace Tempo.Services
         public Visibility FallbackIconVisibility => IconSource == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    public enum StartupEntrySource
+    {
+        RegistryHkcu,
+        RegistryHklm,
+        StartupFolderUser,
+        StartupFolderCommon,
+        ScheduledTask
+    }
+
+    public sealed record StartupFolderEntrySnapshot(
+        bool IsCommonAllUsers,
+        string FileName,
+        string FullPath,
+        byte[]? ApprovedBytes,
+        bool TargetExists);
+
+    public sealed record ScheduledTaskStartupSnapshot(
+        string TaskPath,
+        string DisplayName,
+        string Command,
+        bool IsEnabled);
+
     /// <summary>
     /// Raw startup entry as read from one Run key, before display state is
     /// derived. This is the fake-registry seam for tests (P1 #15): entry
@@ -165,14 +188,30 @@ namespace Tempo.Services
         // Original 12-byte StartupApproved value, preserved across a
         // toggle instead of being zeroed (P1 #15).
         public byte[]? OriginalApprovedBytes { get; set; }
+        public StartupEntrySource Source { get; set; } = StartupEntrySource.RegistryHkcu;
+        public string TaskPath { get; set; } = "";
+        public string TargetId { get; set; } = "";
+        public bool IsLockedProtected { get; set; } = false;
+        public bool CanToggle => !IsSystemManaged && !IsLockedProtected;
+        public string AllowlistActionId => Source switch
+        {
+            StartupEntrySource.StartupFolderUser or StartupEntrySource.StartupFolderCommon
+                => BatchActionAllowlist.BootStartupFolderActionId,
+            StartupEntrySource.ScheduledTask
+                => BatchActionAllowlist.BootScheduledTaskActionId,
+            _ => BatchActionAllowlist.BootRunApprovedActionId
+        };
         public StartupImpactLevel Impact { get; set; } = StartupImpactLevel.Low;
         public ImageSource? IconSource { get; set; }
         public Visibility HasIconVisibility => IconSource != null ? Visibility.Visible : Visibility.Collapsed;
         public Visibility FallbackIconVisibility => IconSource == null ? Visibility.Visible : Visibility.Collapsed;
         public string Monogram => !string.IsNullOrEmpty(Name) ? Name.Substring(0, 1).ToUpperInvariant() : "A";
         public bool IsUserScope =>
-            Hive == Microsoft.Win32.RegistryHive.CurrentUser
-            || (Hive == default && Location.Contains("HKCU", StringComparison.OrdinalIgnoreCase));
+            Source == StartupEntrySource.StartupFolderUser
+            || (Source != StartupEntrySource.StartupFolderCommon
+                && Source != StartupEntrySource.ScheduledTask
+                && (Hive == Microsoft.Win32.RegistryHive.CurrentUser
+                    || (Hive == default && Location.Contains("HKCU", StringComparison.OrdinalIgnoreCase))));
 
         public bool IsSystemManaged { get; set; } = false;
         public long? MeasuredCpuMs { get; set; }
@@ -247,17 +286,23 @@ namespace Tempo.Services
                 _ => new SolidColorBrush(Color.FromRgb(16, 185, 129))
             };
 
-        public string ActionText => IsSystemManaged
+        public string ActionText => (IsSystemManaged || IsLockedProtected)
             ? (LocalizationManager.CurrentLanguage == "ar" ? "محمي" : "Protected")
             : (IsEnabled 
                 ? (LocalizationManager.CurrentLanguage == "ar" ? "تعطيل" : "Disable") 
                 : (LocalizationManager.CurrentLanguage == "ar" ? "تفعيل" : "Enable"));
 
-        public string LocationFriendly => Location switch
+        public string LocationFriendly => Source switch
         {
-            "HKCU" => (LocalizationManager.CurrentLanguage == "ar" ? "المستخدم (HKCU)" : "User (HKCU)"),
-            "HKLM-32" => (LocalizationManager.CurrentLanguage == "ar" ? "النظام (HKLM 32-bit)" : "System (HKLM 32-bit)"),
-            _ => (LocalizationManager.CurrentLanguage == "ar" ? "النظام (HKLM 64-bit)" : "System (HKLM 64-bit)")
+            StartupEntrySource.StartupFolderUser => (LocalizationManager.CurrentLanguage == "ar" ? "مجلد البدء (المستخدم)" : "Startup Folder (User)"),
+            StartupEntrySource.StartupFolderCommon => (LocalizationManager.CurrentLanguage == "ar" ? "مجلد البدء (النظام)" : "Startup Folder (System)"),
+            StartupEntrySource.ScheduledTask => (LocalizationManager.CurrentLanguage == "ar" ? "مهمة مجدولة" : "Scheduled Task"),
+            _ => Location switch
+            {
+                "HKCU" => (LocalizationManager.CurrentLanguage == "ar" ? "السجل (HKCU)" : "Registry (HKCU)"),
+                "HKLM-32" => (LocalizationManager.CurrentLanguage == "ar" ? "السجل (HKLM 32-bit)" : "Registry (HKLM 32-bit)"),
+                _ => (LocalizationManager.CurrentLanguage == "ar" ? "السجل (HKLM 64-bit)" : "Registry (HKLM 64-bit)")
+            }
         };
 
         public string CleanExecutablePath
@@ -2407,11 +2452,18 @@ namespace Tempo.Services
                     Location = snap.Hive == RegistryHive.CurrentUser
                         ? "HKCU"
                         : (snap.View == RegistryView.Registry32 ? "HKLM-32" : "HKLM-64"),
+                    Source = snap.Hive == RegistryHive.CurrentUser
+                        ? StartupEntrySource.RegistryHkcu
+                        : StartupEntrySource.RegistryHklm,
                     Hive = snap.Hive,
                     View = snap.View,
+                    TargetId = (snap.Hive == RegistryHive.CurrentUser ? "boot|run|user|" : "boot|run|system|")
+                        + (snap.View == RegistryView.Registry32 ? "32|" : "64|")
+                        + Uri.EscapeDataString(snap.Name),
                     IsEnabled = isEnabled,
                     IsMissing = isMissing,
                     IsSystemManaged = isSystemManaged,
+                    IsLockedProtected = isSystemManaged || !HardcodedRedList.ValidateTarget(RedListTargetKind.Startup, snap.Name, snap.Command).IsAllowed,
                     OriginalApprovedBytes = approved == null ? null : (byte[])approved.Clone(),
                     Impact = isEnabled
                         ? ClassifyImpact(snap.Name, snap.Command)
@@ -2419,6 +2471,267 @@ namespace Tempo.Services
                 });
             }
             return apps;
+        }
+
+        public static List<StartupAppItem> BuildAllStartupEntries(
+            IEnumerable<StartupEntrySnapshot> registrySnapshots,
+            IEnumerable<StartupFolderEntrySnapshot> folderSnapshots,
+            IEnumerable<ScheduledTaskStartupSnapshot> scheduledTaskSnapshots)
+        {
+            var list = BuildStartupEntries(registrySnapshots);
+            var seenFolder = new HashSet<(bool, string)>();
+            foreach (var folder in folderSnapshots)
+            {
+                if (string.IsNullOrWhiteSpace(folder.FileName))
+                    continue;
+                if (!seenFolder.Add((folder.IsCommonAllUsers, folder.FileName.ToUpperInvariant())))
+                    continue;
+
+                byte[]? approved = folder.ApprovedBytes;
+                bool isEnabled = approved == null || approved.Length == 0 || (approved[0] % 2 == 0);
+                bool isSystemManaged = approved != null && approved.Length > 0 && approved[0] == 0x06;
+                string targetId = (folder.IsCommonAllUsers ? "boot|folder|system|" : "boot|folder|user|")
+                    + Uri.EscapeDataString(folder.FileName);
+                bool redBlocked = !HardcodedRedList.ValidateTarget(RedListTargetKind.Startup, targetId, folder.FileName).IsAllowed
+                    || !HardcodedRedList.ValidateTarget(RedListTargetKind.Startup, folder.FileName).IsAllowed;
+
+                list.Add(new StartupAppItem
+                {
+                    Name = folder.FileName,
+                    Command = folder.FullPath,
+                    Location = folder.IsCommonAllUsers ? "Folder-System" : "Folder-User",
+                    Source = folder.IsCommonAllUsers ? StartupEntrySource.StartupFolderCommon : StartupEntrySource.StartupFolderUser,
+                    Hive = folder.IsCommonAllUsers ? RegistryHive.LocalMachine : RegistryHive.CurrentUser,
+                    View = RegistryView.Registry64,
+                    TargetId = targetId,
+                    IsEnabled = isEnabled,
+                    IsMissing = !folder.TargetExists,
+                    IsSystemManaged = isSystemManaged,
+                    IsLockedProtected = isSystemManaged || redBlocked,
+                    OriginalApprovedBytes = approved == null ? null : (byte[])approved.Clone(),
+                    Impact = isEnabled ? ClassifyImpact(folder.FileName, folder.FullPath) : StartupImpactLevel.Disabled
+                });
+            }
+
+            var seenTasks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var task in scheduledTaskSnapshots)
+            {
+                if (string.IsNullOrWhiteSpace(task.TaskPath) || !seenTasks.Add(task.TaskPath))
+                    continue;
+
+                string targetId = "boot|task|system|" + Uri.EscapeDataString(task.TaskPath);
+                bool redBlocked = !HardcodedRedList.ValidateTarget(RedListTargetKind.Startup, task.TaskPath, task.DisplayName).IsAllowed
+                    || task.TaskPath.Equals(@"\Microsoft", StringComparison.OrdinalIgnoreCase)
+                    || task.TaskPath.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase);
+
+                list.Add(new StartupAppItem
+                {
+                    Name = string.IsNullOrWhiteSpace(task.DisplayName) ? Path.GetFileName(task.TaskPath) : task.DisplayName,
+                    Command = string.IsNullOrWhiteSpace(task.Command) ? task.TaskPath : task.Command,
+                    Location = "Task",
+                    Source = StartupEntrySource.ScheduledTask,
+                    Hive = RegistryHive.LocalMachine,
+                    View = RegistryView.Registry64,
+                    TaskPath = task.TaskPath,
+                    TargetId = targetId,
+                    IsEnabled = task.IsEnabled,
+                    IsSystemManaged = redBlocked,
+                    IsLockedProtected = redBlocked,
+                    Impact = task.IsEnabled ? ClassifyImpact(task.DisplayName, task.Command) : StartupImpactLevel.Disabled
+                });
+            }
+
+            return list;
+        }
+
+        public List<StartupAppItem> GetAllStartupEntries()
+        {
+            var regApps = GetStartupApps();
+            var folderSnapshots = ReadStartupFolderSnapshots();
+            var taskSnapshots = ReadStartupScheduledTaskSnapshots();
+            var extra = BuildAllStartupEntries(Array.Empty<StartupEntrySnapshot>(), folderSnapshots, taskSnapshots);
+            foreach (var app in extra)
+            {
+                if (app.Source != StartupEntrySource.ScheduledTask)
+                    app.IconSource = ExtractIconFromCommand(app.Command);
+            }
+            regApps.AddRange(extra);
+            return regApps;
+        }
+
+        private static List<StartupFolderEntrySnapshot> ReadStartupFolderSnapshots()
+        {
+            var list = new List<StartupFolderEntrySnapshot>();
+            ReadFolder(Environment.GetFolderPath(Environment.SpecialFolder.Startup), isCommon: false);
+            ReadFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), isCommon: true);
+            return list;
+
+            void ReadFolder(string folderPath, bool isCommon)
+            {
+                if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+                    return;
+                if (ElevatedIpcChannel.HasReparsePointInPath(folderPath))
+                    return;
+
+                try
+                {
+                    foreach (string file in Directory.EnumerateFiles(folderPath))
+                    {
+                        string fileName = Path.GetFileName(file);
+                        if (string.IsNullOrWhiteSpace(fileName)
+                            || fileName.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        byte[]? approved = ReadApprovedFolderBytes(fileName, isCommon);
+                        list.Add(new StartupFolderEntrySnapshot(isCommon, fileName, file, approved, File.Exists(file)));
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+                {
+                    Log($"ReadStartupFolderSnapshots failed for {folderPath}: {ex.Message}", "DEBUG");
+                }
+            }
+        }
+
+        private static byte[]? ReadApprovedFolderBytes(string fileName, bool isCommon)
+        {
+            const string approvedFolderSubKey =
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(
+                    isCommon ? RegistryHive.LocalMachine : RegistryHive.CurrentUser,
+                    RegistryView.Registry64);
+                using var key = baseKey.OpenSubKey(approvedFolderSubKey, false);
+                if (key?.GetValue(fileName) is byte[] bytes && bytes.Length > 0)
+                    return bytes;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                Log($"ReadApprovedFolderBytes failed for {fileName}: {ex.Message}", "DEBUG");
+            }
+            return null;
+        }
+
+        private static List<ScheduledTaskStartupSnapshot> ReadStartupScheduledTaskSnapshots()
+        {
+            var list = new List<ScheduledTaskStartupSnapshot>();
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (string.IsNullOrWhiteSpace(winDir))
+                return list;
+
+            string tasksRoot = Path.Combine(winDir, "System32", "Tasks");
+            if (!Directory.Exists(tasksRoot))
+                return list;
+
+            try
+            {
+                var enumOptions = new System.IO.EnumerationOptions
+                {
+                    IgnoreInaccessible = true,
+                    RecurseSubdirectories = false,
+                    AttributesToSkip = FileAttributes.ReparsePoint
+                };
+                var dirStack = new Stack<string>();
+                dirStack.Push(tasksRoot);
+
+                while (dirStack.Count > 0)
+                {
+                    string currentDir = dirStack.Pop();
+                    foreach (string subDir in Directory.EnumerateDirectories(currentDir, "*", enumOptions))
+                    {
+                        string relDir = Path.GetRelativePath(tasksRoot, subDir).Replace('/', '\\');
+                        if (relDir.Equals("Microsoft", StringComparison.OrdinalIgnoreCase)
+                            || relDir.StartsWith(@"Microsoft\", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                        dirStack.Push(subDir);
+                    }
+
+                    foreach (string file in Directory.EnumerateFiles(currentDir, "*", enumOptions))
+                    {
+                        string relative = Path.GetRelativePath(tasksRoot, file);
+                        string taskPath = "\\" + relative.Replace('/', '\\');
+                        if (taskPath.Equals(@"\Microsoft", StringComparison.OrdinalIgnoreCase)
+                            || taskPath.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
+                            var doc = XDocument.Load(file);
+                            bool hasLogonOrBoot = doc.Descendants().Any(e =>
+                                e.Name.LocalName == "LogonTrigger" || e.Name.LocalName == "BootTrigger");
+                            if (!hasLogonOrBoot)
+                                continue;
+
+                            var enabledEl = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "Enabled");
+                            bool isEnabled = enabledEl == null
+                                || !string.Equals(enabledEl.Value.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+
+                            string command = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "Command")?.Value?.Trim() ?? taskPath;
+                            string displayName = Path.GetFileName(taskPath);
+                            list.Add(new ScheduledTaskStartupSnapshot(taskPath, displayName, command, isEnabled));
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or System.Xml.XmlException)
+                        {
+                            // Skip unreadable or non-XML task definitions.
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                Log($"ReadStartupScheduledTaskSnapshots failed: {ex.Message}", "DEBUG");
+            }
+
+            return list;
+        }
+
+        public static bool SetHkcuStartupApproved(string subKeyPath, string entryName, byte[]? approvedBytes, out string? error)
+        {
+            error = null;
+            try
+            {
+                using var hkcu64 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+                using (var readKey = hkcu64.OpenSubKey(subKeyPath, false))
+                {
+                    if (readKey?.GetValue(entryName) is byte[] current && current.Length > 0 && current[0] == 0x06)
+                    {
+                        error = "System-managed startup entry cannot be modified.";
+                        return false;
+                    }
+                }
+
+                if (approvedBytes == null)
+                {
+                    using var delKey = hkcu64.OpenSubKey(subKeyPath, true);
+                    delKey?.DeleteValue(entryName, throwOnMissingValue: false);
+                    return true;
+                }
+
+                if (approvedBytes.Length != 12 || (approvedBytes[0] != 0x02 && approvedBytes[0] != 0x03))
+                {
+                    error = "Invalid StartupApproved marker.";
+                    return false;
+                }
+
+                using var key = hkcu64.CreateSubKey(subKeyPath, true);
+                if (key == null)
+                {
+                    error = "Failed to open HKCU StartupApproved registry key.";
+                    return false;
+                }
+                key.SetValue(entryName, approvedBytes, RegistryValueKind.Binary);
+                return true;
+            }
+            catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
+            {
+                error = ex.Message;
+                return false;
+            }
         }
 
         /// <summary>

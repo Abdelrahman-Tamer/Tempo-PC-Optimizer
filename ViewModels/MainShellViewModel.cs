@@ -14,6 +14,7 @@ namespace Tempo.ViewModels
     public sealed class MainShellViewModel : INotifyPropertyChanged
     {
         private string _currentSection = "Home";
+        private string _activeCleanSubTab = "Cleaner";
         private string _activeTuneSubTab = "Privacy";
         private string _currentTheme = "dark";
         private string _currentLanguage = "en";
@@ -29,6 +30,12 @@ namespace Tempo.ViewModels
         {
             get => _currentSection;
             private set => SetField(ref _currentSection, value);
+        }
+
+        public string ActiveCleanSubTab
+        {
+            get => _activeCleanSubTab;
+            private set => SetField(ref _activeCleanSubTab, value);
         }
 
         public string ActiveTuneSubTab
@@ -111,6 +118,13 @@ namespace Tempo.ViewModels
         public void SelectSection(string? sectionName)
         {
             CurrentSection = NormalizeSection(sectionName);
+        }
+
+        public void SelectCleanSubTab(string? subTab)
+        {
+            ActiveCleanSubTab = string.Equals(subTab, "Boot", StringComparison.OrdinalIgnoreCase)
+                ? "Boot"
+                : "Cleaner";
         }
 
         public void SelectTuneSubTab(string? subTab)
