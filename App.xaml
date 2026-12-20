@@ -3,7 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <FontFamily x:Key="AppFont">Segoe UI Variable Display, IBM Plex Sans, Segoe UI, sans-serif</FontFamily>
-        <FontFamily x:Key="MonoFont">JetBrains Mono, Consolas, Courier New, monospace</FontFamily>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Resources/Themes/Dark.xaml"/>
+                <ResourceDictionary Source="Resources/Strings.en.xaml"/>
+                <ResourceDictionary Source="Resources/Controls.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <FontFamily x:Key="AppFont">Segoe UI Variable Display, IBM Plex Sans, Segoe UI, sans-serif</FontFamily>
+            <FontFamily x:Key="MonoFont">JetBrains Mono, Consolas, Courier New, monospace</FontFamily>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

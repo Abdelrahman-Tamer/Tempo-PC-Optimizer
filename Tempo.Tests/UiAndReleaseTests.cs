@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Tempo;
@@ -16,21 +17,48 @@ namespace Tempo.Tests
     [Collection("LocalizationState")]
     public class UiAndReleaseTests
     {
+        private sealed class CultureAndLanguageScope : IDisposable
+        {
+            private readonly string _previousLanguage;
+            private readonly CultureInfo _previousCulture;
+            private readonly CultureInfo _previousUiCulture;
+
+            public CultureAndLanguageScope(string lang, string cultureName)
+            {
+                _previousLanguage = LocalizationManager.CurrentLanguage;
+                _previousCulture = CultureInfo.CurrentCulture;
+                _previousUiCulture = CultureInfo.CurrentUICulture;
+
+                var culture = CultureInfo.GetCultureInfo(cultureName);
+                CultureInfo.CurrentCulture = culture;
+                CultureInfo.CurrentUICulture = culture;
+                LocalizationManager.Initialize(lang);
+            }
+
+            public void Dispose()
+            {
+                CultureInfo.CurrentCulture = _previousCulture;
+                CultureInfo.CurrentUICulture = _previousUiCulture;
+                LocalizationManager.Initialize(_previousLanguage);
+            }
+        }
+
         [Theory]
         [InlineData(null)]
         [InlineData("")]
         [InlineData("   \t\r\n  ")]
         public void FormatReleaseHighlights_ReturnsHonestFallbackOnEmptyInput(string? input)
         {
+            using var _ = new CultureAndLanguageScope("en", "en-US");
             string formatted = MainWindow.FormatReleaseHighlights(input);
             Assert.False(string.IsNullOrWhiteSpace(formatted));
-            Assert.True(formatted.Contains("No release notes provided", StringComparison.OrdinalIgnoreCase) ||
-                        formatted.Contains("لا توجد ملاحظات إصدار", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains("No release notes provided", formatted, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
         public void FormatReleaseHighlights_ExtractsMarkdownBullets()
         {
+            using var _ = new CultureAndLanguageScope("en", "en-US");
             string markdown = @"
 ### What's New in v2.2.5
 - High-contrast text update for WCAG 2.2 AA
@@ -63,6 +91,7 @@ https://example.com/download
         [Fact]
         public void FormatReleaseHighlights_EnforcesCapAndDenylistRephrasing()
         {
+            using var _ = new CultureAndLanguageScope("en", "en-US");
             string markdown = @"
 ### What's New
 - Added new setting option
@@ -98,6 +127,7 @@ https://example.com/download
         [Fact]
         public void FormatReleaseHighlights_HandlesRealReleaseBodyV225()
         {
+            using var _ = new CultureAndLanguageScope("en", "en-US");
             string bodyPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "dist", "RELEASE-BODY-v2.2.5.md"));
             if (File.Exists(bodyPath))
             {
@@ -133,6 +163,7 @@ https://example.com/download
         [Fact]
         public void FormatReleaseHighlights_HandlesRealReleaseBodyV226()
         {
+            using var _ = new CultureAndLanguageScope("en", "en-US");
             string bodyPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "dist", "RELEASE-BODY-v2.2.6.md"));
             if (File.Exists(bodyPath))
             {
@@ -156,6 +187,7 @@ https://example.com/download
         [Fact]
         public void FormatReleaseHighlights_HandlesRealReleaseBodyV227()
         {
+            using var _ = new CultureAndLanguageScope("en", "en-US");
             string bodyPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "dist", "RELEASE-BODY-v2.2.8.md"));
             if (File.Exists(bodyPath))
             {
@@ -179,12 +211,30 @@ https://example.com/download
         [Fact]
         public void FormatReleaseHighlights_ExtractsSnippetWhenNoBulletsPresent()
         {
+            using var _ = new CultureAndLanguageScope("en", "en-US");
             string headersAndUrlsOnly = "# Release v2.2.5\n## Security Updates\nhttps://github.com/repo/releases";
             string formatted = MainWindow.FormatReleaseHighlights(headersAndUrlsOnly);
 
-            Assert.True(formatted.Contains("No release notes provided", StringComparison.OrdinalIgnoreCase) ||
-                        formatted.Contains("لا توجد ملاحظات إصدار", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains("No release notes provided", formatted, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("# Release v2.2.5", formatted);
+        }
+
+        [Fact]
+        public void FormatReleaseHighlights_FormatsArabicHeadingsAndTailUnderArabicCulture()
+        {
+            using var _ = new CultureAndLanguageScope("ar", "ar-SA");
+            string markdown = @"
+### What's New
+- Added new dashboard toggle
+- Improved startup speed
+- Fixed tray crash on close
+";
+            string formatted = MainWindow.FormatReleaseHighlights(markdown);
+
+            Assert.Contains("التغييرات:", formatted);
+            Assert.Contains("التحسينات:", formatted);
+            Assert.Contains("الإصلاحات:", formatted);
+            Assert.Contains("التفاصيل الكاملة على GitHub", formatted);
         }
 
         [Fact]

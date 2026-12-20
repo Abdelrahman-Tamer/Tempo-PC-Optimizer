@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using System.Xml.Linq;
+using Tempo.Services;
+using Xunit;
+
+namespace Tempo.Tests
+{
+    // LocalizationManager and WPF Application.Current are process-wide shared state;
+    // share the non-parallel LocalizationState collection so STA UI tests never race.
+    [Collection("LocalizationState")]
+    public class XamlResourceScopeTests
+    {
+        private static string RepoRoot() => Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory, "..", "..", "..", ".."));
+
+        private static IEnumerable<string> EnumerateProjectXamlFiles(string root)
+        {
+            yield return Path.Combine(root, "App.xaml");
+            yield return Path.Combine(root, "MainWindow.xaml");
+
+            string resourcesDir = Path.Combine(root, "Resources");
+            if (Directory.Exists(resourcesDir))
+            {
+                foreach (string f in Directory.GetFiles(resourcesDir, "*.xaml", SearchOption.AllDirectories))
+                    yield return f;
+            }
+
+            string viewsDir = Path.Combine(root, "Views");
+            if (Directory.Exists(viewsDir))
+            {
+                foreach (string f in Directory.GetFiles(viewsDir, "*.xaml", SearchOption.AllDirectories))
+                    yield return f;
+            }
+        }
+
+        private static HashSet<string> CollectKeys(string xaml) => new(
+            Regex.Matches(xaml, @"x:Key=""([^""]+)""")
+                .Select(m => m.Groups[1].Value));
+
+        private static string NormalizeTypeName(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            string trimmed = raw.Trim();
+            if (trimmed.StartsWith("{x:Type ", StringComparison.Ordinal) && trimmed.EndsWith("}", StringComparison.Ordinal))
+            {
+                trimmed = trimmed.Substring(8, trimmed.Length - 9).Trim();
+            }
+            int colon = trimmed.IndexOf(':');
+            return colon >= 0 ? trimmed.Substring(colon + 1) : trimmed;
+        }
+
+        [Fact]
+        public void AllXaml_StyleUsagesMatchTargetType()
+        {
+            string root = RepoRoot();
+            string appXaml = File.ReadAllText(Path.Combine(root, "App.xaml"));
+            var appKeys = CollectKeys(appXaml);
+            var styleTargets = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            void IndexStyles(string filePath)
+            {
+                var doc = XDocument.Load(filePath);
+                XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+                foreach (var styleEl in doc.Descendants().Where(e => e.Name.LocalName == "Style"))
+                {
+                    string? key = styleEl.Attribute(xNs + "Key")?.Value;
+                    string? targetType = NormalizeTypeName(styleEl.Attribute("TargetType")?.Value);
+                    if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(targetType))
+                    {
+                        styleTargets[key] = targetType;
+                    }
+                }
+            }
+
+            IndexStyles(Path.Combine(root, "App.xaml"));
+            foreach (Match m in Regex.Matches(appXaml, @"ResourceDictionary\s+Source=""([^""]+)"""))
+            {
+                string dictPath = Path.Combine(root, m.Groups[1].Value.Replace('/', Path.DirectorySeparatorChar));
+                Assert.True(File.Exists(dictPath), $"App merged dictionary missing: {m.Groups[1].Value}");
+                appKeys.UnionWith(CollectKeys(File.ReadAllText(dictPath)));
+                IndexStyles(dictPath);
+            }
+
+            // Include Light.xaml so theme keys are checked too
+            string lightPath = Path.Combine(root, "Resources", "Themes", "Light.xaml");
+            Assert.True(File.Exists(lightPath), "Light.xaml must exist");
+            string arPath = Path.Combine(root, "Resources", "Strings.ar.xaml");
+            Assert.True(File.Exists(arPath), "Strings.ar.xaml must exist");
+
+            foreach (string xamlFile in EnumerateProjectXamlFiles(root))
+            {
+                string rel = Path.GetRelativePath(root, xamlFile);
+                string text = File.ReadAllText(xamlFile);
+                var localKeys = CollectKeys(text);
+                IndexStyles(xamlFile);
+
+                foreach (Match m in Regex.Matches(text, @"\{StaticResource\s+([^}]+)\}"))
+                {
+                    string key = m.Groups[1].Value.Trim();
+                    Assert.True(localKeys.Contains(key) || appKeys.Contains(key),
+                        $"{rel} uses StaticResource '{key}' which is missing from local and App resources");
+                }
+
+                var doc = XDocument.Load(xamlFile);
+                XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+                // 1. Validate Style="{StaticResource ...}" matches element type
+                foreach (var el in doc.Descendants())
+                {
+                    var styleAttr = el.Attribute("Style");
+                    if (styleAttr == null) continue;
+                    var match = Regex.Match(styleAttr.Value, @"^\{StaticResource\s+([^}]+)\}$");
+                    if (!match.Success) continue;
+
+                    string styleKey = match.Groups[1].Value.Trim();
+                    Assert.True(styleTargets.TryGetValue(styleKey, out string? targetType),
+                        $"{rel}: Style '{{StaticResource {styleKey}}}' not found or missing TargetType");
+
+                    string elementType = el.Name.LocalName;
+                    bool compatible = string.Equals(elementType, targetType, StringComparison.Ordinal)
+                        || string.Equals(targetType, "FrameworkElement", StringComparison.Ordinal)
+                        || string.Equals(targetType, "Control", StringComparison.Ordinal);
+                    Assert.True(compatible,
+                        $"{rel}: Element <{elementType}> uses Style '{styleKey}' targeting '{targetType}'");
+                }
+
+                // 2. Validate Style BasedOn="{StaticResource ...}" TargetType compatibility
+                foreach (var styleEl in doc.Descendants().Where(e => e.Name.LocalName == "Style"))
+                {
+                    var basedOnAttr = styleEl.Attribute("BasedOn");
+                    if (basedOnAttr == null) continue;
+                    var match = Regex.Match(basedOnAttr.Value, @"^\{StaticResource\s+([^}]+)\}$");
+                    if (!match.Success) continue;
+
+                    string baseKey = match.Groups[1].Value.Trim();
+                    string thisTarget = NormalizeTypeName(styleEl.Attribute("TargetType")?.Value);
+                    Assert.True(styleTargets.TryGetValue(baseKey, out string? baseTarget),
+                        $"{rel}: Style BasedOn '{baseKey}' not found");
+                    Assert.True(string.Equals(thisTarget, baseTarget, StringComparison.Ordinal)
+                        || string.Equals(baseTarget, "Control", StringComparison.Ordinal)
+                        || string.Equals(baseTarget, "FrameworkElement", StringComparison.Ordinal),
+                        $"{rel}: Style '{styleEl.Attribute(xNs + "Key")?.Value}' ({thisTarget}) has BasedOn '{baseKey}' ({baseTarget})");
+                }
+            }
+        }
+
+        [Fact]
+        public void MainWindow_AllSectionsThemesLanguages_ApplyTemplates()
+        {
+            string prevLang = LocalizationManager.CurrentLanguage;
+            string prevTheme = ThemeManager.CurrentTheme;
+
+            try
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                    var win = new MainWindow
+                    {
+                        IsShowcaseMode = true,
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000,
+                    };
+                    win.PauseBackgroundTimers();
+
+                    try
+                    {
+                        Assert.Equal(520.0, win.Width);
+                        Assert.Equal(826.0, win.Height);
+                        Assert.Equal(480.0, win.MinWidth);
+                        Assert.Equal(640.0, win.MinHeight);
+
+                        string[] sections = { "Home", "Clean", "Tune", "Apps", "Hardware", "Settings", "Feedback" };
+                        string[] tuneTabs = { "Privacy", "Services", "Profiles", "Debloat", "History" };
+                        string[] themes = { "dark", "light" };
+                        string[] langs = { "en", "ar" };
+
+                        foreach (string theme in themes)
+                        {
+                            win.ApplyTheme(theme);
+                            foreach (string lang in langs)
+                            {
+                                LocalizationManager.SetLanguage(lang);
+                                win.ApplyLanguageUi(lang);
+
+                                foreach (string section in sections)
+                                {
+                                    win.SelectTab(section);
+                                    if (section == "Tune")
+                                    {
+                                        foreach (string sub in tuneTabs)
+                                        {
+                                            win.SelectTuneSubTab(sub);
+                                            PumpAndLayout(win);
+                                            Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                        }
+                                    }
+                                    else
+                                    {
+                                        PumpAndLayout(win);
+                                        Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                    }
+                                }
+                            }
+                        }
+
+                        // Verify minimum compact responsive footprint (480x640) has zero horizontal scrollbar
+                        win.Width = 480.0;
+                        win.Height = 640.0;
+                        foreach (string section in sections)
+                        {
+                            win.SelectTab(section);
+                            PumpAndLayout(win);
+                            Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                        }
+
+                        ApplyAllTemplates(win);
+                    }
+                    finally
+                    {
+                        win.Close();
+                    }
+                });
+            }
+            finally
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    LocalizationManager.Initialize(prevLang);
+                    ThemeManager.Initialize(prevTheme);
+                });
+            }
+        }
+
+        private static void PumpAndLayout(Window win)
+        {
+            if (win.Content is FrameworkElement content)
+            {
+                content.UpdateLayout();
+            }
+        }
+
+        private static void ApplyAllTemplates(DependencyObject root)
+        {
+            if (root is FrameworkElement fe)
+            {
+                fe.ApplyTemplate();
+            }
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                ApplyAllTemplates(VisualTreeHelper.GetChild(root, i));
+            }
+        }
+    }
+}

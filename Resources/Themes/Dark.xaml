@@ -1,0 +1,67 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Tempo v3 Design Tokens — Dark Theme (2.2.8 Dark Navy Evolution) -->
+    <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#06090E"/>
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#0B0F17"/>
+    <SolidColorBrush x:Key="RailBackgroundBrush" Color="#0E131D"/>
+    <SolidColorBrush x:Key="TitlebarBackgroundBrush" Color="#0E131D"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#121824"/>
+    <SolidColorBrush x:Key="ElevatedBackgroundBrush" Color="#161E2E"/>
+    <SolidColorBrush x:Key="InsetBackgroundBrush" Color="#0B0F17"/>
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#0C111A"/>
+    <SolidColorBrush x:Key="TrackBackgroundBrush" Color="#1B2435"/>
+    <SolidColorBrush x:Key="PillBackgroundBrush" Color="#F00E131D"/>
+    <SolidColorBrush x:Key="ToastBackgroundBrush" Color="#F5161E2E"/>
+    <SolidColorBrush x:Key="ModalBackdropBrush" Color="#B804070D"/>
+
+    <SolidColorBrush x:Key="BorderDefaultBrush" Color="#1C2536"/>
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#29354B"/>
+    <SolidColorBrush x:Key="BorderHoverBrush" Color="#3B4C6B"/>
+    <SolidColorBrush x:Key="InnerHighlightBrush" Color="#0CFFFFFF"/>
+    <SolidColorBrush x:Key="ButtonTopHighlightBrush" Color="#29FFFFFF"/>
+
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F5F9"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B"/>
+
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#2563EB"/>
+    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="PrimaryBorderBrush" Color="#6B3B82F6"/>
+    <SolidColorBrush x:Key="PrimarySoftBrush" Color="#212563EB"/>
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#60A5FA"/>
+    <SolidColorBrush x:Key="NavActiveBgBrush" Color="#102563EB"/>
+    <SolidColorBrush x:Key="NavHoverBgBrush" Color="#0D94A3B8"/>
+
+    <SolidColorBrush x:Key="GreenBrush" Color="#10B981"/>
+    <SolidColorBrush x:Key="GreenSoftBrush" Color="#1C10B981"/>
+    <SolidColorBrush x:Key="GreenBorderBrush" Color="#5210B981"/>
+
+    <SolidColorBrush x:Key="AmberBrush" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="AmberSoftBrush" Color="#1AF59E0B"/>
+    <SolidColorBrush x:Key="AmberBorderBrush" Color="#57F59E0B"/>
+    <SolidColorBrush x:Key="AmberHoverBgBrush" Color="#2EF59E0B"/>
+
+    <SolidColorBrush x:Key="RedBrush" Color="#EF4444"/>
+    <SolidColorBrush x:Key="RedSoftBrush" Color="#1CEF4444"/>
+    <SolidColorBrush x:Key="RedBorderBrush" Color="#57EF4444"/>
+    <SolidColorBrush x:Key="RedHoverBgBrush" Color="#30EF4444"/>
+
+    <!-- Legacy / Semantic Compatibility Aliases -->
+    <SolidColorBrush x:Key="BgDark" Color="#0B0F17"/>
+    <SolidColorBrush x:Key="SurfaceLow" Color="#0E131D"/>
+    <SolidColorBrush x:Key="SurfaceContainer" Color="#121824"/>
+    <SolidColorBrush x:Key="SurfaceHigh" Color="#161E2E"/>
+    <SolidColorBrush x:Key="SurfaceHighest" Color="#1B2435"/>
+    <SolidColorBrush x:Key="BorderMuted" Color="#1C2536"/>
+    <SolidColorBrush x:Key="BorderLight" Color="#29354B"/>
+    <SolidColorBrush x:Key="PrimaryCobalt" Color="#2563EB"/>
+    <SolidColorBrush x:Key="PrimaryCobaltHover" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="PrimaryAccent" Color="#60A5FA"/>
+    <SolidColorBrush x:Key="TealHealth" Color="#10B981"/>
+    <SolidColorBrush x:Key="AmberWarn" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="RedAlert" Color="#EF4444"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#F1F5F9"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#94A3B8"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#64748B"/>
+</ResourceDictionary>
