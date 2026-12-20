@@ -9,6 +9,7 @@ using System.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Tempo.Models;
+using Tempo.Services.Elevation;
 
 namespace Tempo.Services
 {
@@ -882,6 +883,12 @@ namespace Tempo.Services
 
         public static (bool Success, bool UserCancelled, int DeletedCount, long FreedBytes, string? Error) ExecuteSystemCleanElevated(bool includeSensitiveSystemLocations = false)
         {
+            var trustVerdict = RuntimeModeDetector.EnsureElevationAllowed(App.GetOwnExePath());
+            if (!trustVerdict.Allowed)
+            {
+                return (false, false, 0, 0, trustVerdict.Reason ?? "Elevation is disabled in Portable or untrusted mode.");
+            }
+
             // %ProgramData%\Tempo channel (P1 #14): readable by the
             // interactive user even when UAC used a different admin
             // account, unlike that account's %AppData%.
@@ -1534,72 +1541,6 @@ namespace Tempo.Services
             }
 
             return result;
-        }
-
-        public static (bool Success, bool UserCancelled, string Message) ExecuteTrimElevated(string driveLetter, string mediaType = "SSD")
-        {
-            bool isAr = (LocalizationManager.CurrentLanguage == "ar");
-            var (label, _) = DriveActionFor(mediaType);
-            string actionAr = label == "Defrag" ? "إلغاء التجزئة" : "تنشيط TRIM";
-            try
-            {
-                if (label.Length == 0)
-                {
-                    return (false, false, isAr ? "نوع القرص غير معروف — تم تعطيل التحسين" : "Unknown drive type — optimization disabled");
-                }
-                if (string.IsNullOrWhiteSpace(driveLetter))
-                {
-                    return (false, false, isAr ? "حرف القرص غير صالح." : "Invalid drive letter.");
-                }
-                driveLetter = driveLetter.Trim().TrimEnd(':', '\\', '/').ToUpperInvariant();
-                if (driveLetter.Length != 1 || driveLetter[0] < 'A' || driveLetter[0] > 'Z')
-                {
-                    return (false, false, isAr ? "حرف القرص غير صالح." : "Invalid drive letter.");
-                }
-
-                string exePath = App.GetOwnExePath();
-                var psi = new ProcessStartInfo
-                {
-                    FileName = exePath,
-                    // Media type travels with the request so the
-                    // elevated helper executes the labeled action
-                    // (/D for HDD, /L for SSD), never a fixed retrim.
-                    Arguments = $"--trim {driveLetter} {mediaType.ToUpperInvariant()}",
-                    UseShellExecute = true,
-                    Verb = "runas"
-                };
-
-                using var proc = Process.Start(psi);
-                if (proc != null)
-                {
-                    // Elevated child owns its defrag watchdog; allow
-                    // that plus startup, and do not attempt to kill an
-                    // elevated process from this non-elevated parent.
-                    int waitMs = DriveActionTimeoutMs(mediaType) + 120000;
-                    var wait = ProcessRunner.WaitForExit(proc, waitMs, killOnTimeout: false);
-                    if (wait.TimedOut)
-                    {
-                        return (false, false, isAr
-                            ? $"انتهت مهلة انتظار {actionAr}؛ قد تكتمل العملية المُصعَّدة في الخلفية."
-                            : $"Timed out waiting for {label}; the elevated operation may still complete in the background.");
-                    }
-
-                    if (wait.ExitCode == 0)
-                    {
-                        return (true, false, isAr ? $"اكتمل {actionAr} للقرص {driveLetter}: بنجاح" : $"{label} on drive {driveLetter}: complete");
-                    }
-                    return (false, false, isAr ? $"فشل {actionAr} (رمز الخطأ: {wait.ExitCode})" : $"{label} failed (Exit code: {wait.ExitCode})");
-                }
-            }
-            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            {
-                return (false, true, isAr ? "تم إلغاء إذن المسؤول (UAC)." : "Administrator elevation (UAC) cancelled.");
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                return (false, false, ex.Message);
-            }
-            return (false, false, isAr ? $"تعذر تشغيل عملية {actionAr} بصلاحيات المسؤول." : $"Unable to execute elevated {label}.");
         }
 
         public CleanupScanSummary ScanAllCaches()

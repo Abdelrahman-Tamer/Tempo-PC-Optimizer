@@ -16,6 +16,7 @@ using System.Xml;
 using Microsoft.Win32;
 using Tempo.Models;
 using Tempo.Services;
+using Tempo.Services.Elevation;
 
 namespace Tempo
 {
@@ -88,6 +89,11 @@ namespace Tempo
 
         private static void HandleElevatedChildCommand(string[] args)
         {
+            if (!RuntimeModeDetector.EnsureElevationAllowed(GetOwnExePath()).Allowed)
+            {
+                Environment.Exit(15); // Portable or untrusted mode blocks elevated actions fail-closed
+            }
+
             if (!IsAdministrator())
             {
                 Environment.Exit(10); // Distinct exit code: Not Administrator
@@ -167,75 +173,6 @@ namespace Tempo
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     Environment.Exit(20);
-                }
-            }
-            else if (command.Equals("--trim", StringComparison.OrdinalIgnoreCase))
-            {
-
-                string letter = args[1].Trim().TrimEnd(':', '\\', '/').ToUpperInvariant();
-                if (letter.Length != 1 || letter[0] < 'A' || letter[0] > 'Z')
-                {
-                    Environment.Exit(12); // Invalid drive letter
-                }
-
-                // Media type is validated by HasValidArgumentCount
-                // (SSD/HDD only); the executed command matches the
-                // label the user saw: HDD /D, SSD /L (P2 #22).
-                string mediaType = args[2].ToUpperInvariant();
-                var (_, defragArgument) = CleanupService.DriveActionFor(mediaType);
-                if (defragArgument.Length == 0)
-                {
-                    Environment.Exit(12); // Unknown media type rejected
-                }
-
-                try
-                {
-                    var dInfo = new DriveInfo(letter);
-                    if (dInfo.DriveType != DriveType.Fixed)
-                    {
-                        Environment.Exit(12); // Non-fixed drive rejected
-                    }
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    Environment.Exit(12);
-                }
-
-                try
-                {
-                    string defragExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "defrag.exe");
-                    if (!File.Exists(defragExe))
-                    {
-                        Environment.Exit(13);
-                    }
-
-                    var defragPsi = new ProcessStartInfo
-                    {
-                        FileName = defragExe,
-                        Arguments = $"{letter}: {defragArgument}",
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-
-                    // Drain stdout/stderr asynchronously while waiting:
-                    // redirected-but-unread streams can deadlock defrag
-                    // on a full pipe buffer (P1 #13). This elevated
-                    // helper owns the defrag child, so killing it on
-                    // timeout is both possible and intended.
-                    var defragRun = ProcessRunner.Run(defragPsi,
-                        CleanupService.DriveActionTimeoutMs(mediaType), killOnTimeout: true);
-                    if (defragRun.TimedOut)
-                    {
-                        Environment.Exit(14); // Timeout watchdog triggered
-                    }
-
-                    Environment.Exit(defragRun.ExitCode == 0 ? 0 : (defragRun.ExitCode ?? 13));
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    Environment.Exit(13);
                 }
             }
             else if (command.Equals("--clean-system-temp", StringComparison.OrdinalIgnoreCase))
@@ -498,10 +435,15 @@ namespace Tempo
                 string firstArg = e.Args[0];
                 if (firstArg.Equals("--set-approved", StringComparison.OrdinalIgnoreCase) ||
                     firstArg.Equals("--measure-boot", StringComparison.OrdinalIgnoreCase) ||
-                    firstArg.Equals("--trim", StringComparison.OrdinalIgnoreCase) ||
                     firstArg.Equals("--clean-system-temp", StringComparison.OrdinalIgnoreCase))
                 {
                     HandleElevatedChildCommand(e.Args);
+                    return;
+                }
+                if (firstArg.StartsWith("--", StringComparison.Ordinal))
+                {
+                    // Legacy --trim and unknown switches never fall through to the UI.
+                    Environment.Exit(11);
                     return;
                 }
             }
