@@ -560,4 +560,10 @@
     <system:String x:Key="ToolboxBootDesc">Inspect startup impact and safely change boot items.</system:String>
     <system:String x:Key="ToolboxBenchmarksDesc">Honest before-and-after measurements you can export.</system:String>
     <system:String x:Key="ToolboxHardwareDesc">Live hardware readings and device details.</system:String>
+    <system:String x:Key="SettingsAppearanceTitle">Appearance</system:String>
+    <system:String x:Key="SettingsThemeLight">Light</system:String>
+    <system:String x:Key="SettingsThemeDark">Dark</system:String>
+    <system:String x:Key="SettingsRestoreDesc">Review and undo previous changes</system:String>
+    <system:String x:Key="FeedbackCopyDiagnostics">Copy diagnostics</system:String>
+    <system:String x:Key="FeedbackDiagnosticsCopied">✓ Diagnostics copied</system:String>
 </ResourceDictionary>
