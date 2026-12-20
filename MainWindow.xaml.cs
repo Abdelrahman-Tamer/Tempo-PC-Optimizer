@@ -799,6 +799,12 @@ namespace Tempo
                 SelectShellSection("Apps", sub);
         }
 
+        private void ToolboxHub_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string sub)
+                SelectShellSection("Toolbox", sub);
+        }
+
         private void ShellSubSection_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button b && b.Tag is string sub)
@@ -814,7 +820,7 @@ namespace Tempo
                 "Home" => "Overview",
                 "Protection" => "ProtectionHub",
                 "Storage" => "Cleanup",
-                "Toolbox" => "Gaming",
+                "Toolbox" => "ToolboxHub",
                 "Apps" => "AppsHub",
                 _ => section,
             };
@@ -822,6 +828,7 @@ namespace Tempo
             PanelOverview.Visibility = Visibility.Collapsed;
             PanelProtection.Visibility = Visibility.Collapsed;
             PanelApps.Visibility = Visibility.Collapsed;
+            PanelToolbox.Visibility = Visibility.Collapsed;
             PanelOptimize.Visibility = Visibility.Collapsed;
             PanelDiagnostic.Visibility = Visibility.Collapsed;
             PanelProcesses.Visibility = Visibility.Collapsed;
@@ -889,6 +896,14 @@ namespace Tempo
                     if (_shellSubSection == "RestoreHistory")
                         EnsureSlot(SlotProtectionRestore,
                             () => new RestoreHistoryView());
+                    break;
+                case "ToolboxHub":
+                    PanelToolbox.Visibility = Visibility.Visible;
+                    break;
+                case "Boot":
+                    PanelSettings.Visibility = Visibility.Visible;
+                    EnsureSlot(SlotBootInspector,
+                        () => new BootInspectorView());
                     break;
                 case "Gaming":
                     PanelOptimize.Visibility = Visibility.Visible;
@@ -961,7 +976,7 @@ namespace Tempo
                 "Home" => "Overview",
                 "Protection" => "ProtectionHub",
                 "Storage" => "Cleanup",
-                "Toolbox" => "Gaming",
+                "Toolbox" => "ToolboxHub",
                 "Apps" => "AppsHub",
                 "Settings" => "Settings",
                 _ => "Overview",
@@ -985,6 +1000,8 @@ namespace Tempo
                 "Services" => "ServicesTitle",
                 "RestoreHistory" => "RestoreHistoryTitle",
                 "Cleanup" => "ShellStorage",
+                "ToolboxHub" => "ShellToolbox",
+                "Boot" => "BootInspectorTitle",
                 "Gaming" => "ShellGaming",
                 "Startup" => "ShellStartupPerformance",
                 "Benchmarks" => "ShellBenchmarks",
@@ -1002,7 +1019,7 @@ namespace Tempo
                 // PR-U2: back arrow only on drill-down subpages,
                 // never on a main rail page.
                 bool isMainPage = _shellSubSection is "Overview"
-                    or "ProtectionHub" or "Cleanup" or "Gaming" or "AppsHub"
+                    or "ProtectionHub" or "Cleanup" or "ToolboxHub" or "AppsHub"
                     or "Settings" or "Feedback";
                 BtnShellBack.Visibility = isMainPage
                     ? Visibility.Collapsed : Visibility.Visible;
@@ -1050,8 +1067,7 @@ namespace Tempo
                 bool relevant = _shellSection switch
                 {
                     "Home" => tag is "Overview" or "SmartCare",
-                    "Toolbox" => tag is "Gaming" or "Startup"
-                        or "Benchmarks" or "Hardware",
+                    "Toolbox" => false,
                     "Apps" => false,
                     "Settings" => tag is "Settings" or "Restore"
                         or "Feedback",

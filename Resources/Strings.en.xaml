@@ -555,4 +555,9 @@
     <system:String x:Key="AppsWinGetDesc">Curated catalog, updates, and uninstall — previewed first.</system:String>
     <system:String x:Key="AppsProcessesDesc">Running apps, App Sleep, and safe End Task.</system:String>
     <system:String x:Key="AppsStartupDesc">Choose what launches with Windows.</system:String>
+    <system:String x:Key="ToolboxHubDesc">Gaming, boot, benchmarks and hardware in one calm place.</system:String>
+    <system:String x:Key="ToolboxGamingDesc">Game rules, quiet background apps and session options.</system:String>
+    <system:String x:Key="ToolboxBootDesc">Inspect startup impact and safely change boot items.</system:String>
+    <system:String x:Key="ToolboxBenchmarksDesc">Honest before-and-after measurements you can export.</system:String>
+    <system:String x:Key="ToolboxHardwareDesc">Live hardware readings and device details.</system:String>
 </ResourceDictionary>

@@ -177,5 +177,19 @@ namespace Tempo.Tests
             Assert.Contains("ThemedTextBox", winget);
             Assert.DoesNotContain("ActionBtnWarningStencil", winget);
         }
+    
+        [Fact]
+        public void Toolbox_U5HubDrillDownsThemedControls()
+        {
+            string main = Read("MainWindow.xaml");
+            string code = Read("MainWindow.xaml.cs");
+            string gaming = Read("Views", "GamingView.xaml");
+            Assert.Contains("PanelToolbox", main);
+            Assert.Contains("ToolboxHub_Click", code);
+            Assert.Contains("ThemedTextBox", gaming);
+            Assert.Contains("TempoToggleSwitch", gaming);
+            Assert.Contains("StickyActionBar", gaming);
+            Assert.DoesNotContain("ActionBtnWarningStencil", gaming);
+        }
     }
 }

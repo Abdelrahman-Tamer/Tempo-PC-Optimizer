@@ -14,34 +14,34 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="{DynamicResource BootInspectorTitle}"
-                           Foreground="{StaticResource TextPrimary}" FontSize="12"
+                           Foreground="{DynamicResource TextPrimary}" FontSize="12"
                            FontWeight="SemiBold" VerticalAlignment="Center"
                            TextWrapping="Wrap"/>
-                <Button Grid.Column="1" x:Name="BtnScanBoot" Style="{StaticResource ActionBtnStencil}"
+                <Button Grid.Column="1" x:Name="BtnScanBoot" Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BootScan}" Padding="10,4" Margin="6,0,0,0"
                         MinHeight="44" Click="BtnScanBoot_Click"/>
-                <Button Grid.Column="2" x:Name="BtnApplyBoot" Style="{StaticResource ActionBtnStencil}"
+                <Button Grid.Column="2" x:Name="BtnApplyBoot" Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BootApply}" Padding="10,4" Margin="6,0,0,0"
                         MinHeight="44" Click="BtnApplyBoot_Click"/>
             </Grid>
             <TextBlock Text="{DynamicResource BootInspectorDesc}"
-                       Foreground="{StaticResource TextSecondary}" FontSize="11"
+                       Foreground="{DynamicResource TextSecondary}" FontSize="11"
                        TextWrapping="Wrap" Margin="0,0,0,8"/>
             <WrapPanel Margin="0,0,0,8">
-                <Button Style="{StaticResource ActionBtnStencil}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
+                <Button Style="{StaticResource TempoSecondaryButton}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
                         Content="{DynamicResource BootFilterAll}" Tag="All" Click="BtnFilter_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
+                <Button Style="{StaticResource TempoSecondaryButton}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
                         Content="{DynamicResource BootFilterNonMicrosoft}" Tag="NonMicrosoft" Click="BtnFilter_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
+                <Button Style="{StaticResource TempoSecondaryButton}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
                         Content="{DynamicResource BootFilterUnsigned}" Tag="Unsigned" Click="BtnFilter_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
+                <Button Style="{StaticResource TempoSecondaryButton}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
                         Content="{DynamicResource BootFilterOrphan}" Tag="Orphan" Click="BtnFilter_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
+                <Button Style="{StaticResource TempoSecondaryButton}" MinHeight="44" Padding="10,4" Margin="0,0,6,6"
                         Content="{DynamicResource BootFilterDisabled}" Tag="Disabled" Click="BtnFilter_Click"/>
             </WrapPanel>
-            <TextBox x:Name="TxtBootSearch" MinHeight="44" Margin="0,0,0,8"
+            <TextBox Style="{StaticResource ThemedTextBox}" x:Name="TxtBootSearch" MinHeight="44" Margin="0,0,0,8"
                      TextChanged="TxtBootSearch_TextChanged"/>
-            <TextBlock x:Name="TxtBootStatus" Foreground="{StaticResource TextMuted}"
+            <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Grid.Column="0" Style="{StaticResource TempoCard}" Padding="8" Margin="0,0,6,0"><TextBlock Text="{DynamicResource BootInspectorTitle}" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap" HorizontalAlignment="Center"/></Border><Border Grid.Column="1" Style="{StaticResource TempoCard}" Padding="8" Margin="0,0,6,0"><TextBlock Text="{DynamicResource ShellStartupPerformance}" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap" HorizontalAlignment="Center"/></Border><Border Grid.Column="2" Style="{StaticResource TempoCard}" Padding="8" Margin="0,0,6,0"><TextBlock Text="{DynamicResource ShellBenchmarks}" Style="{StaticResource TempoCaptionText}" TextWrapping="Wrap" HorizontalAlignment="Center"/></Border></Grid><TextBlock x:Name="TxtBootStatus" Foreground="{DynamicResource TextMuted}"
                        FontSize="10" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <ItemsControl x:Name="BootList">
                 <ItemsControl.ItemTemplate>
@@ -52,14 +52,14 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextPrimary}"
+                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimary}"
                                            FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding SourceLabel}" Foreground="{StaticResource TextMuted}"
+                                <TextBlock Text="{Binding SourceLabel}" Foreground="{DynamicResource TextMuted}"
                                            FontSize="10" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding PublisherLabel}" Foreground="{StaticResource TextMuted}"
+                                <TextBlock Text="{Binding PublisherLabel}" Foreground="{DynamicResource TextMuted}"
                                            FontSize="10" TextWrapping="Wrap"/>
-                                <TextBlock Foreground="{StaticResource TextSecondary}" FontSize="10" TextWrapping="Wrap"><Run Text="{Binding ClassificationLabel, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding ReasonLabel, Mode=OneWay}"/></TextBlock>
-                                <TextBlock Text="{Binding Command}" Foreground="{StaticResource TextMuted}"
+                                <TextBlock Foreground="{DynamicResource TextSecondary}" FontSize="10" TextWrapping="Wrap"><Run Text="{Binding ClassificationLabel, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding ReasonLabel, Mode=OneWay}"/></TextBlock>
+                                <TextBlock Text="{Binding Command}" Foreground="{DynamicResource TextMuted}"
                                            FontSize="9" TextWrapping="Wrap" FlowDirection="LeftToRight"/>
                             </StackPanel>
                             <CheckBox Grid.Column="1" IsChecked="{Binding DesiredEnabled, Mode=TwoWay}"

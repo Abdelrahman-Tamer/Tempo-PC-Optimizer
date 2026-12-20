@@ -1,58 +1,57 @@
 <UserControl x:Class="Tempo.Views.BenchmarksView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Border Background="{StaticResource SurfaceContainer}" BorderBrush="{StaticResource BorderMuted}"
-            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+    <Border Style="{StaticResource TempoCard}" Padding="12" Margin="0,0,0,8">
         <StackPanel>
             <TextBlock Text="{DynamicResource BenchTitle}"
-                       Foreground="{StaticResource TextPrimary}" FontSize="12"
+                       Foreground="{DynamicResource TextPrimary}" FontSize="12"
                        FontWeight="SemiBold" TextWrapping="Wrap"/>
             <TextBlock Text="{DynamicResource BenchDesc}"
-                       Foreground="{StaticResource TextSecondary}" FontSize="11"
+                       Foreground="{DynamicResource TextSecondary}" FontSize="11"
                        TextWrapping="Wrap" Margin="0,2,0,8"/>
-            <TextBox x:Name="TxtBenchLabel" MinHeight="44" Margin="0,0,0,6"
+            <TextBox Style="{StaticResource ThemedTextBox}" x:Name="TxtBenchLabel" MinHeight="44" Margin="0,0,0,6"
                      Text="Before" FontSize="11"/>
             <WrapPanel Margin="0,0,0,8">
-                <Button Style="{StaticResource ActionBtnStencil}"
+                <Button Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BenchBoot}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnBoot_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}"
+                <Button Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BenchIdle}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnIdle_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}"
+                <Button Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BenchDisk}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnDisk_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}"
+                <Button Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BenchCancel}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnCancel_Click"/>
             </WrapPanel>
             <TextBlock Text="{DynamicResource BenchLaunchTitle}"
-                       Foreground="{StaticResource TextPrimary}" FontSize="11"
+                       Foreground="{DynamicResource TextPrimary}" FontSize="11"
                        FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4"/>
-            <TextBox x:Name="TxtBenchExe" MinHeight="44" Margin="0,0,0,6"
+            <TextBox Style="{StaticResource ThemedTextBox}" x:Name="TxtBenchExe" MinHeight="44" Margin="0,0,0,6"
                      FontSize="11" FlowDirection="LeftToRight"/>
             <WrapPanel Margin="0,0,0,8">
-                <Button Style="{StaticResource ActionBtnStencil}"
+                <Button Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BenchLaunch}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnLaunch_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}"
+                <Button Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BenchCompare}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnCompare_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}"
+                <Button Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BenchPin}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnPin_Click"/>
-                <Button Style="{StaticResource ActionBtnStencil}"
+                <Button Style="{StaticResource TempoSecondaryButton}"
                         Content="{DynamicResource BenchExport}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnExport_Click"/>
-                <Button Style="{StaticResource ActionBtnWarningStencil}"
+                <Button Style="{StaticResource TempoPrimaryButton}"
                         Content="{DynamicResource BenchDelete}" Padding="10,4"
                         MinHeight="44" MinWidth="44" Margin="0,0,6,6"
                         Click="BtnDelete_Click"/>
@@ -75,19 +74,19 @@
                                       IsChecked="{Binding IsAfter, Mode=TwoWay}"
                                       MinWidth="44" MinHeight="44" VerticalAlignment="Center"/>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextPrimary}"
+                                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimary}"
                                            FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding Detail}" Foreground="{StaticResource TextMuted}"
+                                <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextMuted}"
                                            FontSize="10" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock x:Name="TxtBenchCompare" Foreground="{StaticResource TextSecondary}"
+            <TextBlock x:Name="TxtBenchCompare" Foreground="{DynamicResource TextSecondary}"
                        FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
                        FlowDirection="LeftToRight"/>
-            <TextBlock x:Name="TxtBenchStatus" Foreground="{StaticResource TextMuted}"
+            <TextBlock x:Name="TxtBenchStatus" Foreground="{DynamicResource TextMuted}"
                        FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
         </StackPanel>
     </Border>
