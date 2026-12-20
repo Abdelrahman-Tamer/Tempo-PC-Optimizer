@@ -793,6 +793,12 @@ namespace Tempo
                 SelectShellSection("Protection", sub);
         }
 
+        private void AppsHub_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string sub)
+                SelectShellSection("Apps", sub);
+        }
+
         private void ShellSubSection_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button b && b.Tag is string sub)
@@ -809,12 +815,13 @@ namespace Tempo
                 "Protection" => "ProtectionHub",
                 "Storage" => "Cleanup",
                 "Toolbox" => "Gaming",
-                "Apps" => "WinGet",
+                "Apps" => "AppsHub",
                 _ => section,
             };
 
             PanelOverview.Visibility = Visibility.Collapsed;
             PanelProtection.Visibility = Visibility.Collapsed;
+            PanelApps.Visibility = Visibility.Collapsed;
             PanelOptimize.Visibility = Visibility.Collapsed;
             PanelDiagnostic.Visibility = Visibility.Collapsed;
             PanelProcesses.Visibility = Visibility.Collapsed;
@@ -887,6 +894,9 @@ namespace Tempo
                     PanelOptimize.Visibility = Visibility.Visible;
                     SelectHubSection("GamingSleep");
                     break;
+                case "AppsHub":
+                    PanelApps.Visibility = Visibility.Visible;
+                    break;
                 case "WinGet":
                     PanelOptimize.Visibility = Visibility.Visible;
                     SelectHubSection("Apps");
@@ -952,7 +962,7 @@ namespace Tempo
                 "Protection" => "ProtectionHub",
                 "Storage" => "Cleanup",
                 "Toolbox" => "Gaming",
-                "Apps" => "WinGet",
+                "Apps" => "AppsHub",
                 "Settings" => "Settings",
                 _ => "Overview",
             };
@@ -979,6 +989,7 @@ namespace Tempo
                 "Startup" => "ShellStartupPerformance",
                 "Benchmarks" => "ShellBenchmarks",
                 "Hardware" => "ShellHardware",
+                "AppsHub" => "ShellApps",
                 "WinGet" => "ShellWinGetApps",
                 "Processes" => "ShellRunningApps",
                 "Restore" => "ShellRestore",
@@ -991,7 +1002,7 @@ namespace Tempo
                 // PR-U2: back arrow only on drill-down subpages,
                 // never on a main rail page.
                 bool isMainPage = _shellSubSection is "Overview"
-                    or "ProtectionHub" or "Cleanup" or "Gaming" or "WinGet"
+                    or "ProtectionHub" or "Cleanup" or "Gaming" or "AppsHub"
                     or "Settings" or "Feedback";
                 BtnShellBack.Visibility = isMainPage
                     ? Visibility.Collapsed : Visibility.Visible;
@@ -1041,7 +1052,7 @@ namespace Tempo
                     "Home" => tag is "Overview" or "SmartCare",
                     "Toolbox" => tag is "Gaming" or "Startup"
                         or "Benchmarks" or "Hardware",
-                    "Apps" => tag is "WinGet" or "Processes",
+                    "Apps" => false,
                     "Settings" => tag is "Settings" or "Restore"
                         or "Feedback",
                     _ => false,
@@ -1096,7 +1107,7 @@ namespace Tempo
                     SelectShellSection("Apps", "Processes");
                     break;
                 case "Apps":
-                    SelectShellSection("Apps", "WinGet");
+                    SelectShellSection("Apps", "AppsHub");
                     break;
                 case "Settings":
                     SelectShellSection("Settings");
