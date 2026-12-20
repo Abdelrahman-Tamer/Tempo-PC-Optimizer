@@ -66,8 +66,11 @@ namespace Tempo.Tests
             {
                 try
                 {
-                    var app = new Tempo.App();
-                    app.InitializeComponent();
+                    if (Application.Current == null)
+                    {
+                        var app = new Tempo.App();
+                        app.InitializeComponent();
+                    }
                     var views = new FrameworkElement[]
                     {
                         new SmartCareView(),
@@ -95,6 +98,34 @@ namespace Tempo.Tests
             if (error != null)
                 throw new Exception(
                     "Standalone lazy View construction failed: " +
+                    error.Message, error);
+        }
+
+        [Fact]
+        public void MainWindow_ConstructsOnStaThread()
+        {
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    if (Application.Current == null)
+                    {
+                        var app = new Tempo.App();
+                        app.InitializeComponent();
+                    }
+                    var win = new MainWindow();
+                    Assert.NotNull(win);
+                    win.Close();
+                }
+                catch (Exception ex) { error = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(60)),
+                "MainWindow construction timed out");
+            if (error != null)
+                throw new Exception("MainWindow construction failed: " +
                     error.Message, error);
         }
     }
