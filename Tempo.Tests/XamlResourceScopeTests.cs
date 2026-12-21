@@ -245,6 +245,15 @@ namespace Tempo.Tests
                                             Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
                                         }
                                     }
+                                    else if (section == "Tune")
+                                    {
+                                        foreach (string sub in tuneTabs)
+                                        {
+                                            win.SelectTuneSubTab(sub);
+                                            PumpAndLayout(win);
+                                            Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                        }
+                                    }
                                     else
                                     {
                                         PumpAndLayout(win);
@@ -277,6 +286,73 @@ namespace Tempo.Tests
             if (win.Content is FrameworkElement content)
             {
                 content.UpdateLayout();
+            }
+        }
+
+        [Fact]
+        public void MainWindow_TunePopulatedLists_ZeroHorizontalScrollAt480x640()
+        {
+            string prevLang = LocalizationManager.CurrentLanguage;
+            string prevTheme = ThemeManager.CurrentTheme;
+
+            try
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                    var win = new MainWindow
+                    {
+                        IsShowcaseMode = true,
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000,
+                        Width = 480.0,
+                        Height = 640.0
+                    };
+                    win.PauseBackgroundTimers();
+                    try
+                    {
+                        foreach (var def in ViewModels.TuneViewModel.BuildDefaultPrivacyDefinitions())
+                            win.TuneViewModel.PrivacyTweaks.Add(def.ToModel(false, new Tempo.Services.Elevation.StateValue.Missing(), false));
+
+                        foreach (var svc in Tempo.Services.Elevation.TuneCatalog.SafeServices)
+                            win.TuneViewModel.SafeServices.Add(ViewModels.SafeServiceModel.Create(svc, "automatic", true, true, false, canRestore: true));
+
+                        win.TuneViewModel.PowerPlans.Add(new ViewModels.PowerPlanModel(Guid.NewGuid(), "Balanced (Long OEM Display Name Test)", true));
+                        win.TuneViewModel.PowerPlans.Add(new ViewModels.PowerPlanModel(Guid.NewGuid(), "High performance", false));
+                        win.TuneViewModel.PowerPlans.Add(new ViewModels.PowerPlanModel(Guid.NewGuid(), "Power saver", false));
+
+                        win.SelectTab("Tune");
+                        foreach (string theme in new[] { "dark", "light" })
+                        {
+                            win.ApplyTheme(theme);
+                            foreach (string lang in new[] { "en", "ar" })
+                            {
+                                LocalizationManager.SetLanguage(lang);
+                                win.ApplyLanguageUi(lang);
+                                foreach (string sub in new[] { "Privacy", "Services", "Profiles" })
+                                {
+                                    win.SelectTuneSubTab(sub);
+                                    PumpAndLayout(win);
+                                    Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        win.Close();
+                    }
+                });
+            }
+            finally
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    LocalizationManager.Initialize(prevLang);
+                    ThemeManager.Initialize(prevTheme);
+                });
             }
         }
 

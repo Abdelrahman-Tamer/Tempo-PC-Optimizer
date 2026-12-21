@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -11,6 +12,19 @@ using Microsoft.Win32;
 
 namespace Tempo.Services.Elevation
 {
+    public interface IPrivacyTweakRegistryStore
+    {
+        uint? ReadHklmDword(string subKey, string valueName);
+        void WriteHklmDword(string subKey, string valueName, uint value);
+        void DeleteHklmValue(string subKey, string valueName);
+    }
+
+    public interface IServiceStartupStore
+    {
+        string? ReadStartupState(string serviceName);
+        void SetStartupState(string serviceName, string desiredState);
+    }
+
     /// <summary>
     /// Concrete elevated handlers for the closed allowlist actions used by
     /// Tempo.ElevatedHelper. Every parameter is already validated by
@@ -19,9 +33,13 @@ namespace Tempo.Services.Elevation
     public static class ProductionBatchHandlers
     {
         public static IReadOnlyDictionary<string, IBatchActionHandler> CreateRegistry(
-            IRestorePointService? restorePointService = null)
+            IRestorePointService? restorePointService = null,
+            IPrivacyTweakRegistryStore? privacyStore = null,
+            IServiceStartupStore? serviceStore = null)
         {
             var rpService = restorePointService ?? new Win32RestorePointService();
+            var regStore = privacyStore ?? new WindowsRegistryPrivacyTweakStore();
+            var svcStore = serviceStore ?? new WindowsScmServiceStartupStore();
             var list = new IBatchActionHandler[]
             {
                 new RestorePointCreateHandler(rpService),
@@ -29,7 +47,9 @@ namespace Tempo.Services.Elevation
                 new CleanDismHandler(),
                 new BootRunApprovedHandler(),
                 new BootStartupFolderApprovedHandler(),
-                new BootScheduledTaskHandler()
+                new BootScheduledTaskHandler(),
+                new PrivacySystemTweakHandler(regStore),
+                new ServiceStartupTypeHandler(svcStore)
             };
 
             var map = new Dictionary<string, IBatchActionHandler>(StringComparer.Ordinal);
@@ -505,6 +525,445 @@ namespace Tempo.Services.Elevation
                 ?? throw new BatchStepException("registry-open-failed", "Failed to open StartupApproved registry key.");
             key.SetValue(valueName, bytes, RegistryValueKind.Binary);
             return new StateValue.Binary(base64);
+        }
+
+        private sealed class PrivacySystemTweakHandler : IBatchActionHandler
+        {
+            private readonly IPrivacyTweakRegistryStore _store;
+
+            public PrivacySystemTweakHandler(IPrivacyTweakRegistryStore store) => _store = store;
+
+            public string ActionId => BatchActionAllowlist.PrivacySystemTweakActionId;
+
+            public bool ValidateParameters(BatchStep step, out string error)
+            {
+                error = string.Empty;
+                if (!step.Parameters.TryGetValue("tweakId", out var tweakEl) || tweakEl.ValueKind != JsonValueKind.String
+                    || !step.Parameters.TryGetValue("mode", out var modeEl) || modeEl.ValueKind != JsonValueKind.String
+                    || !step.Parameters.TryGetValue("desiredState", out var desiredEl) || desiredEl.ValueKind != JsonValueKind.String)
+                {
+                    error = "Missing privacy.system-tweak.set parameters.";
+                    return false;
+                }
+
+                string tweakId = tweakEl.GetString() ?? string.Empty;
+                string mode = modeEl.GetString() ?? string.Empty;
+                string desiredState = desiredEl.GetString() ?? string.Empty;
+
+                if (!TuneCatalog.SystemPrivacyTweaks.TryGetValue(tweakId, out var def))
+                {
+                    error = "TweakId is not in the closed system privacy catalog.";
+                    return false;
+                }
+
+                if (!string.Equals(step.TargetId, tweakId, StringComparison.Ordinal))
+                {
+                    error = "TargetId does not match tweakId.";
+                    return false;
+                }
+
+                if (mode == "apply")
+                {
+                    string expectedApply = TuneCatalog.BuildApplyStateJson(def);
+                    if (!string.Equals(desiredState, expectedApply, StringComparison.Ordinal))
+                    {
+                        error = "desiredState does not match the closed apply target values for this tweak.";
+                        return false;
+                    }
+                    return true;
+                }
+
+                if (mode == "restore")
+                    return TuneCatalog.TryParseRestoreState(def, desiredState, out _, out error);
+
+                error = "Unsupported privacy mode.";
+                return false;
+            }
+
+            public StateValue CaptureBefore(BatchStep step)
+            {
+                string tweakId = step.Parameters["tweakId"].GetString()!;
+                if (!TuneCatalog.SystemPrivacyTweaks.TryGetValue(tweakId, out var def))
+                    throw new BatchStepException("unknown-tweak", "Unknown system privacy tweak.");
+
+                return ReadCurrentSnapshot(def);
+            }
+
+            public StateValue Apply(BatchStep step)
+            {
+                if (!ValidateParameters(step, out string error))
+                    throw new BatchStepException("invalid-privacy-step", error);
+
+                string tweakId = step.Parameters["tweakId"].GetString()!;
+                string mode = step.Parameters["mode"].GetString()!;
+                string desiredState = step.Parameters["desiredState"].GetString()!;
+                var def = TuneCatalog.SystemPrivacyTweaks[tweakId];
+
+                if (mode == "apply")
+                {
+                    foreach (var target in def.Targets)
+                        _store.WriteHklmDword(target.SubKey, target.ValueName, target.TargetValue);
+                    return ReadCurrentSnapshot(def);
+                }
+
+                if (!TuneCatalog.TryParseRestoreState(def, desiredState, out var restoreMap, out string parseError))
+                    throw new BatchStepException("invalid-restore-state", parseError);
+
+                foreach (var target in def.Targets)
+                {
+                    if (restoreMap.TryGetValue(target.ValueName, out uint? val) && val.HasValue)
+                        _store.WriteHklmDword(target.SubKey, target.ValueName, val.Value);
+                    else
+                        _store.DeleteHklmValue(target.SubKey, target.ValueName);
+                }
+
+                return ReadCurrentSnapshot(def);
+            }
+
+            private StateValue ReadCurrentSnapshot(SystemPrivacyTweakDefinition def)
+            {
+                var pairs = new List<(string ValueName, uint? Value)>(def.Targets.Count);
+                bool anyPresent = false;
+                foreach (var target in def.Targets)
+                {
+                    uint? current = _store.ReadHklmDword(target.SubKey, target.ValueName);
+                    if (current.HasValue)
+                        anyPresent = true;
+                    pairs.Add((target.ValueName, current));
+                }
+
+                return anyPresent
+                    ? new StateValue.Text(TuneCatalog.SerializeDwordSnapshot(pairs))
+                    : new StateValue.Missing();
+            }
+        }
+
+        private sealed class ServiceStartupTypeHandler : IBatchActionHandler
+        {
+            private static readonly HashSet<string> AllowedRestoreStates = new(StringComparer.Ordinal)
+            {
+                "automatic",
+                "automatic-delayed",
+                "manual",
+                "disabled"
+            };
+
+            private readonly IServiceStartupStore _store;
+
+            public ServiceStartupTypeHandler(IServiceStartupStore store) => _store = store;
+
+            public string ActionId => BatchActionAllowlist.ServiceStartupTypeActionId;
+
+            public bool ValidateParameters(BatchStep step, out string error)
+            {
+                error = string.Empty;
+                if (!step.Parameters.TryGetValue("serviceName", out var svcEl) || svcEl.ValueKind != JsonValueKind.String
+                    || !step.Parameters.TryGetValue("mode", out var modeEl) || modeEl.ValueKind != JsonValueKind.String
+                    || !step.Parameters.TryGetValue("desiredState", out var desiredEl) || desiredEl.ValueKind != JsonValueKind.String)
+                {
+                    error = "Missing services.startup-type.set parameters.";
+                    return false;
+                }
+
+                string serviceName = svcEl.GetString() ?? string.Empty;
+                string mode = modeEl.GetString() ?? string.Empty;
+                string desiredState = desiredEl.GetString() ?? string.Empty;
+
+                if (HardcodedRedList.IsCriticalService(serviceName)
+                    || !HardcodedRedList.ValidateTarget(RedListTargetKind.Service, serviceName).IsAllowed)
+                {
+                    error = "Service is protected by HardcodedRedList.";
+                    return false;
+                }
+
+                if (!TuneCatalog.IsCuratedSafeService(serviceName))
+                {
+                    error = "Service is not in the curated safe services catalog.";
+                    return false;
+                }
+
+                if (!string.Equals(step.TargetId, serviceName, StringComparison.Ordinal))
+                {
+                    error = "TargetId does not match serviceName.";
+                    return false;
+                }
+
+                if (mode == "apply")
+                {
+                    if (!string.Equals(desiredState, "manual", StringComparison.Ordinal))
+                    {
+                        error = "Apply mode permits 'manual' only, never 'disabled'.";
+                        return false;
+                    }
+                    return true;
+                }
+
+                if (mode == "restore")
+                {
+                    if (!AllowedRestoreStates.Contains(desiredState))
+                    {
+                        error = "Restore state is outside the closed service startup enum.";
+                        return false;
+                    }
+                    return true;
+                }
+
+                error = "Unsupported service startup mode.";
+                return false;
+            }
+
+            public StateValue CaptureBefore(BatchStep step)
+            {
+                if (!ValidateParameters(step, out string error))
+                    throw new BatchStepException("service-rejected", error);
+
+                string serviceName = step.Parameters["serviceName"].GetString()!;
+                string? current = _store.ReadStartupState(serviceName);
+                return string.IsNullOrWhiteSpace(current)
+                    ? new StateValue.Missing()
+                    : new StateValue.Text(current);
+            }
+
+            public StateValue Apply(BatchStep step)
+            {
+                if (!ValidateParameters(step, out string error))
+                    throw new BatchStepException("service-rejected", error);
+
+                string serviceName = step.Parameters["serviceName"].GetString()!;
+                string mode = step.Parameters["mode"].GetString()!;
+                string desiredState = step.Parameters["desiredState"].GetString()!;
+
+                if (mode == "apply" && !string.Equals(desiredState, "manual", StringComparison.Ordinal))
+                    throw new BatchStepException("service-disabled-forbidden", "Only 'manual' startup type is permitted on apply.");
+
+                string? existing = _store.ReadStartupState(serviceName);
+                if (existing == null)
+                    throw new BatchStepException("service-not-found", $"Service '{serviceName}' was not found on this system.");
+
+                _store.SetStartupState(serviceName, desiredState);
+                return new StateValue.Text(desiredState);
+            }
+        }
+
+        private sealed class WindowsRegistryPrivacyTweakStore : IPrivacyTweakRegistryStore
+        {
+            public uint? ReadHklmDword(string subKey, string valueName)
+            {
+                using var hklm64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+                using var key = hklm64.OpenSubKey(subKey, writable: false);
+                object? val = key?.GetValue(valueName);
+                return val switch
+                {
+                    int i => unchecked((uint)i),
+                    uint u => u,
+                    _ => null
+                };
+            }
+
+            public void WriteHklmDword(string subKey, string valueName, uint value)
+            {
+                using var hklm64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+                using var key = hklm64.CreateSubKey(subKey, writable: true)
+                    ?? throw new BatchStepException("registry-open-failed", $"Failed to open HKLM\\{subKey}.");
+                key.SetValue(valueName, unchecked((int)value), RegistryValueKind.DWord);
+            }
+
+            public void DeleteHklmValue(string subKey, string valueName)
+            {
+                using var hklm64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+                using var key = hklm64.OpenSubKey(subKey, writable: true);
+                key?.DeleteValue(valueName, throwOnMissingValue: false);
+            }
+        }
+
+        private sealed class WindowsScmServiceStartupStore : IServiceStartupStore
+        {
+            private const uint ScManagerConnect = 0x0001;
+            private const uint ServiceQueryConfig = 0x0001;
+            private const uint ServiceChangeConfig = 0x0002;
+            private const uint ServiceNoChange = 0xFFFFFFFF;
+            private const uint ServiceAutoStart = 2;
+            private const uint ServiceDemandStart = 3;
+            private const uint ServiceDisabled = 4;
+            private const uint ServiceConfigDelayedAutoStartInfo = 3;
+            private const int ErrorServiceDoesNotExist = 1060;
+
+            public string? ReadStartupState(string serviceName)
+            {
+                IntPtr scm = OpenSCManagerW(null, null, ScManagerConnect);
+                if (scm == IntPtr.Zero)
+                    throw new BatchStepException("scm-open-failed", "Failed to open Service Control Manager.");
+
+                try
+                {
+                    IntPtr svc = OpenServiceW(scm, serviceName, ServiceQueryConfig);
+                    if (svc == IntPtr.Zero)
+                    {
+                        int err = Marshal.GetLastWin32Error();
+                        if (err == ErrorServiceDoesNotExist)
+                            return null;
+                        throw new BatchStepException("service-open-failed", $"Unable to open service '{serviceName}' (Win32 {err}).");
+                    }
+
+                    try
+                    {
+                        QueryServiceConfigW(svc, IntPtr.Zero, 0, out int bytesNeeded);
+                        if (bytesNeeded <= 0)
+                            throw new BatchStepException("service-query-failed", $"Unable to query config size for '{serviceName}'.");
+
+                        IntPtr buf = Marshal.AllocHGlobal(bytesNeeded);
+                        try
+                        {
+                            if (!QueryServiceConfigW(svc, buf, bytesNeeded, out _))
+                                throw new BatchStepException("service-query-failed", $"Unable to query config for '{serviceName}'.");
+
+                            uint startType = unchecked((uint)Marshal.ReadInt32(buf, 4));
+                            if (startType == ServiceDemandStart)
+                                return "manual";
+                            if (startType == ServiceDisabled)
+                                return "disabled";
+                            if (startType == ServiceAutoStart)
+                            {
+                                bool delayed = ReadDelayedAutoStart(svc);
+                                return delayed ? "automatic-delayed" : "automatic";
+                            }
+                            return "manual";
+                        }
+                        finally
+                        {
+                            Marshal.FreeHGlobal(buf);
+                        }
+                    }
+                    finally
+                    {
+                        CloseServiceHandle(svc);
+                    }
+                }
+                finally
+                {
+                    CloseServiceHandle(scm);
+                }
+            }
+
+            public void SetStartupState(string serviceName, string desiredState)
+            {
+                uint startType = desiredState switch
+                {
+                    "manual" => ServiceDemandStart,
+                    "automatic" or "automatic-delayed" => ServiceAutoStart,
+                    "disabled" => ServiceDisabled,
+                    _ => throw new BatchStepException("invalid-start-type", "Unsupported service startup type.")
+                };
+
+                IntPtr scm = OpenSCManagerW(null, null, ScManagerConnect);
+                if (scm == IntPtr.Zero)
+                    throw new BatchStepException("scm-open-failed", "Failed to open Service Control Manager.");
+
+                try
+                {
+                    IntPtr svc = OpenServiceW(scm, serviceName, ServiceChangeConfig | ServiceQueryConfig);
+                    if (svc == IntPtr.Zero)
+                    {
+                        int err = Marshal.GetLastWin32Error();
+                        throw new BatchStepException("service-open-failed", $"Unable to open service '{serviceName}' for modification (Win32 {err}).");
+                    }
+
+                    try
+                    {
+                        if (!ChangeServiceConfigW(
+                                svc,
+                                ServiceNoChange,
+                                startType,
+                                ServiceNoChange,
+                                null,
+                                null,
+                                IntPtr.Zero,
+                                null,
+                                null,
+                                null,
+                                null))
+                        {
+                            int err = Marshal.GetLastWin32Error();
+                            throw new BatchStepException("service-change-failed", $"Failed to update startup type for '{serviceName}' (Win32 {err}).");
+                        }
+
+                        if (startType == ServiceAutoStart)
+                        {
+                            int delayedFlag = desiredState == "automatic-delayed" ? 1 : 0;
+                            IntPtr infoPtr = Marshal.AllocHGlobal(sizeof(int));
+                            try
+                            {
+                                Marshal.WriteInt32(infoPtr, delayedFlag);
+                                ChangeServiceConfig2W(svc, ServiceConfigDelayedAutoStartInfo, infoPtr);
+                            }
+                            finally
+                            {
+                                Marshal.FreeHGlobal(infoPtr);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        CloseServiceHandle(svc);
+                    }
+                }
+                finally
+                {
+                    CloseServiceHandle(scm);
+                }
+            }
+
+            private static bool ReadDelayedAutoStart(IntPtr svc)
+            {
+                IntPtr infoPtr = Marshal.AllocHGlobal(sizeof(int));
+                try
+                {
+                    if (QueryServiceConfig2W(svc, ServiceConfigDelayedAutoStartInfo, infoPtr, sizeof(int), out _))
+                        return Marshal.ReadInt32(infoPtr) != 0;
+                    return false;
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(infoPtr);
+                }
+            }
+
+            [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern IntPtr OpenSCManagerW(string? lpMachineName, string? lpDatabaseName, uint dwDesiredAccess);
+
+            [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern IntPtr OpenServiceW(IntPtr hSCManager, string lpServiceName, uint dwDesiredAccess);
+
+            [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool QueryServiceConfigW(IntPtr hService, IntPtr lpServiceConfig, int cbBufSize, out int pcbBytesNeeded);
+
+            [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool QueryServiceConfig2W(IntPtr hService, uint dwInfoLevel, IntPtr lpBuffer, int cbBufSize, out int pcbBytesNeeded);
+
+            [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool ChangeServiceConfigW(
+                IntPtr hService,
+                uint dwServiceType,
+                uint dwStartType,
+                uint dwErrorControl,
+                string? lpBinaryPathName,
+                string? lpLoadOrderGroup,
+                IntPtr lpdwTagId,
+                string? lpDependencies,
+                string? lpServiceStartName,
+                string? lpPassword,
+                string? lpDisplayName);
+
+            [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool ChangeServiceConfig2W(IntPtr hService, uint dwInfoLevel, IntPtr lpInfo);
+
+            [DllImport("advapi32.dll", SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool CloseServiceHandle(IntPtr hSCObject);
         }
     }
 }

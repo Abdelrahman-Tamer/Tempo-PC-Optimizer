@@ -318,4 +318,22 @@
     <system:String x:Key="CleanUndoLastStartupBtn">Undo Last</system:String>
     <system:String x:Key="SettingsBootManagerDesc">Inspect BIOS/boot timing, startup sources, and rollback ledger</system:String>
     <system:String x:Key="SettingsOpenBootManagerBtn">Manager →</system:String>
+
+    <!-- Tune Part 1: Privacy, Safe Services & Zero-Placebo Profiles (T7) -->
+    <system:String x:Key="TunePortableNotice">Portable mode: Machine-wide HKLM privacy policies and Windows Services changes are disabled (zero UAC). User-scope HKCU privacy controls and Profiles remain active.</system:String>
+    <system:String x:Key="TunePrivacyReversibleBadge">8 Reversible</system:String>
+    <system:String x:Key="TuneApplySafeBtn">Apply Safe</system:String>
+    <system:String x:Key="TuneUndoLastBtn">Undo Last</system:String>
+    <system:String x:Key="TuneRestoreAllBtn">Restore All</system:String>
+    <system:String x:Key="TuneRefreshBtn">Refresh</system:String>
+    <system:String x:Key="TunePowerPlanTitle">Windows Power Plan</system:String>
+    <system:String x:Key="TunePowerPlanDesc">Real OS power schemes via Windows Power API — zero fake FPS or latency claims.</system:String>
+    <system:String x:Key="TunePowerPlanApplyBtn">Activate</system:String>
+    <system:String x:Key="TunePowerPlanActiveBadge">Active</system:String>
+    <system:String x:Key="TuneVisualFxTitle">Windows Visual Effects</system:String>
+    <system:String x:Key="TuneVisualFxBadge">Safe • HKCU</system:String>
+    <system:String x:Key="TuneVisualFxDesc">Real HKCU VisualFXSetting and UserPreferencesMask presets with zero UAC.</system:String>
+    <system:String x:Key="TuneVisualAppearanceBtn">Best Appearance</system:String>
+    <system:String x:Key="TuneVisualBalancedBtn">Balanced</system:String>
+    <system:String x:Key="TuneVisualPerformanceBtn">Best Performance</system:String>
 </ResourceDictionary>

@@ -164,6 +164,7 @@ namespace Tempo
         public MainShellViewModel ShellViewModel { get; } = new();
         public HomeViewModel HomeViewModel { get; private set; } = null!;
         public CleanViewModel CleanViewModel { get; private set; } = null!;
+        public TuneViewModel TuneViewModel { get; private set; } = null!;
         private readonly PreviewContractEngine _previewContractEngine = new();
         private readonly OptimizationTransactionEngine _transactionEngine = new();
         private BatchElevationClient _batchElevationClient = null!;
@@ -218,6 +219,12 @@ namespace Tempo
             {
                 _transactionEngine.RegisterHandler(handler);
             }
+            foreach (var handler in TuneTransactionRollbackHandler.CreateAll(
+                         () => ShellViewModel.IsPortableMode,
+                         _batchElevationClient))
+            {
+                _transactionEngine.RegisterHandler(handler);
+            }
 
             HomeViewModel = new HomeViewModel(
                 _previewContractEngine,
@@ -246,6 +253,20 @@ namespace Tempo
                 new WindowCleanPreviewHost(this),
                 isPortableProvider: () => ShellViewModel.IsPortableMode,
                 toastCallback: (msg, warn) => ShowToast(msg, warn));
+
+            TuneViewModel = new TuneViewModel(
+                _previewContractEngine,
+                new WindowTunePrivacyAdapter(this),
+                new WindowTuneServicesAdapter(this),
+                new WindowTuneProfilesAdapter(this),
+                new OptimizationEngineTuneAdapter(_transactionEngine),
+                new WindowTunePreviewHost(this),
+                isPortableProvider: () => ShellViewModel.IsPortableMode,
+                toastCallback: (msg, warn) => ShowToast(msg, warn));
+
+            if (ListPrivacyTweaks != null) ListPrivacyTweaks.ItemsSource = TuneViewModel.PrivacyTweaks;
+            if (ListSafeServices != null) ListSafeServices.ItemsSource = TuneViewModel.SafeServices;
+            if (ListPowerPlans != null) ListPowerPlans.ItemsSource = TuneViewModel.PowerPlans;
 
             this.Closed += Window_Closed;
 
@@ -818,6 +839,7 @@ namespace Tempo
         public void SelectTuneSubTab(string subTab)
         {
             ShellViewModel.SelectTuneSubTab(subTab);
+            TuneViewModel?.SelectSubTab(subTab);
             string active = ShellViewModel.ActiveTuneSubTab;
 
             if (SubPaneTunePrivacy != null) SubPaneTunePrivacy.Visibility = active == "Privacy" ? Visibility.Visible : Visibility.Collapsed;
@@ -832,18 +854,74 @@ namespace Tempo
             if (SubTabTuneDebloat != null) SubTabTuneDebloat.IsChecked = active == "Debloat";
             if (SubTabTuneHistory != null) SubTabTuneHistory.IsChecked = active == "History";
 
+            SyncTuneUiFromViewModel();
+
+            if (!IsShowcaseMode && active is "Privacy" or "Services" or "Profiles" && TuneViewModel != null && !TuneViewModel.IsLoaded)
+            {
+                _ = LoadTuneAsync();
+            }
+
             if (active == "History" && !IsShowcaseMode)
             {
                 _ = RefreshTuneHistorySummaryAsync();
             }
         }
 
+        private async Task LoadTuneAsync()
+        {
+            try
+            {
+                if (TuneViewModel == null) return;
+                await TuneViewModel.LoadAsync();
+                if (!_isClosed)
+                {
+                    SyncTuneUiFromViewModel();
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("LoadTune", ex);
+            }
+        }
+
+        private void SyncTuneUiFromViewModel()
+        {
+            if (TuneViewModel == null) return;
+            if (BannerTunePortableNotice != null)
+                BannerTunePortableNotice.Visibility = TuneViewModel.PortableNoticeVisibility;
+            if (TxtTunePrivacyCount != null)
+                TxtTunePrivacyCount.Text = TuneViewModel.PrivacyActiveCountBadge;
+            if (PanelTunePrivacyUndo != null)
+                PanelTunePrivacyUndo.Visibility = TuneViewModel.PrivacyUndoVisibility;
+            if (TxtTunePrivacyUndoSummary != null)
+                TxtTunePrivacyUndoSummary.Text = TuneViewModel.PrivacyUndoSummary;
+            if (PanelTuneProfileUndo != null)
+                PanelTuneProfileUndo.Visibility = TuneViewModel.ProfileUndoVisibility;
+            if (TxtTuneProfileUndoSummary != null)
+                TxtTuneProfileUndoSummary.Text = TuneViewModel.ProfileUndoSummary;
+            if (TxtActivePowerPlanName != null)
+                TxtActivePowerPlanName.Text = TuneViewModel.ActivePowerPlanName;
+            if (TxtActiveVisualPreset != null)
+                TxtActiveVisualPreset.Text = TuneViewModel.ActiveVisualPresetText;
+
+            UpdateVisualPresetButtonVisual(BtnVisualAppearance, TuneViewModel.IsVisualAppearanceActive);
+            UpdateVisualPresetButtonVisual(BtnVisualBalanced, TuneViewModel.IsVisualBalancedActive);
+            UpdateVisualPresetButtonVisual(BtnVisualPerformance, TuneViewModel.IsVisualPerformanceActive);
+        }
+
+        private void UpdateVisualPresetButtonVisual(Button? btn, bool isActive)
+        {
+            if (btn == null) return;
+            btn.Background = (Brush)FindResource(isActive ? "PrimarySoftBrush" : "ElevatedBackgroundBrush");
+            btn.BorderBrush = (Brush)FindResource(isActive ? "PrimaryBrush" : "BorderStrongBrush");
+            btn.Foreground = (Brush)FindResource(isActive ? "PrimaryTextBrush" : "TextPrimaryBrush");
+        }
+
         private async Task RefreshTuneHistorySummaryAsync()
         {
             try
             {
-                var engine = new OptimizationTransactionEngine();
-                var history = await engine.GetHistoryAsync();
+                var history = await _transactionEngine.GetHistoryAsync();
                 if (_isClosed) return;
                 bool isAr = LocalizationManager.CurrentLanguage == "ar";
                 await Dispatcher.InvokeAsync(() =>
@@ -2284,6 +2362,581 @@ namespace Tempo
                 foreach (var (key, value) in entries)
                     dict[key] = JsonDocument.Parse(JsonSerializer.Serialize(value)).RootElement.Clone();
                 return dict;
+            }
+        }
+
+        private sealed class WindowTunePreviewHost : ITunePreviewHost
+        {
+            private readonly MainWindow _window;
+            public WindowTunePreviewHost(MainWindow window) => _window = window;
+
+            public Task<bool> ConfirmPreviewAsync(
+                string title,
+                string badgeText,
+                string summaryBody,
+                OperationPreview preview,
+                bool isWarning,
+                CancellationToken ct = default)
+                => _window.ShowPreviewModalAsync(title, badgeText, summaryBody, isWarning, preview.Token?.Sha256Hash);
+        }
+
+        private sealed class WindowTunePrivacyAdapter : ITunePrivacyAdapter
+        {
+            private readonly MainWindow _window;
+            public WindowTunePrivacyAdapter(MainWindow window) => _window = window;
+
+            public Task<IReadOnlyList<PrivacyTweakModel>> LoadPrivacyTweaksAsync(bool isPortableMode, CancellationToken ct = default)
+                => Task.Run<IReadOnlyList<PrivacyTweakModel>>(() =>
+                {
+                    var defs = TuneViewModel.BuildDefaultPrivacyDefinitions();
+                    var list = new List<PrivacyTweakModel>(defs.Count);
+                    foreach (var def in defs)
+                    {
+                        var (enabled, state) = def.IsMachineScope
+                            ? TuneSystemService.ReadHklmPrivacyState(def.TweakId)
+                            : TuneSystemService.ReadHkcuPrivacyState(def.TweakId);
+                        list.Add(def.ToModel(enabled, state, isPortableMode));
+                    }
+                    return list;
+                }, ct);
+
+            public async Task<TuneOperationOutcome> SetPrivacyBatchAsync(
+                IReadOnlyList<PrivacyTweakModel> tweaks,
+                bool enablePrivacy,
+                OperationPreview approvedPreview,
+                bool isPortableMode,
+                CancellationToken ct = default)
+            {
+                bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                Guid batchGroupId = Guid.NewGuid();
+                var recorded = new List<TransactionRecord>();
+
+                foreach (var tweak in tweaks.Where(t => !t.IsMachineScope))
+                {
+                    var (_, beforeState) = await Task.Run(() => TuneSystemService.ReadHkcuPrivacyState(tweak.TweakId), ct);
+                    StateValue afterState = await Task.Run(() => TuneSystemService.ApplyHkcuPrivacyTweak(tweak.TweakId, enablePrivacy), ct);
+                    recorded.Add(new TransactionRecord(
+                        Guid.NewGuid(),
+                        batchGroupId,
+                        DateTimeOffset.UtcNow,
+                        "tune.privacy",
+                        tweak.TweakId,
+                        TuneConstants.PrivacyHkcuActionId,
+                        tweak.DisplayTitle,
+                        beforeState,
+                        afterState,
+                        IsReversible: true,
+                        TransactionRecordStatus.Applied,
+                        Metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["tweakId"] = tweak.TweakId,
+                            ["scope"] = "user"
+                        }));
+                }
+
+                var machineTweaks = tweaks.Where(t => t.IsMachineScope).ToList();
+                if (machineTweaks.Count > 0 && !isPortableMode)
+                {
+                    var steps = new List<BatchStep>(machineTweaks.Count);
+                    for (int i = 0; i < machineTweaks.Count; i++)
+                    {
+                        var tweak = machineTweaks[i];
+                        if (!TuneCatalog.SystemPrivacyTweaks.TryGetValue(tweak.TweakId, out var sysDef))
+                            continue;
+                        string mode = enablePrivacy ? "apply" : "restore";
+                        string desiredState = enablePrivacy ? TuneCatalog.BuildApplyStateJson(sysDef) : TuneCatalog.MissingStateToken;
+                        steps.Add(new BatchStep(
+                            $"p{i + 1}",
+                            BatchActionAllowlist.PrivacySystemTweakActionId,
+                            tweak.TweakId,
+                            tweak.CurrentState,
+                            Params(("tweakId", tweak.TweakId), ("mode", mode), ("desiredState", desiredState))));
+                    }
+
+                    if (steps.Count > 0)
+                    {
+                        var outcome = await _window._batchElevationClient.ExecuteAsync(
+                            batchGroupId,
+                            steps,
+                            requestRestorePoint: false,
+                            restorePointDescriptionKey: "TxTunePrivacyBatch",
+                            ct);
+
+                        if (outcome.Status == BatchLaunchStatus.Completed && outcome.Result != null)
+                        {
+                            var byTarget = outcome.Result.Steps.ToDictionary(s => s.TargetId, StringComparer.Ordinal);
+                            foreach (var tweak in machineTweaks)
+                            {
+                                if (!byTarget.TryGetValue(tweak.TweakId, out var stepRes) || stepRes.Status != BatchStepStatus.Applied)
+                                    continue;
+                                recorded.Add(new TransactionRecord(
+                                    Guid.NewGuid(),
+                                    batchGroupId,
+                                    DateTimeOffset.UtcNow,
+                                    "tune.privacy",
+                                    tweak.TweakId,
+                                    BatchActionAllowlist.PrivacySystemTweakActionId,
+                                    tweak.DisplayTitle,
+                                    stepRes.Before ?? tweak.CurrentState,
+                                    stepRes.After ?? new StateValue.Missing(),
+                                    IsReversible: true,
+                                    TransactionRecordStatus.Applied,
+                                    Metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+                                    {
+                                        ["tweakId"] = tweak.TweakId,
+                                        ["scope"] = "machine"
+                                    }));
+                            }
+                        }
+                    }
+                }
+
+                string msg = recorded.Count > 0
+                    ? (isAr ? $"تم تطبيق {recorded.Count} مفتاح خصوصية وحفظ الحالة الأصلية." : $"Applied {recorded.Count} privacy control(s) with rollback saved.")
+                    : (isAr ? "لم يتم تطبيق أي تعديل." : "No privacy changes applied.");
+                return new TuneOperationOutcome(recorded.Count > 0, recorded, msg);
+            }
+
+            public async Task<TuneOperationOutcome> SetPrivacyTweakAsync(
+                PrivacyTweakModel tweak,
+                bool enablePrivacy,
+                OperationPreview approvedPreview,
+                bool isPortableMode,
+                CancellationToken ct = default)
+            {
+                bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                if (!tweak.IsMachineScope)
+                {
+                    var (beforeEnabled, beforeState) = await Task.Run(() => TuneSystemService.ReadHkcuPrivacyState(tweak.TweakId), ct);
+                    _ = beforeEnabled;
+                    StateValue afterState = await Task.Run(() => TuneSystemService.ApplyHkcuPrivacyTweak(tweak.TweakId, enablePrivacy), ct);
+
+                    var tx = new TransactionRecord(
+                        Guid.NewGuid(),
+                        Guid.NewGuid(),
+                        DateTimeOffset.UtcNow,
+                        "tune.privacy",
+                        tweak.TweakId,
+                        TuneConstants.PrivacyHkcuActionId,
+                        tweak.DisplayTitle,
+                        beforeState,
+                        afterState,
+                        IsReversible: true,
+                        TransactionRecordStatus.Applied,
+                        Metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["tweakId"] = tweak.TweakId,
+                            ["scope"] = "user"
+                        });
+
+                    string msg = isAr
+                        ? $"تم تحديث {tweak.DisplayTitle} (نطاق المستخدم)"
+                        : $"Updated {tweak.DisplayTitle} (HKCU)";
+                    return new TuneOperationOutcome(true, new[] { tx }, msg);
+                }
+
+                if (isPortableMode)
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(), "Disabled in Portable mode.");
+
+                if (!TuneCatalog.SystemPrivacyTweaks.TryGetValue(tweak.TweakId, out var sysDef))
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(), "Unknown system privacy tweak.");
+
+                string mode = enablePrivacy ? "apply" : "restore";
+                string desiredState = enablePrivacy
+                    ? TuneCatalog.BuildApplyStateJson(sysDef)
+                    : TuneCatalog.MissingStateToken;
+
+                var step = new BatchStep(
+                    "s1",
+                    BatchActionAllowlist.PrivacySystemTweakActionId,
+                    tweak.TweakId,
+                    tweak.CurrentState,
+                    Params(("tweakId", tweak.TweakId), ("mode", mode), ("desiredState", desiredState)));
+
+                var outcome = await _window._batchElevationClient.ExecuteAsync(
+                    Guid.NewGuid(),
+                    new[] { step },
+                    requestRestorePoint: false,
+                    restorePointDescriptionKey: "TxTunePrivacy",
+                    ct);
+
+                if (outcome.Status == BatchLaunchStatus.Cancelled)
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(),
+                        isAr ? "تم إلغاء إذن المسؤول (UAC)." : "Administrator permission cancelled.");
+
+                if (outcome.Status != BatchLaunchStatus.Completed || outcome.ExitCode != BatchElevatedRunner.ExitOk || outcome.Result == null)
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(), outcome.Error ?? "Elevated privacy update failed.");
+
+                var stepRes = outcome.Result.Steps.FirstOrDefault();
+                StateValue exactBefore = stepRes?.Before ?? tweak.CurrentState;
+                StateValue exactAfter = stepRes?.After ?? new StateValue.Missing();
+
+                var sysTx = new TransactionRecord(
+                    Guid.NewGuid(),
+                    Guid.NewGuid(),
+                    DateTimeOffset.UtcNow,
+                    "tune.privacy",
+                    tweak.TweakId,
+                    BatchActionAllowlist.PrivacySystemTweakActionId,
+                    tweak.DisplayTitle,
+                    exactBefore,
+                    exactAfter,
+                    IsReversible: true,
+                    TransactionRecordStatus.Applied,
+                    Metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["tweakId"] = tweak.TweakId,
+                        ["scope"] = "machine"
+                    });
+
+                string sysMsg = isAr
+                    ? $"تم تطبيق {tweak.DisplayTitle} وحفظ الحالة الأصلية"
+                    : $"Applied {tweak.DisplayTitle} with original state logged";
+                return new TuneOperationOutcome(true, new[] { sysTx }, sysMsg);
+            }
+
+            private static IReadOnlyDictionary<string, JsonElement> Params(params (string Key, object? Value)[] entries)
+            {
+                var dict = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                foreach (var (key, value) in entries)
+                    dict[key] = JsonDocument.Parse(JsonSerializer.Serialize(value)).RootElement.Clone();
+                return dict;
+            }
+        }
+
+        private sealed class WindowTuneServicesAdapter : ITuneServicesAdapter
+        {
+            private readonly MainWindow _window;
+            public WindowTuneServicesAdapter(MainWindow window) => _window = window;
+
+            public Task<IReadOnlyList<SafeServiceModel>> LoadServicesAsync(bool isPortableMode, CancellationToken ct = default)
+                => Task.Run<IReadOnlyList<SafeServiceModel>>(() =>
+                {
+                    var list = new List<SafeServiceModel>(TuneCatalog.SafeServices.Count);
+                    foreach (var item in TuneCatalog.SafeServices)
+                    {
+                        if (HardcodedRedList.IsCriticalService(item.ServiceName))
+                            continue;
+                        var live = TuneSystemService.ReadServiceLiveStatus(item.ServiceName);
+                        list.Add(SafeServiceModel.Create(item, live.StartType, live.IsRunning, live.Exists, isPortableMode));
+                    }
+                    return list;
+                }, ct);
+
+            public async Task<TuneOperationOutcome> SetServiceManualAsync(
+                SafeServiceModel service,
+                OperationPreview approvedPreview,
+                bool isPortableMode,
+                CancellationToken ct = default)
+            {
+                bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                if (isPortableMode)
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(), "Disabled in Portable mode.");
+
+                if (HardcodedRedList.IsCriticalService(service.ServiceName)
+                    || !TuneCatalog.IsCuratedSafeService(service.ServiceName))
+                {
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(), "Service is protected by HardcodedRedList.");
+                }
+
+                var step = new BatchStep(
+                    "s1",
+                    BatchActionAllowlist.ServiceStartupTypeActionId,
+                    service.ServiceName,
+                    new StateValue.Text(service.CurrentStartType),
+                    Params(("serviceName", service.ServiceName), ("mode", "apply"), ("desiredState", "manual")));
+
+                var outcome = await _window._batchElevationClient.ExecuteAsync(
+                    Guid.NewGuid(),
+                    new[] { step },
+                    requestRestorePoint: false,
+                    restorePointDescriptionKey: "TxTuneServiceManual",
+                    ct);
+
+                if (outcome.Status == BatchLaunchStatus.Cancelled)
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(),
+                        isAr ? "تم إلغاء إذن المسؤول (UAC)." : "Administrator permission cancelled.");
+
+                if (outcome.Status != BatchLaunchStatus.Completed || outcome.ExitCode != BatchElevatedRunner.ExitOk || outcome.Result == null)
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(), outcome.Error ?? "Failed to update service startup type.");
+
+                var stepRes = outcome.Result.Steps.FirstOrDefault();
+                StateValue exactBefore = stepRes?.Before ?? new StateValue.Text(service.CurrentStartType);
+                StateValue exactAfter = stepRes?.After ?? new StateValue.Text("manual");
+
+                var tx = new TransactionRecord(
+                    Guid.NewGuid(),
+                    Guid.NewGuid(),
+                    DateTimeOffset.UtcNow,
+                    "tune.services",
+                    service.ServiceName,
+                    BatchActionAllowlist.ServiceStartupTypeActionId,
+                    service.LocalizedTitle,
+                    exactBefore,
+                    exactAfter,
+                    IsReversible: true,
+                    TransactionRecordStatus.Applied,
+                    Metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["serviceName"] = service.ServiceName
+                    });
+
+                string msg = isAr
+                    ? $"تم ضبط {service.ServiceName} على Manual (بدء عند الطلب)"
+                    : $"Set {service.ServiceName} to Manual (on-demand)";
+                return new TuneOperationOutcome(true, new[] { tx }, msg);
+            }
+
+            private static IReadOnlyDictionary<string, JsonElement> Params(params (string Key, object? Value)[] entries)
+            {
+                var dict = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                foreach (var (key, value) in entries)
+                    dict[key] = JsonDocument.Parse(JsonSerializer.Serialize(value)).RootElement.Clone();
+                return dict;
+            }
+        }
+
+        private sealed class WindowTuneProfilesAdapter : ITuneProfilesAdapter
+        {
+            private readonly MainWindow _window;
+            public WindowTuneProfilesAdapter(MainWindow window) => _window = window;
+
+            public Task<ProfilesSnapshot> LoadProfilesSnapshotAsync(CancellationToken ct = default)
+                => Task.Run(() =>
+                {
+                    var schemes = TuneSystemService.GetAvailablePowerSchemes(out Guid activeGuid);
+                    var plans = schemes.Select(s => new PowerPlanModel(s.SchemeGuid, s.FriendlyName, s.IsActive)).ToList();
+                    var vfx = TuneSystemService.ReadVisualEffectsSnapshot();
+                    return new ProfilesSnapshot(plans, activeGuid, vfx.Preset, vfx.State);
+                }, ct);
+
+            public async Task<TuneOperationOutcome> SetPowerPlanAsync(
+                PowerPlanModel targetPlan,
+                OperationPreview approvedPreview,
+                CancellationToken ct = default)
+            {
+                bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                Guid prevGuid = await Task.Run(() => TuneSystemService.GetActivePowerSchemeGuid(), ct);
+                bool ok = await Task.Run(() => TuneSystemService.SetActivePowerScheme(targetPlan.SchemeGuid), ct);
+                if (!ok)
+                    return new TuneOperationOutcome(false, Array.Empty<TransactionRecord>(), "Failed to switch Windows Power Plan.");
+
+                var tx = new TransactionRecord(
+                    Guid.NewGuid(),
+                    Guid.NewGuid(),
+                    DateTimeOffset.UtcNow,
+                    "tune.profiles",
+                    "active-powerplan",
+                    TuneConstants.PowerPlanActionId,
+                    targetPlan.FriendlyName,
+                    new StateValue.Text(prevGuid.ToString("D")),
+                    new StateValue.Text(targetPlan.SchemeGuid.ToString("D")),
+                    IsReversible: true,
+                    TransactionRecordStatus.Applied,
+                    Metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["schemeGuid"] = targetPlan.SchemeGuid.ToString("D")
+                    });
+
+                string msg = isAr
+                    ? $"تم تفعيل خطة الطاقة: {targetPlan.FriendlyName}"
+                    : $"Activated Power Plan: {targetPlan.FriendlyName}";
+                return new TuneOperationOutcome(true, new[] { tx }, msg);
+            }
+
+            public async Task<TuneOperationOutcome> SetVisualEffectsAsync(
+                VisualEffectsPreset preset,
+                OperationPreview approvedPreview,
+                CancellationToken ct = default)
+            {
+                bool isAr = LocalizationManager.CurrentLanguage == "ar";
+                var beforeSnap = await Task.Run(() => TuneSystemService.ReadVisualEffectsSnapshot(), ct);
+                StateValue afterState = await Task.Run(() => TuneSystemService.ApplyVisualEffectsPreset(preset), ct);
+
+                var tx = new TransactionRecord(
+                    Guid.NewGuid(),
+                    Guid.NewGuid(),
+                    DateTimeOffset.UtcNow,
+                    "tune.profiles",
+                    "visual-fx",
+                    TuneConstants.VisualFxActionId,
+                    preset.ToString(),
+                    beforeSnap.State,
+                    afterState,
+                    IsReversible: true,
+                    TransactionRecordStatus.Applied);
+
+                string msg = isAr
+                    ? "تم تحديث المؤثرات البصرية وحفظ الحالة السابقة"
+                    : "Visual Effects preset applied with previous state logged";
+                return new TuneOperationOutcome(true, new[] { tx }, msg);
+            }
+        }
+
+        private async void BtnPrivacyTweakToggle_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not CheckBox cb || cb.DataContext is not PrivacyTweakModel tweak)
+                return;
+
+            bool targetEnabled = !tweak.IsPrivacyEnabled;
+            try
+            {
+                await TuneViewModel.TogglePrivacyTweakAsync(tweak, targetEnabled);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnPrivacyTweakToggle", ex);
+            }
+            finally
+            {
+                cb.IsChecked = tweak.IsPrivacyEnabled;
+                SyncTuneUiFromViewModel();
+            }
+        }
+
+        private async void BtnApplySafePrivacy_Click(object sender, RoutedEventArgs e)
+        {
+            BtnApplySafePrivacy.IsEnabled = false;
+            try
+            {
+                await TuneViewModel.ApplyRecommendedPrivacyAsync();
+                SyncTuneUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnApplySafePrivacy", ex);
+            }
+            finally
+            {
+                BtnApplySafePrivacy.IsEnabled = true;
+            }
+        }
+
+        private async void BtnUndoPrivacyLast_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await TuneViewModel.UndoLastPrivacyAsync();
+                SyncTuneUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnUndoPrivacyLast", ex);
+            }
+        }
+
+        private async void BtnRestoreAllPrivacy_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await TuneViewModel.RestoreAllPrivacyAsync();
+                SyncTuneUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnRestoreAllPrivacy", ex);
+            }
+        }
+
+        private async void BtnRefreshServices_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await LoadTuneAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnRefreshServices", ex);
+            }
+        }
+
+        private async void BtnSetServiceManual_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.DataContext is not SafeServiceModel svc)
+                return;
+
+            btn.IsEnabled = false;
+            try
+            {
+                await TuneViewModel.SetServiceManualAsync(svc);
+                SyncTuneUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnSetServiceManual", ex);
+            }
+            finally
+            {
+                btn.IsEnabled = svc.CanSetManual;
+            }
+        }
+
+        private async void BtnRestoreService_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.DataContext is not SafeServiceModel svc)
+                return;
+
+            btn.IsEnabled = false;
+            try
+            {
+                await TuneViewModel.RestoreServiceAsync(svc);
+                SyncTuneUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnRestoreService", ex);
+            }
+            finally
+            {
+                btn.IsEnabled = svc.CanRestoreAction;
+            }
+        }
+
+        private async void BtnSelectPowerPlan_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.DataContext is not PowerPlanModel plan)
+                return;
+
+            try
+            {
+                await TuneViewModel.SelectPowerPlanAsync(plan);
+                SyncTuneUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnSelectPowerPlan", ex);
+            }
+        }
+
+        private async void BtnSelectVisualPreset_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string raw)
+                return;
+
+            if (!Enum.TryParse<VisualEffectsPreset>(raw, ignoreCase: false, out var preset))
+                return;
+
+            try
+            {
+                await TuneViewModel.SelectVisualEffectsAsync(preset);
+                SyncTuneUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnSelectVisualPreset", ex);
+            }
+        }
+
+        private async void BtnUndoProfileLast_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await TuneViewModel.UndoLastProfileAsync();
+                SyncTuneUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnUndoProfileLast", ex);
             }
         }
 
@@ -3828,6 +4481,11 @@ namespace Tempo
                 CleanViewModel.RefreshLocalizedLabels();
                 SyncCleanUiFromViewModel();
                 SyncBootUiFromViewModel();
+            }
+            if (TuneViewModel != null)
+            {
+                TuneViewModel.RefreshLocalizedLabels();
+                SyncTuneUiFromViewModel();
             }
             if (HomeViewModel != null)
             {
