@@ -16,6 +16,7 @@ namespace Tempo.ViewModels
         private string _currentSection = "Home";
         private string _activeCleanSubTab = "Cleaner";
         private string _activeTuneSubTab = "Privacy";
+        private string _activeAppsSubTab = "Running";
         private string _currentTheme = "dark";
         private string _currentLanguage = "en";
         private bool _isPortableMode;
@@ -42,6 +43,12 @@ namespace Tempo.ViewModels
         {
             get => _activeTuneSubTab;
             private set => SetField(ref _activeTuneSubTab, value);
+        }
+
+        public string ActiveAppsSubTab
+        {
+            get => _activeAppsSubTab;
+            private set => SetField(ref _activeAppsSubTab, value);
         }
 
         public string CurrentTheme
@@ -136,6 +143,16 @@ namespace Tempo.ViewModels
                 "Debloat" => "Debloat",
                 "History" => "History",
                 _ => "Privacy"
+            };
+        }
+
+        public void SelectAppsSubTab(string? subTab)
+        {
+            ActiveAppsSubTab = subTab switch
+            {
+                "Gaming" => "Gaming",
+                "WinGet" => "WinGet",
+                _ => "Running"
             };
         }
 

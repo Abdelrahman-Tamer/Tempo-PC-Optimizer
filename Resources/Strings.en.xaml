@@ -352,4 +352,28 @@
     <system:String x:Key="TuneHistoryBadgeRestored">Restored</system:String>
     <system:String x:Key="TuneHistoryRestoreBtn">Restore</system:String>
     <system:String x:Key="TuneHistoryPortableNote">Portable mode: user-scope rollbacks remain active; machine-scope entries are marked Admin Required and skipped in Restore All (zero UAC).</system:String>
+
+    <!-- Apps Page: Running, Gaming & Sleep, WinGet Hub (T9) -->
+    <system:String x:Key="AppsSubRunning">Running</system:String>
+    <system:String x:Key="AppsSubGaming">Gaming &amp; Sleep</system:String>
+    <system:String x:Key="AppsSubWinGet">WinGet Hub</system:String>
+    <system:String x:Key="AppsBadgeNew">New</system:String>
+    <system:String x:Key="AppsGamingTitle">Gaming Mode</system:String>
+    <system:String x:Key="AppsGamingDesc">Switches to High Performance power plan and throttles selected apps to BelowNormal + EcoQoS with full restore on OFF or exit.</system:String>
+    <system:String x:Key="AppsGamingOff">Off</system:String>
+    <system:String x:Key="AppsGamingRestoreBtn">Restore All</system:String>
+    <system:String x:Key="AppsSleepTitle">App Sleep (EcoQoS)</system:String>
+    <system:String x:Key="AppsSleepDesc">Select non-essential apps for Gaming Mode or throttle individually. Protected system processes are always excluded.</system:String>
+    <system:String x:Key="AppsSleepWakeAllBtn">Wake All</system:String>
+    <system:String x:Key="AppsSleepEmptyText">Refresh Running Apps to inspect eligible background applications.</system:String>
+    <system:String x:Key="AppsProtectedLabel">Protected</system:String>
+    <system:String x:Key="AppsWinGetTitle">WinGet Hub</system:String>
+    <system:String x:Key="AppsWinGetConsentBadge">Consent Req</system:String>
+    <system:String x:Key="AppsWinGetDesc">Read-only upgrade scan with explicit SHA-256 Preview consent before any package update. No silent installs, no --force.</system:String>
+    <system:String x:Key="AppsWinGetUacNotice">Portable note: Tempo requests zero UAC. External WinGet installers may show a Windows UAC prompt.</system:String>
+    <system:String x:Key="AppsWinGetCheckBtn">Check Updates</system:String>
+    <system:String x:Key="AppsWinGetUpdateSelectedBtn">Update Selected</system:String>
+    <system:String x:Key="AppsWinGetUpdateAllBtn">Update All</system:String>
+    <system:String x:Key="AppsWinGetUnavailableTitle">WinGet is unavailable</system:String>
+    <system:String x:Key="AppsWinGetEmptyText">No pending upgrades loaded. Click Check Updates to scan installed packages.</system:String>
 </ResourceDictionary>

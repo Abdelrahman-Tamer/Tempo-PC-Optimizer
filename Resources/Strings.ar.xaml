@@ -352,4 +352,28 @@
     <system:String x:Key="TuneHistoryBadgeRestored">تمت الاستعادة</system:String>
     <system:String x:Key="TuneHistoryRestoreBtn">استعادة</system:String>
     <system:String x:Key="TuneHistoryPortableNote">الوضع المحمول: تبقى عمليات التراجع الخاصة بالمستخدم فعّالة، وتُوسم تعديلات النظام بأنها تتطلب أدمن ويتم تخطيها في استعادة الكل (بدون UAC).</system:String>
+
+    <!-- Apps Page: Running, Gaming & Sleep, WinGet Hub (T9) -->
+    <system:String x:Key="AppsSubRunning">الشغالة</system:String>
+    <system:String x:Key="AppsSubGaming">الألعاب والسكون</system:String>
+    <system:String x:Key="AppsSubWinGet">WinGet Hub</system:String>
+    <system:String x:Key="AppsBadgeNew">جديد</system:String>
+    <system:String x:Key="AppsGamingTitle">وضع الألعاب</system:String>
+    <system:String x:Key="AppsGamingDesc">يحوّل خطة الطاقة إلى الأداء العالي ويهدّئ التطبيقات المحددة بوضع BelowNormal وEcoQoS مع استعادة كاملة عند الإيقاف أو إغلاق البرنامج.</system:String>
+    <system:String x:Key="AppsGamingOff">متوقف</system:String>
+    <system:String x:Key="AppsGamingRestoreBtn">استعادة الكل</system:String>
+    <system:String x:Key="AppsSleepTitle">سكون التطبيقات (EcoQoS)</system:String>
+    <system:String x:Key="AppsSleepDesc">حدد التطبيقات غير الأساسية لوضع الألعاب أو ضعها في وضع السكون بشكل فردي. العمليات المحمية مستثناة دائماً.</system:String>
+    <system:String x:Key="AppsSleepWakeAllBtn">إيقاظ الكل</system:String>
+    <system:String x:Key="AppsSleepEmptyText">حدّث قائمة التطبيقات الشغالة لعرض التطبيقات القابلة للسكون.</system:String>
+    <system:String x:Key="AppsProtectedLabel">محمي</system:String>
+    <system:String x:Key="AppsWinGetTitle">WinGet Hub</system:String>
+    <system:String x:Key="AppsWinGetConsentBadge">يتطلب موافقة</system:String>
+    <system:String x:Key="AppsWinGetDesc">فحص تحديثات للقراءة فقط مع معاينة وموافقة صريحة ببصمة SHA-256 قبل أي تحديث. بدون تثبيت صامت وبدون force--.</system:String>
+    <system:String x:Key="AppsWinGetUacNotice">ملاحظة الوضع المحمول: Tempo لا يطلب صلاحية مسؤول، لكن مثبتات WinGet الخارجية قد تعرض نافذة UAC.</system:String>
+    <system:String x:Key="AppsWinGetCheckBtn">فحص التحديثات</system:String>
+    <system:String x:Key="AppsWinGetUpdateSelectedBtn">تحديث المحدد</system:String>
+    <system:String x:Key="AppsWinGetUpdateAllBtn">تحديث الكل</system:String>
+    <system:String x:Key="AppsWinGetUnavailableTitle">WinGet غير متوفر</system:String>
+    <system:String x:Key="AppsWinGetEmptyText">لا توجد تحديثات محمّلة. اضغط فحص التحديثات لفحص الحزم المثبّتة.</system:String>
 </ResourceDictionary>

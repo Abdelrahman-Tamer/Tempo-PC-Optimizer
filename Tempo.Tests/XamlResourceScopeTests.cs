@@ -182,6 +182,7 @@ namespace Tempo.Tests
                         string[] sections = { "Home", "Clean", "Tune", "Apps", "Hardware", "Settings", "Feedback" };
                         string[] cleanTabs = { "Cleaner", "Boot" };
                         string[] tuneTabs = { "Privacy", "Services", "Profiles", "Debloat", "History" };
+                        string[] appsTabs = { "Running", "Gaming", "WinGet" };
                         string[] themes = { "dark", "light" };
                         string[] langs = { "en", "ar" };
 
@@ -210,6 +211,15 @@ namespace Tempo.Tests
                                         foreach (string sub in tuneTabs)
                                         {
                                             win.SelectTuneSubTab(sub);
+                                            PumpAndLayout(win);
+                                            Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                        }
+                                    }
+                                    else if (section == "Apps")
+                                    {
+                                        foreach (string sub in appsTabs)
+                                        {
+                                            win.SelectAppsSubTab(sub);
                                             PumpAndLayout(win);
                                             Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
                                         }
@@ -250,6 +260,15 @@ namespace Tempo.Tests
                                         foreach (string sub in tuneTabs)
                                         {
                                             win.SelectTuneSubTab(sub);
+                                            PumpAndLayout(win);
+                                            Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                        }
+                                    }
+                                    else if (section == "Apps")
+                                    {
+                                        foreach (string sub in appsTabs)
+                                        {
+                                            win.SelectAppsSubTab(sub);
                                             PumpAndLayout(win);
                                             Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
                                         }
@@ -406,6 +425,90 @@ namespace Tempo.Tests
                                     foreach (string sub in new[] { "Privacy", "Services", "Profiles", "Debloat", "History" })
                                     {
                                         win.SelectTuneSubTab(sub);
+                                        PumpAndLayout(win);
+                                        Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        win.Close();
+                    }
+                });
+            }
+            finally
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    LocalizationManager.Initialize(prevLang);
+                    ThemeManager.Initialize(prevTheme);
+                });
+            }
+        }
+
+        [Fact]
+        public void MainWindow_AppsPopulatedLists_ZeroHorizontalScrollAt520And480()
+        {
+            string prevLang = LocalizationManager.CurrentLanguage;
+            string prevTheme = ThemeManager.CurrentTheme;
+
+            try
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                    var win = new MainWindow
+                    {
+                        IsShowcaseMode = true,
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000,
+                        Width = 520.0,
+                        Height = 826.0
+                    };
+                    win.PauseBackgroundTimers();
+                    try
+                    {
+                        var sample1 = new ViewModels.RunningAppSnapshot(
+                            "chrome", "Google Chrome (Long Window Title Test)", "chrome",
+                            1536.0, 8, true,
+                            new[] { new Tempo.Services.ProcessIdentity(101, DateTime.UtcNow.AddMinutes(-5), @"C:\Program Files\Google\Chrome\Application\chrome.exe", "chrome", 1) },
+                            new[] { "chrome" },
+                            RamPercentOfTotal: 25.0);
+                        var sample2 = new ViewModels.RunningAppSnapshot(
+                            "spotify", "Spotify Music", "spotify",
+                            512.0, 3, false,
+                            new[] { new Tempo.Services.ProcessIdentity(102, DateTime.UtcNow.AddMinutes(-5), @"C:\Users\Test\AppData\Roaming\Spotify\Spotify.exe", "spotify", 1) },
+                            new[] { "spotify" },
+                            RamPercentOfTotal: 8.5);
+
+                        win.AppsViewModel.RunningApps.Add(new ViewModels.RunningAppItemModel(sample1));
+                        win.AppsViewModel.RunningApps.Add(new ViewModels.RunningAppItemModel(sample2));
+                        win.AppsViewModel.SleepApps.Add(new ViewModels.SleepAppItemModel(sample1));
+                        win.AppsViewModel.SleepApps.Add(new ViewModels.SleepAppItemModel(sample2) { IsSleeping = true });
+                        win.AppsViewModel.WinGetUpdates.Add(new ViewModels.WinGetUpdateItemModel(
+                            new Tempo.Services.WinGetPackageUpdate("Visual Studio Code", "Microsoft.VisualStudioCode", "1.95.0", "1.96.2")));
+                        win.AppsViewModel.WinGetUpdates.Add(new ViewModels.WinGetUpdateItemModel(
+                            new Tempo.Services.WinGetPackageUpdate("7-Zip Compression Utility", "7zip.7zip", "24.08", "24.09")));
+
+                        win.SelectTab("Apps");
+                        foreach (var (w, h) in new[] { (520.0, 826.0), (480.0, 640.0) })
+                        {
+                            win.Width = w;
+                            win.Height = h;
+                            foreach (string theme in new[] { "dark", "light" })
+                            {
+                                win.ApplyTheme(theme);
+                                foreach (string lang in new[] { "en", "ar" })
+                                {
+                                    LocalizationManager.SetLanguage(lang);
+                                    win.ApplyLanguageUi(lang);
+                                    foreach (string sub in new[] { "Running", "Gaming", "WinGet" })
+                                    {
+                                        win.SelectAppsSubTab(sub);
                                         PumpAndLayout(win);
                                         Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
                                     }

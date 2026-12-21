@@ -131,6 +131,8 @@ namespace Tempo.ViewModels
             "tune.profiles" => IsRtl ? "الأوضاع" : "Profiles",
             "tune.debloat" => IsRtl ? "إزالة التطبيقات" : "Debloat",
             "boot.startup" => IsRtl ? "بدء التشغيل" : "Startup",
+            "apps.gaming" => IsRtl ? "وضع الألعاب" : "Gaming Mode",
+            "apps.winget" => "WinGet",
             "clean.smart" => IsRtl ? "التنظيف الذكي" : "Clean",
             "home.smart-care" => IsRtl ? "العناية الذكية" : "Smart Care",
             "Safety" => IsRtl ? "الأمان" : "Safety",
