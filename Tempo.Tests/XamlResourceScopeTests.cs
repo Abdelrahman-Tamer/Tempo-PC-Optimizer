@@ -620,6 +620,147 @@ namespace Tempo.Tests
             }
         }
 
+        [Fact]
+        public void MainWindow_SettingsAndFeedback_ZeroHorizontalScrollAt520And480()
+        {
+            string prevLang = LocalizationManager.CurrentLanguage;
+            string prevTheme = ThemeManager.CurrentTheme;
+
+            try
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                    var win = new MainWindow
+                    {
+                        IsShowcaseMode = true,
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000,
+                        Width = 520.0,
+                        Height = 826.0
+                    };
+                    win.PauseBackgroundTimers();
+                    try
+                    {
+                        foreach (var (w, h) in new[] { (520.0, 826.0), (480.0, 640.0) })
+                        {
+                            win.Width = w;
+                            win.Height = h;
+                            foreach (string theme in new[] { "dark", "light" })
+                            {
+                                win.ApplyTheme(theme);
+                                foreach (string lang in new[] { "en", "ar" })
+                                {
+                                    LocalizationManager.SetLanguage(lang);
+                                    win.ApplyLanguageUi(lang);
+
+                                    foreach (string section in new[] { "Settings", "Feedback" })
+                                    {
+                                        win.SelectTab(section);
+                                        PumpAndLayout(win);
+                                        Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                    }
+
+                                    Assert.NotNull(win.BtnSettingsQuickBoot);
+                                    Assert.NotNull(win.BtnSettingsQuickHistory);
+                                    Assert.NotNull(win.BtnCopyDiagnostics);
+                                    Assert.NotNull(win.BtnSubmitFeedback);
+                                }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        win.Close();
+                    }
+                });
+            }
+            finally
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    LocalizationManager.Initialize(prevLang);
+                    ThemeManager.Initialize(prevTheme);
+                });
+            }
+        }
+
+        [Fact]
+        public void MainWindow_MiniBarTopAndSide_DarkLightEnAr_CleanAndSynced()
+        {
+            string prevLang = LocalizationManager.CurrentLanguage;
+            string prevTheme = ThemeManager.CurrentTheme;
+
+            try
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                    var win = new MainWindow
+                    {
+                        IsShowcaseMode = true,
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000,
+                    };
+                    win.PauseBackgroundTimers();
+                    try
+                    {
+                        foreach (var dock in new[] { DockPosition.TopToolbar, DockPosition.Side })
+                        {
+                            win._toolbarDock = dock;
+                            win._isToolbarEnabled = true;
+
+                            foreach (string theme in new[] { "dark", "light" })
+                            {
+                                win.ApplyTheme(theme);
+                                foreach (string lang in new[] { "en", "ar" })
+                                {
+                                    LocalizationManager.SetLanguage(lang);
+                                    win.ApplyLanguageUi(lang);
+
+                                    var expectedDir = lang == "ar" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                                    Assert.Equal(expectedDir, win.CompanionBarHorizontal.FlowDirection);
+                                    Assert.Equal(expectedDir, win.CompanionBarVertical.FlowDirection);
+
+                                    var activeBar = dock == DockPosition.Side
+                                        ? win.CompanionBarVertical
+                                        : win.CompanionBarHorizontal;
+                                    Assert.NotNull(activeBar.Background);
+                                    Assert.NotNull(activeBar.BorderBrush);
+                                    Assert.True(win.BarCpuKpiArcH.Stroke != null);
+                                    Assert.True(win.BarRamKpiArcH.Stroke != null);
+                                    Assert.True(win.BarCpuKpiArcV.Stroke != null);
+                                    Assert.True(win.BarRamKpiArcV.Stroke != null);
+                                }
+                            }
+                        }
+
+                        // Ensure no legacy hardcoded dark hex animation values remain in MainWindow.xaml.cs
+                        string csPath = Path.Combine(RepoRoot(), "MainWindow.xaml.cs");
+                        string cs = File.ReadAllText(csPath);
+                        Assert.DoesNotContain("Color.FromRgb(0x2E, 0x3A, 0x52)", cs, StringComparison.Ordinal);
+                        Assert.DoesNotContain("Color.FromRgb(0x00, 0xE5, 0xFF)", cs, StringComparison.Ordinal);
+                    }
+                    finally
+                    {
+                        win.Close();
+                    }
+                });
+            }
+            finally
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    LocalizationManager.Initialize(prevLang);
+                    ThemeManager.Initialize(prevTheme);
+                });
+            }
+        }
+
         private static IEnumerable<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
         {
             int count = VisualTreeHelper.GetChildrenCount(root);

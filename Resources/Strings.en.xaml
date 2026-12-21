@@ -131,6 +131,8 @@
     <system:String x:Key="SettingsRuntimeTitle">Runtime &amp; Elevation</system:String>
     <system:String x:Key="SettingsRuntimeModeLabel">Runtime Mode</system:String>
     <system:String x:Key="SettingsHelperStatusLabel">Elevated Helper</system:String>
+    <system:String x:Key="SettingsOpenRestoreHistoryBtn">Restore History</system:String>
+    <system:String x:Key="SettingsRestoreHistoryDesc">Review applied tweaks and undo changes safely.</system:String>
     <system:String x:Key="RuntimeModeInstalled">Installed</system:String>
     <system:String x:Key="RuntimeModePortable">Portable</system:String>
     <system:String x:Key="HelperStatusVerified">Fail-Closed Verified</system:String>
@@ -152,7 +154,7 @@
     <system:String x:Key="TxtAboutDesc">Fast, safe Windows cleaner and system monitor.</system:String>
 
     <!-- Toolbars -->
-    <system:String x:Key="ToolbarTooltipBoost">Boost RAM &amp; Clean Temp</system:String>
+    <system:String x:Key="ToolbarTooltipBoost">Quick Boost (Trim RAM)</system:String>
     <system:String x:Key="ToolbarTooltipOpenDashboard">Open Main Window</system:String>
     <system:String x:Key="ToolbarTooltipPin">Pin / Auto-hide</system:String>
     <system:String x:Key="ToolbarTooltipHide">Hide</system:String>
@@ -242,6 +244,10 @@
     <system:String x:Key="FeedbackMessagePlaceholder">Describe your feedback, issue, or idea in detail...</system:String>
     <system:String x:Key="FeedbackIncludeSpecs">Include basic hardware info (CPU/RAM) for easier diagnostics</system:String>
     <system:String x:Key="BtnSendFeedback">Send Feedback</system:String>
+    <system:String x:Key="BtnCopyDiagnostics">Copy Diagnostics</system:String>
+    <system:String x:Key="BtnCopyDiagnosticsSuccess">Diagnostics Copied</system:String>
+    <system:String x:Key="FeedbackDiagnosticsCopiedToast">PII-free diagnostics copied to clipboard.</system:String>
+    <system:String x:Key="FeedbackDiagnosticsCopyError">Could not copy diagnostics to clipboard.</system:String>
     <system:String x:Key="FeedbackEmptyWarning">Please type your feedback message before sending.</system:String>
     <system:String x:Key="FeedbackSuccessToast">Thank you! Opening your email client to send feedback...</system:String>
     <system:String x:Key="FeedbackSentSuccess">Thank you! Your feedback has been sent directly.</system:String>

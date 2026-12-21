@@ -157,6 +157,7 @@ namespace Tempo
         public DebloatAndHistoryViewModel DebloatHistoryViewModel { get; private set; } = null!;
         public AppsViewModel AppsViewModel { get; private set; } = null!;
         public HardwareViewModel HardwareViewModel { get; private set; } = null!;
+        public SettingsAndFeedbackViewModel SettingsFeedbackViewModel { get; private set; } = null!;
         private HardwareSpecsSnapshot? _latestHardwareSpecs;
         private readonly PreviewContractEngine _previewContractEngine = new();
         private readonly OptimizationTransactionEngine _transactionEngine = new();
@@ -304,6 +305,22 @@ namespace Tempo
             if (ListTopProcesses != null) ListTopProcesses.ItemsSource = HardwareViewModel.TopRamProcesses;
             if (ListStorageDrives != null) ListStorageDrives.ItemsSource = HardwareViewModel.StorageDrives;
             SyncHardwareUiFromViewModel();
+
+            SettingsFeedbackViewModel = new SettingsAndFeedbackViewModel(
+                new WindowSettingsStore(this),
+                new WpfDiagnosticsClipboardAdapter(),
+                new HttpFeedbackSubmitter(),
+                onThemeChanged: theme =>
+                {
+                    _selectedTheme = theme;
+                    ThemeManager.SetTheme(theme);
+                    ShellViewModel.SyncTheme(theme);
+                },
+                onLanguageChanged: lang =>
+                {
+                    _selectedLanguage = lang;
+                    LocalizationManager.SetLanguage(lang);
+                });
 
             this.Closed += Window_Closed;
 
@@ -791,6 +808,7 @@ namespace Tempo
             this.ResizeMode = ResizeMode.NoResize;
 
             var wa = GetCurrentMonitorWorkArea();
+            var dockMode = (_toolbarDock == DockPosition.Side) ? MiniBarDockMode.Side : MiniBarDockMode.Top;
 
             if (_toolbarDock == DockPosition.Side)
             {
@@ -798,19 +816,21 @@ namespace Tempo
                 CompanionBarVertical.Visibility = Visibility.Visible;
                 this.Width = BarWidthV;
                 this.Height = BarHeightV;
-                this.Left = wa.right - BarWidthV - 4;
-                this.Top = wa.top + (wa.height - BarHeightV) / 2;
             }
             else
             {
                 CompanionBarVertical.Visibility = Visibility.Collapsed;
                 CompanionBarHorizontal.Visibility = Visibility.Visible;
-
                 this.Width = BarWidthH;
                 this.Height = BarHeightH;
-                this.Left = wa.left + (wa.width - BarWidthH) / 2;
-                this.Top = wa.top + 8;
             }
+
+            var pos = SettingsAndFeedbackViewModel.ClampMiniBarPosition(
+                dockMode,
+                wa.left, wa.top, wa.right, wa.bottom,
+                this.Width, this.Height);
+            this.Left = pos.Left;
+            this.Top = pos.Top;
 
             RevealFromPeek();
             if (!_isPinned) _autoHideTimer.Start();
@@ -865,6 +885,12 @@ namespace Tempo
         {
             SelectTab("Clean");
             SelectCleanSubTab("Boot");
+        }
+
+        private void BtnOpenRestoreHistory_Click(object sender, RoutedEventArgs e)
+        {
+            SelectTab("Tune");
+            SelectTuneSubTab("History");
         }
 
         private void TuneSubTab_Click(object sender, RoutedEventArgs e)
@@ -3612,11 +3638,13 @@ namespace Tempo
                     BtnToolbarBoostScaleV.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
                 }
 
-                // 3. Toolbar Pod Border Ripple: Subtle emerald glow ripple across the border
+                // 3. Toolbar Pod Border Ripple: Theme-aware emerald pulse across the border
+                var borderFromColor = (TryFindResource("BorderStrongBrush") as SolidColorBrush)?.Color ?? Colors.Gray;
+                var borderToColor = (TryFindResource("GreenBrush") as SolidColorBrush)?.Color ?? Colors.MediumSeaGreen;
                 var borderAnim = new ColorAnimation
                 {
-                    From = Color.FromRgb(0x2E, 0x3A, 0x52),
-                    To = Color.FromRgb(0x10, 0xB9, 0x81),
+                    From = borderFromColor,
+                    To = borderToColor,
                     Duration = TimeSpan.FromMilliseconds(300),
                     AutoReverse = true,
                     EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
@@ -3697,10 +3725,11 @@ namespace Tempo
             var btn = sender as Button;
             if (btn != null) btn.IsEnabled = false;
 
-            // Flash Electric Blue on Floating Pill Glow
+            // Theme-aware accent pulse on Floating Pill Glow
             if (ToolbarGlowH != null)
             {
-                var flashAnim = new ColorAnimation(Color.FromRgb(0x00, 0xE5, 0xFF), TimeSpan.FromMilliseconds(180))
+                var accentColor = (TryFindResource("PrimaryBrush") as SolidColorBrush)?.Color ?? Colors.RoyalBlue;
+                var flashAnim = new ColorAnimation(accentColor, TimeSpan.FromMilliseconds(180))
                 {
                     AutoReverse = true,
                     EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
@@ -3715,18 +3744,15 @@ namespace Tempo
             {
                 await Task.Run(async () =>
                 {
+                    // Safe user-scope RAM trim only (zero UAC in Portable mode)
                     _cleanupService.TurboRamBoost();
-                    _cleanupService.QuickCleanTemp();
 
-                    // Allow 350ms for Windows Memory Manager and filesystem to stabilize
+                    // Allow 350ms for Windows Memory Manager to stabilize
                     await Task.Delay(350);
                 });
 
                 // Live update telemetry & counters without toast banners
                 FetchTelemetryAsync();
-                LoadStorageDrivesFast();
-                LoadRecycleBinInfo();
-                TxtRecTempSize.Text = (LocalizationManager.CurrentLanguage == "ar") ? "تم التنظيف" : "Cleaned";
 
                 // Trigger completion ripple motion
                 TriggerToolbarCompletionMotions();
@@ -4535,6 +4561,11 @@ namespace Tempo
             ThemeManager.SetTheme(_selectedTheme);
             ShellViewModel.SyncTheme(_selectedTheme);
             SaveSettings();
+            if (CompanionBarHorizontal != null)
+                CompanionBarHorizontal.SetResourceReference(Border.BorderBrushProperty, "BorderStrongBrush");
+            if (CompanionBarVertical != null)
+                CompanionBarVertical.SetResourceReference(Border.BorderBrushProperty, "BorderStrongBrush");
+            UpdateRuntimeModeUi();
             UpdateSettingsActiveButtonVisuals();
             UpdateToolbarSettingsUI();
             SelectTab(ShellViewModel.CurrentSection);
@@ -5093,54 +5124,55 @@ namespace Tempo
             }
         }
 
-        private async void BtnSubmitFeedback_Click(object sender, RoutedEventArgs e)
+        private sealed class WindowSettingsStore : ISettingsStore
         {
-            string message = TxtFeedbackMessage?.Text?.Trim() ?? "";
-            bool isAr = LocalizationManager.CurrentLanguage == "ar";
+            private readonly MainWindow _window;
+            public WindowSettingsStore(MainWindow window) => _window = window;
 
-            if (string.IsNullOrWhiteSpace(message))
+            public SettingsSnapshot Load()
             {
-                string warn = LocalizationManager.GetString("FeedbackEmptyWarning", "Please type your feedback message before sending.");
-                ShowToast(warn, true);
-                TxtFeedbackMessage?.Focus();
-                return;
+                _window.LoadSettings();
+                var dock = _window._toolbarDock == DockPosition.Side ? MiniBarDockMode.Side : MiniBarDockMode.Top;
+                return new SettingsSnapshot(_window._isToolbarEnabled, dock, _window._selectedLanguage, _window._selectedTheme);
             }
 
-            string senderContact = TxtFeedbackSender?.Text?.Trim() ?? "";
-            string category = "General Feedback";
-            if (RadioFeedbackBug?.IsChecked == true) category = "Bug Report";
-            else if (RadioFeedbackFeature?.IsChecked == true) category = "Feature Request";
+            public void Save(SettingsSnapshot settings)
+            {
+                _window._isToolbarEnabled = settings.IsToolbarEnabled;
+                _window._toolbarDock = settings.ToolbarDock == MiniBarDockMode.Side ? DockPosition.Side : DockPosition.TopToolbar;
+                _window._selectedLanguage = settings.SelectedLanguage;
+                _window._selectedTheme = settings.SelectedTheme;
+                _window.SaveSettings();
+            }
+        }
 
-            string hardwareInfo = "None";
-            if (ChkIncludeSpecs?.IsChecked == true)
+        private sealed class WpfDiagnosticsClipboardAdapter : IDiagnosticsClipboardAdapter
+        {
+            public bool TryCopyText(string text)
             {
                 try
                 {
-                    var (totalGb, usedGb, _, pct) = _hardwareMonitor.GetRamMetrics();
-                    var (cpuPct, _, _) = _hardwareMonitor.GetCpuMetrics();
-                    hardwareInfo = $"App: v{UpdateService.GetCurrentVersion()} | OS: {Environment.OSVersion.VersionString} ({(Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit")}) | RAM: {usedGb:F1}GB/{totalGb:F1}GB ({pct:F0}%) | CPU: {cpuPct:F0}%";
+                    Clipboard.SetText(text);
+                    return true;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is ExternalException or InvalidOperationException)
                 {
-                    LogError("FeedbackHardwareSpecs", ex);
+                    return false;
                 }
             }
+        }
 
-            if (BtnSubmitFeedback != null)
-            {
-                BtnSubmitFeedback.IsEnabled = false;
-                BtnSubmitFeedback.Opacity = 0.6;
-            }
-
-            try
+        private sealed class HttpFeedbackSubmitter : IFeedbackSubmitter
+        {
+            public async Task<bool> SubmitAsync(FeedbackSubmission submission, CancellationToken cancellationToken = default)
             {
                 var payload = new Dictionary<string, string>
                 {
-                    { "_subject", $"[Tempo App Feedback] {category}" + (string.IsNullOrWhiteSpace(senderContact) ? "" : $" from {senderContact}") },
-                    { "category", category },
-                    { "sender", string.IsNullOrWhiteSpace(senderContact) ? "Tempo Desktop User" : senderContact },
-                    { "message", message },
-                    { "hardware", hardwareInfo },
+                    { "_subject", $"[Tempo App Feedback] {submission.Category}" + (string.IsNullOrWhiteSpace(submission.Contact) ? "" : $" from {submission.Contact}") },
+                    { "category", submission.Category },
+                    { "sender", string.IsNullOrWhiteSpace(submission.Contact) ? "Tempo Desktop User" : submission.Contact },
+                    { "message", submission.Message },
+                    { "hardware", submission.HardwareSummary },
                     { "_captcha", "false" },
                     { "_template", "table" }
                 };
@@ -5150,8 +5182,8 @@ namespace Tempo
                 request.Headers.Add("Accept", "application/json");
                 request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
 
-                var response = await _feedbackHttpClient.SendAsync(request);
-                string responseBody = await response.Content.ReadAsStringAsync();
+                var response = await _feedbackHttpClient.SendAsync(request, cancellationToken);
+                string responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
                 bool isSuccess = response.IsSuccessStatusCode;
                 if (!isSuccess && !string.IsNullOrWhiteSpace(responseBody))
@@ -5169,21 +5201,119 @@ namespace Tempo
                             };
                         }
                     }
-                    catch (Exception ex) when (ex is JsonException)
+                    catch (JsonException ex)
                     {
                         LogError("FeedbackResponseJson", ex);
                     }
                 }
 
-                if (isSuccess)
+                return isSuccess;
+            }
+        }
+
+        private DiagnosticsInput BuildCurrentDiagnosticsInput()
+        {
+            string cpuSummary = "N/A";
+            string gpuSummary = "N/A";
+            string ramSummary = "N/A";
+
+            try
+            {
+                var (totalGb, usedGb, _, pct) = _hardwareMonitor.GetRamMetrics();
+                var (cpuPct, _, _) = _hardwareMonitor.GetCpuMetrics();
+                string cpuName = !string.IsNullOrWhiteSpace(_latestHardwareSpecs?.CpuName)
+                    ? _latestHardwareSpecs.CpuName
+                    : "CPU";
+                string gpuName = !string.IsNullOrWhiteSpace(_latestHardwareSpecs?.GpuName)
+                    ? _latestHardwareSpecs.GpuName
+                    : "GPU";
+                cpuSummary = $"{cpuName} ({cpuPct:F0}%)";
+                gpuSummary = gpuName;
+                ramSummary = $"{usedGb:F1} GB / {totalGb:F1} GB ({pct:F0}%)";
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BuildCurrentDiagnosticsInput", ex);
+            }
+
+            return new DiagnosticsInput(
+                AppVersion: UpdateService.GetCurrentVersion().ToString(),
+                OsBuild: $"{Environment.OSVersion.VersionString} ({(Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit")})",
+                RuntimeMode: ShellViewModel.IsPortableMode ? "Portable" : "Installed",
+                HelperStatus: ShellViewModel.HelperStatusText,
+                Theme: ThemeManager.CurrentTheme,
+                Language: LocalizationManager.CurrentLanguage,
+                CpuSummary: cpuSummary,
+                GpuSummary: gpuSummary,
+                RamSummary: ramSummary);
+        }
+
+        private void BtnCopyDiagnostics_Click(object sender, RoutedEventArgs e)
+        {
+            bool ok = SettingsFeedbackViewModel.CopyDiagnostics(BuildCurrentDiagnosticsInput());
+            if (BtnCopyDiagnostics != null)
+            {
+                Tempo.Controls.ButtonProgress.SetIsSuccess(BtnCopyDiagnostics, ok);
+            }
+            if (TxtCopyDiagnosticsBtn != null)
+            {
+                TxtCopyDiagnosticsBtn.Text = ok
+                    ? LocalizationManager.GetString("BtnCopyDiagnosticsSuccess", "Diagnostics Copied")
+                    : LocalizationManager.GetString("BtnCopyDiagnostics", "Copy Diagnostics");
+            }
+            string toast = ok
+                ? LocalizationManager.GetString("FeedbackDiagnosticsCopiedToast", "PII-free diagnostics copied to clipboard.")
+                : LocalizationManager.GetString("FeedbackDiagnosticsCopyError", "Could not copy diagnostics to clipboard.");
+            ShowToast(toast, !ok);
+        }
+
+        private async void BtnSubmitFeedback_Click(object sender, RoutedEventArgs e)
+        {
+            bool isAr = LocalizationManager.CurrentLanguage == "ar";
+            SettingsFeedbackViewModel.FeedbackMessage = TxtFeedbackMessage?.Text ?? string.Empty;
+            SettingsFeedbackViewModel.FeedbackContact = TxtFeedbackSender?.Text ?? string.Empty;
+            SettingsFeedbackViewModel.IncludeHardwareSpecs = ChkIncludeSpecs?.IsChecked == true;
+            SettingsFeedbackViewModel.FeedbackCategory = RadioFeedbackBug?.IsChecked == true
+                ? FeedbackCategory.BugReport
+                : RadioFeedbackFeature?.IsChecked == true
+                    ? FeedbackCategory.FeatureRequest
+                    : FeedbackCategory.GeneralFeedback;
+
+            if (BtnSubmitFeedback != null)
+            {
+                BtnSubmitFeedback.IsEnabled = false;
+                Tempo.Controls.ButtonProgress.SetIsRunning(BtnSubmitFeedback, true);
+                Tempo.Controls.ButtonProgress.SetIsSuccess(BtnSubmitFeedback, false);
+            }
+
+            try
+            {
+                DiagnosticsInput? diagnostics = SettingsFeedbackViewModel.IncludeHardwareSpecs
+                    ? BuildCurrentDiagnosticsInput()
+                    : null;
+                var result = await SettingsFeedbackViewModel.SubmitFeedbackAsync(diagnostics);
+
+                if (result.IsValidationError)
                 {
+                    string warn = LocalizationManager.GetString("FeedbackEmptyWarning", "Please type your feedback message before sending.");
+                    ShowToast(warn, true);
+                    TxtFeedbackMessage?.Focus();
+                    return;
+                }
+
+                if (result.Succeeded)
+                {
+                    if (BtnSubmitFeedback != null)
+                    {
+                        Tempo.Controls.ButtonProgress.SetIsSuccess(BtnSubmitFeedback, true);
+                    }
                     string success = LocalizationManager.GetString(
                         "FeedbackSentSuccess",
                         isAr ? "شكراً لك! تم إرسال ملاحظتك بنجاح وبشكل فوري." : "Thank you! Your feedback has been sent directly.");
                     ShowToast(success, false);
 
-                    if (TxtFeedbackMessage != null) TxtFeedbackMessage.Text = "";
-                    if (TxtFeedbackSender != null) TxtFeedbackSender.Text = "";
+                    if (TxtFeedbackMessage != null) TxtFeedbackMessage.Text = string.Empty;
+                    if (TxtFeedbackSender != null) TxtFeedbackSender.Text = string.Empty;
                 }
                 else
                 {
@@ -5205,8 +5335,8 @@ namespace Tempo
             {
                 if (BtnSubmitFeedback != null)
                 {
+                    Tempo.Controls.ButtonProgress.SetIsRunning(BtnSubmitFeedback, false);
                     BtnSubmitFeedback.IsEnabled = true;
-                    BtnSubmitFeedback.Opacity = 1.0;
                 }
             }
         }
