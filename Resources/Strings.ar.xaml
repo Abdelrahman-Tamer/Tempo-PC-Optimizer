@@ -318,4 +318,22 @@
     <system:String x:Key="CleanUndoLastStartupBtn">تراجع عن الأخير</system:String>
     <system:String x:Key="SettingsBootManagerDesc">فحص زمن BIOS والإقلاع ومصادر بدء التشغيل وسجل الاستعادة</system:String>
     <system:String x:Key="SettingsOpenBootManagerBtn">المدير ←</system:String>
+
+    <!-- Tune Part 1: Privacy, Safe Services & Zero-Placebo Profiles (T7) -->
+    <system:String x:Key="TunePortableNotice">الوضع المحمول: تم تعطيل سياسات الخصوصية للنظام (HKLM) وتعديل خدمات ويندوز بدون UAC. تبقى مفاتيح المستخدم (HKCU) والأوضاع فعالة.</system:String>
+    <system:String x:Key="TunePrivacyReversibleBadge">8 قابلة للتراجع</system:String>
+    <system:String x:Key="TuneApplySafeBtn">تطبيق الآمن</system:String>
+    <system:String x:Key="TuneUndoLastBtn">تراجع عن الأخير</system:String>
+    <system:String x:Key="TuneRestoreAllBtn">استعادة الكل</system:String>
+    <system:String x:Key="TuneRefreshBtn">تحديث</system:String>
+    <system:String x:Key="TunePowerPlanTitle">خطة طاقة ويندوز</system:String>
+    <system:String x:Key="TunePowerPlanDesc">خطط طاقة ويندوز الحقيقية فقط — بدون وعود وهمية للإطارات أو البنق.</system:String>
+    <system:String x:Key="TunePowerPlanApplyBtn">تفعيل</system:String>
+    <system:String x:Key="TunePowerPlanActiveBadge">نشط</system:String>
+    <system:String x:Key="TuneVisualFxTitle">المؤثرات البصرية</system:String>
+    <system:String x:Key="TuneVisualFxBadge">آمن • HKCU</system:String>
+    <system:String x:Key="TuneVisualFxDesc">إعدادات VisualFXSetting وUserPreferencesMask الحقيقية بنطاق المستخدم دون أدمن.</system:String>
+    <system:String x:Key="TuneVisualAppearanceBtn">أفضل مظهر</system:String>
+    <system:String x:Key="TuneVisualBalancedBtn">متوازن</system:String>
+    <system:String x:Key="TuneVisualPerformanceBtn">أفضل أداء</system:String>
 </ResourceDictionary>

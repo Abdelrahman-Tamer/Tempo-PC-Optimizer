@@ -1020,56 +1020,234 @@
                                     </Grid>
                                 </Border>
 
-                                <!-- Sub-pane 1: Privacy -->
+                                <!-- Portable Mode Fail-Closed Notice -->
+                                <Border x:Name="BannerTunePortableNotice" Style="{StaticResource TempoAlertBannerAmber}" Visibility="Collapsed" Margin="0,0,0,10">
+                                    <TextBlock Text="{DynamicResource TunePortableNotice}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                                </Border>
+
+                                <!-- Sub-pane 1: Privacy (8 Reversible Toggles) -->
                                 <StackPanel x:Name="SubPaneTunePrivacy" Visibility="Visible">
                                     <Border Style="{StaticResource TempoCard}">
                                         <StackPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                <TextBlock Text="{DynamicResource TunePrivacyTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                <Border Style="{StaticResource SafetyBadgeSafe}">
-                                                    <TextBlock Text="{DynamicResource TunePrivacyBadge}" Style="{StaticResource SafetyBadgeSafeText}"/>
-                                                </Border>
-                                            </StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{DynamicResource TunePrivacyTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,2"/>
+                                                    <Border Style="{StaticResource SafetyBadgeSafe}" Margin="0,0,6,2">
+                                                        <TextBlock Text="{DynamicResource TunePrivacyReversibleBadge}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                                    </Border>
+                                                    <Border Style="{StaticResource SafetyBadgeNeutral}" Margin="0,0,0,2">
+                                                        <TextBlock x:Name="TxtTunePrivacyCount" Text="0/8" Style="{StaticResource SafetyBadgeNeutralText}" FontFamily="{StaticResource MonoFont}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <Button Grid.Column="1" x:Name="BtnApplySafePrivacy" Style="{StaticResource TempoPrimaryButton}" MinHeight="28" Padding="10,4" FontSize="11" Content="{DynamicResource TuneApplySafeBtn}" Click="BtnApplySafePrivacy_Click" VerticalAlignment="Center"/>
+                                            </Grid>
                                             <TextBlock Text="{DynamicResource TunePrivacyDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                            <Border Style="{StaticResource TempoAlertBanner}">
-                                                <TextBlock Text="{DynamicResource TunePendingSliceNote}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+
+                                            <!-- Privacy Undo / Restore Bar -->
+                                            <Border x:Name="PanelTunePrivacyUndo" Style="{StaticResource TempoInsetBox}" Visibility="Collapsed" Margin="0,0,0,10">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" x:Name="TxtTunePrivacyUndoSummary" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                    <Button Grid.Column="1" x:Name="BtnUndoPrivacyLast" Style="{StaticResource TempoSecondaryButton}" MinWidth="58" Height="26" Padding="8,3" Content="{DynamicResource TuneUndoLastBtn}" Click="BtnUndoPrivacyLast_Click" Margin="0,0,6,0"/>
+                                                    <Button Grid.Column="2" x:Name="BtnRestoreAllPrivacy" Style="{StaticResource TempoAmberButton}" MinWidth="64" Height="26" Padding="8,3" Content="{DynamicResource TuneRestoreAllBtn}" Click="BtnRestoreAllPrivacy_Click"/>
+                                                </Grid>
                                             </Border>
+
+                                            <ItemsControl x:Name="ListPrivacyTweaks">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource ElevatedBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                                    <WrapPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding DisplayTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,7,2" TextWrapping="Wrap"/>
+                                                                        <Border Style="{StaticResource SafetyBadgeSafe}" Visibility="{Binding UserBadgeVisibility}" Margin="0,0,4,2">
+                                                                            <TextBlock Text="{Binding ScopeBadgeText}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                                                        </Border>
+                                                                        <Border Style="{StaticResource SafetyBadgeAmber}" Visibility="{Binding AdminBadgeVisibility}" Margin="0,0,4,2">
+                                                                            <TextBlock Text="{Binding ScopeBadgeText}" Style="{StaticResource SafetyBadgeAmberText}"/>
+                                                                        </Border>
+                                                                    </WrapPanel>
+                                                                    <TextBlock Text="{Binding DisplayDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <CheckBox Grid.Column="1" Style="{StaticResource TempoToggleSwitch}" IsChecked="{Binding IsPrivacyEnabled, Mode=OneWay}" IsEnabled="{Binding CanToggle}" Click="BtnPrivacyTweakToggle_Click" VerticalAlignment="Center"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
 
-                                <!-- Sub-pane 2: Services -->
+                                <!-- Sub-pane 2: Safe Services (Manual Only) -->
                                 <StackPanel x:Name="SubPaneTuneServices" Visibility="Collapsed">
                                     <Border Style="{StaticResource TempoCard}">
                                         <StackPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                <TextBlock Text="{DynamicResource TuneServicesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                <Border Style="{StaticResource SafetyBadgeManualOnly}">
-                                                    <TextBlock Text="{DynamicResource TuneServicesBadge}" Style="{StaticResource SafetyBadgeAmberText}"/>
-                                                </Border>
-                                            </StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{DynamicResource TuneServicesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,2"/>
+                                                    <Border Style="{StaticResource SafetyBadgeManualOnly}" Margin="0,0,0,2">
+                                                        <TextBlock Text="{DynamicResource TuneServicesBadge}" Style="{StaticResource SafetyBadgeAmberText}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <Button Grid.Column="1" x:Name="BtnRefreshServices" Style="{StaticResource TempoSecondaryButton}" MinWidth="60" Height="26" Padding="9,3" Content="{DynamicResource TuneRefreshBtn}" Click="BtnRefreshServices_Click" VerticalAlignment="Center"/>
+                                            </Grid>
                                             <TextBlock Text="{DynamicResource TuneServicesDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                            <Border Style="{StaticResource TempoAlertBanner}">
-                                                <TextBlock Text="{DynamicResource TunePendingSliceNote}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
-                                            </Border>
+
+                                            <ItemsControl x:Name="ListSafeServices">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource ElevatedBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                                    <WrapPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding LocalizedTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,6,2" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="{Binding ServiceName}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" Margin="0,0,6,2"/>
+                                                                    </WrapPanel>
+                                                                    <WrapPanel Margin="0,2,0,2" VerticalAlignment="Center">
+                                                                        <StackPanel Orientation="Horizontal" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                                            <Ellipse Width="6" Height="6" Fill="{Binding StatusDotBrush}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                                                            <TextBlock Text="{Binding StartTypeBadgeText}" Foreground="{Binding StatusDotBrush}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                                        </StackPanel>
+                                                                        <Border Style="{StaticResource SafetyBadgeNeutral}" Padding="5,1">
+                                                                            <TextBlock Text="{Binding RunningStatusText}" Style="{StaticResource SafetyBadgeNeutralText}" FontSize="9.5"/>
+                                                                        </Border>
+                                                                    </WrapPanel>
+                                                                    <TextBlock Text="{Binding LocalizedImpact}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap"/>
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                                                    <Button Style="{StaticResource TempoAmberButton}" MinWidth="78" Height="27" Padding="9,3" Content="{Binding ActionButtonText}" IsEnabled="{Binding CanSetManual}" Click="BtnSetServiceManual_Click"/>
+                                                                    <Button Style="{StaticResource TempoSecondaryButton}" MinWidth="78" Height="25" Padding="9,2" Margin="0,5,0,0" Content="{Binding RestoreButtonText}" Visibility="{Binding RestoreVisibility}" Click="BtnRestoreService_Click"/>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
 
-                                <!-- Sub-pane 3: Profiles -->
+                                <!-- Sub-pane 3: Power & Visual Profiles (Zero Placebo) -->
                                 <StackPanel x:Name="SubPaneTuneProfiles" Visibility="Collapsed">
+                                    <!-- Profile Undo Bar -->
+                                    <Border x:Name="PanelTuneProfileUndo" Style="{StaticResource TempoInsetBox}" Visibility="Collapsed" Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" x:Name="TxtTuneProfileUndoSummary" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Button Grid.Column="1" x:Name="BtnUndoProfileLast" Style="{StaticResource TempoSecondaryButton}" MinWidth="62" Height="26" Padding="8,3" Content="{DynamicResource TuneUndoLastBtn}" Click="BtnUndoProfileLast_Click"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Real Windows Power Plans Card -->
+                                    <Border Style="{StaticResource TempoCard}" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{DynamicResource TunePowerPlanTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,2"/>
+                                                    <Border Style="{StaticResource SafetyBadgeSafe}" Margin="0,0,0,2">
+                                                        <TextBlock Text="{DynamicResource TuneProfilesBadge}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <Border Grid.Column="1" Style="{StaticResource SafetyBadgeNeutral}" VerticalAlignment="Center" MaxWidth="150">
+                                                    <TextBlock x:Name="TxtActivePowerPlanName" Text="--" Style="{StaticResource SafetyBadgeNeutralText}" TextTrimming="CharacterEllipsis"/>
+                                                </Border>
+                                            </Grid>
+                                            <TextBlock Text="{DynamicResource TunePowerPlanDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                                            <ItemsControl x:Name="ListPowerPlans">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource ElevatedBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding FriendlyName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                    <TextBlock Text="{Binding SchemeGuid}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <Border Style="{StaticResource SafetyBadgeSafe}" Visibility="{Binding ActiveBadgeVisibility}">
+                                                                        <TextBlock Text="{Binding ActiveBadgeText}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                                                    </Border>
+                                                                    <Button Style="{StaticResource TempoSecondaryButton}" MinWidth="68" Height="27" Padding="10,3" Content="{Binding ActivateButtonText}" Visibility="{Binding ActivateButtonVisibility}" Click="BtnSelectPowerPlan_Click" VerticalAlignment="Center"/>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Real HKCU Windows Visual Effects Card -->
                                     <Border Style="{StaticResource TempoCard}">
                                         <StackPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                <TextBlock Text="{DynamicResource TuneProfilesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                <Border Style="{StaticResource SafetyBadgeSafe}">
-                                                    <TextBlock Text="{DynamicResource TuneProfilesBadge}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{DynamicResource TuneVisualFxTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,2"/>
+                                                    <Border Style="{StaticResource SafetyBadgeSafe}" Margin="0,0,0,2">
+                                                        <TextBlock Text="{DynamicResource TuneVisualFxBadge}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <Border Grid.Column="1" Style="{StaticResource SafetyBadgeNeutral}" VerticalAlignment="Center" MaxWidth="150">
+                                                    <TextBlock x:Name="TxtActiveVisualPreset" Text="--" Style="{StaticResource SafetyBadgeNeutralText}" TextTrimming="CharacterEllipsis"/>
                                                 </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="{DynamicResource TuneProfilesDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                            <Border Style="{StaticResource TempoAlertBanner}">
-                                                <TextBlock Text="{DynamicResource TunePendingSliceNote}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
-                                            </Border>
+                                            </Grid>
+                                            <TextBlock Text="{DynamicResource TuneVisualFxDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="6"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="6"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Button Grid.Column="0" x:Name="BtnVisualAppearance" Style="{StaticResource TempoSecondaryButton}" MinWidth="0" MinHeight="38" Padding="6,5" Tag="BestAppearance" Click="BtnSelectVisualPreset_Click">
+                                                    <TextBlock Text="{DynamicResource TuneVisualAppearanceBtn}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                                                </Button>
+                                                <Button Grid.Column="2" x:Name="BtnVisualBalanced" Style="{StaticResource TempoSecondaryButton}" MinWidth="0" MinHeight="38" Padding="6,5" Tag="Balanced" Click="BtnSelectVisualPreset_Click">
+                                                    <TextBlock Text="{DynamicResource TuneVisualBalancedBtn}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                                                </Button>
+                                                <Button Grid.Column="4" x:Name="BtnVisualPerformance" Style="{StaticResource TempoSecondaryButton}" MinWidth="0" MinHeight="38" Padding="6,5" Tag="BestPerformance" Click="BtnSelectVisualPreset_Click">
+                                                    <TextBlock Text="{DynamicResource TuneVisualPerformanceBtn}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                                                </Button>
+                                            </Grid>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
