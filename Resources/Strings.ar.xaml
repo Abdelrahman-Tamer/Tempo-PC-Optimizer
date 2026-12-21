@@ -336,4 +336,20 @@
     <system:String x:Key="TuneVisualAppearanceBtn">أفضل مظهر</system:String>
     <system:String x:Key="TuneVisualBalancedBtn">متوازن</system:String>
     <system:String x:Key="TuneVisualPerformanceBtn">أفضل أداء</system:String>
+
+    <!-- Tune Part 2: Allowlist Debloater & Restore History (T8) -->
+    <system:String x:Key="TuneDebloatAllowlistNote">حماية مزدوجة: قائمة بيضاء مغلقة + القائمة الحمراء. للمستخدم الحالي فقط، بدون AllUsers أو رموز عامة أو UAC. المتجر وWinGet والأمان وEdge والطرفية والحاسبة والرسام والمفكرة والصور وأداة القصاصة والكاميرا وبرامج الترميز محمية دائماً.</system:String>
+    <system:String x:Key="TuneDebloatRemoveSelectedBtn">إزالة المحدد</system:String>
+    <system:String x:Key="TuneDebloatEmptyTitle">لم يتم اكتشاف تطبيقات اختيارية زائدة</system:String>
+    <system:String x:Key="TuneDebloatEmptyDesc">جميع الحزم الاختيارية في القائمة البيضاء الآمنة غير مثبتة حالياً للمستخدم الحالي.</system:String>
+    <system:String x:Key="TuneDebloatBadgeStore">قابل لإعادة التثبيت من المتجر</system:String>
+    <system:String x:Key="TuneHistoryFilterAll">الكل</system:String>
+    <system:String x:Key="TuneHistoryFilterReversible">قابل للتراجع</system:String>
+    <system:String x:Key="TuneHistoryFilterRestored">تمت الاستعادة</system:String>
+    <system:String x:Key="TuneHistoryBadgeAuditOnly">للمراجعة فقط</system:String>
+    <system:String x:Key="TuneHistoryBadgeAdminPortable">أدمن مطلوب (محمول)</system:String>
+    <system:String x:Key="TuneHistoryBadgeReversible">قابل للتراجع</system:String>
+    <system:String x:Key="TuneHistoryBadgeRestored">تمت الاستعادة</system:String>
+    <system:String x:Key="TuneHistoryRestoreBtn">استعادة</system:String>
+    <system:String x:Key="TuneHistoryPortableNote">الوضع المحمول: تبقى عمليات التراجع الخاصة بالمستخدم فعّالة، وتُوسم تعديلات النظام بأنها تتطلب أدمن ويتم تخطيها في استعادة الكل (بدون UAC).</system:String>
 </ResourceDictionary>

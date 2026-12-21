@@ -323,19 +323,92 @@ namespace Tempo.Tests
                         win.TuneViewModel.PowerPlans.Add(new ViewModels.PowerPlanModel(Guid.NewGuid(), "High performance", false));
                         win.TuneViewModel.PowerPlans.Add(new ViewModels.PowerPlanModel(Guid.NewGuid(), "Power saver", false));
 
-                        win.SelectTab("Tune");
-                        foreach (string theme in new[] { "dark", "light" })
+                        win.DebloatHistoryViewModel.DebloatItems.Add(new ViewModels.DebloatAppItemModel
                         {
-                            win.ApplyTheme(theme);
-                            foreach (string lang in new[] { "en", "ar" })
+                            PackageName = "Microsoft.BingNews",
+                            PackageFamilyName = "Microsoft.BingNews_8wekyb3d8bbwe",
+                            PackageFullName = "Microsoft.BingNews_4.55.12345.0_x64__8wekyb3d8bbwe",
+                            Version = "4.55.12345.0",
+                            DisplayNameEn = "Microsoft News",
+                            DisplayNameAr = "أخبار Microsoft",
+                            ReinstallReference = "Microsoft Store / winget install 9WZDNCRFHVFW"
+                        });
+                        win.DebloatHistoryViewModel.DebloatItems.Add(new ViewModels.DebloatAppItemModel
+                        {
+                            PackageName = "Clipchamp.Clipchamp",
+                            PackageFamilyName = "Clipchamp.Clipchamp_yxz26nhyzhsrt",
+                            PackageFullName = "Clipchamp.Clipchamp_3.0.10000.0_x64__yxz26nhyzhsrt",
+                            Version = "3.0.10000.0",
+                            DisplayNameEn = "Microsoft Clipchamp",
+                            DisplayNameAr = "Microsoft Clipchamp",
+                            ReinstallReference = "Microsoft Store / winget install 9P1J8S7CCWWT"
+                        });
+
+                        var now = DateTimeOffset.UtcNow;
+                        win.DebloatHistoryViewModel.HistoryItems.Add(new ViewModels.HistoryItemModel
+                        {
+                            Record = new Tempo.Services.Optimization.Transactions.TransactionRecord(
+                                Guid.NewGuid(), Guid.NewGuid(), now, "tune.privacy", "advertising-id-off",
+                                Tempo.Services.TuneConstants.PrivacyHkcuActionId, "Advertising ID",
+                                new Tempo.Services.Elevation.StateValue.Text("1"),
+                                new Tempo.Services.Elevation.StateValue.Text("0"),
+                                true, Tempo.Services.Optimization.Transactions.TransactionRecordStatus.Applied),
+                            IsMachineScope = false,
+                            DisplayStatus = ViewModels.HistoryDisplayStatus.Applied
+                        });
+                        win.DebloatHistoryViewModel.HistoryItems.Add(new ViewModels.HistoryItemModel
+                        {
+                            Record = new Tempo.Services.Optimization.Transactions.TransactionRecord(
+                                Guid.NewGuid(), Guid.NewGuid(), now.AddMinutes(-5), "tune.debloat", "Microsoft.BingNews",
+                                Tempo.Services.DebloaterCatalog.ActionId, "Microsoft News",
+                                new Tempo.Services.Elevation.StateValue.Text("Installed"),
+                                new Tempo.Services.Elevation.StateValue.Text("Removed (Current User)"),
+                                false, Tempo.Services.Optimization.Transactions.TransactionRecordStatus.Applied,
+                                Metadata: new Dictionary<string, string> { ["reinstallReference"] = "Microsoft Store / winget install 9WZDNCRFHVFW" }),
+                            IsMachineScope = false,
+                            DisplayStatus = ViewModels.HistoryDisplayStatus.AuditOnly
+                        });
+                        win.DebloatHistoryViewModel.HistoryItems.Add(new ViewModels.HistoryItemModel
+                        {
+                            Record = new Tempo.Services.Optimization.Transactions.TransactionRecord(
+                                Guid.NewGuid(), Guid.NewGuid(), now.AddMinutes(-10), "tune.services", "Spooler",
+                                Tempo.Services.Elevation.BatchActionAllowlist.ServiceStartupTypeActionId, "Print Spooler",
+                                new Tempo.Services.Elevation.StateValue.Text("automatic"),
+                                new Tempo.Services.Elevation.StateValue.Text("manual"),
+                                true, Tempo.Services.Optimization.Transactions.TransactionRecordStatus.Applied),
+                            IsMachineScope = true,
+                            DisplayStatus = ViewModels.HistoryDisplayStatus.AdminRequiredPortable
+                        });
+                        win.DebloatHistoryViewModel.HistoryItems.Add(new ViewModels.HistoryItemModel
+                        {
+                            Record = new Tempo.Services.Optimization.Transactions.TransactionRecord(
+                                Guid.NewGuid(), Guid.NewGuid(), now.AddMinutes(-15), "tune.profiles", "active-powerplan",
+                                Tempo.Services.TuneConstants.PowerPlanActionId, "Power Plan",
+                                new Tempo.Services.Elevation.StateValue.Text("balanced"),
+                                new Tempo.Services.Elevation.StateValue.Text("high"),
+                                true, Tempo.Services.Optimization.Transactions.TransactionRecordStatus.Restored),
+                            IsMachineScope = false,
+                            DisplayStatus = ViewModels.HistoryDisplayStatus.Restored
+                        });
+
+                        win.SelectTab("Tune");
+                        foreach (var (w, h) in new[] { (520.0, 826.0), (480.0, 640.0) })
+                        {
+                            win.Width = w;
+                            win.Height = h;
+                            foreach (string theme in new[] { "dark", "light" })
                             {
-                                LocalizationManager.SetLanguage(lang);
-                                win.ApplyLanguageUi(lang);
-                                foreach (string sub in new[] { "Privacy", "Services", "Profiles" })
+                                win.ApplyTheme(theme);
+                                foreach (string lang in new[] { "en", "ar" })
                                 {
-                                    win.SelectTuneSubTab(sub);
-                                    PumpAndLayout(win);
-                                    Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                    LocalizationManager.SetLanguage(lang);
+                                    win.ApplyLanguageUi(lang);
+                                    foreach (string sub in new[] { "Privacy", "Services", "Profiles", "Debloat", "History" })
+                                    {
+                                        win.SelectTuneSubTab(sub);
+                                        PumpAndLayout(win);
+                                        Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+                                    }
                                 }
                             }
                         }
