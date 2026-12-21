@@ -1252,38 +1252,155 @@
                                     </Border>
                                 </StackPanel>
 
-                                <!-- Sub-pane 4: Debloat -->
+                                <!-- Sub-pane 4: Debloat (Strict Closed Allowlist + Current-User Only) -->
                                 <StackPanel x:Name="SubPaneTuneDebloat" Visibility="Collapsed">
                                     <Border Style="{StaticResource TempoCard}">
                                         <StackPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                <TextBlock Text="{DynamicResource TuneDebloatTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                <Border Style="{StaticResource SafetyBadgeRequiresConfirmation}">
-                                                    <TextBlock Text="{DynamicResource TuneDebloatBadge}" Style="{StaticResource SafetyBadgeAmberText}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="{DynamicResource TuneDebloatDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                            <Border Style="{StaticResource TempoAlertBanner}">
-                                                <TextBlock Text="{DynamicResource TunePendingSliceNote}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{DynamicResource TuneDebloatTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,2"/>
+                                                    <Border Style="{StaticResource SafetyBadgeRequiresConfirmation}" Margin="0,0,0,2">
+                                                        <TextBlock Text="{DynamicResource TuneDebloatBadge}" Style="{StaticResource SafetyBadgeAmberText}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button x:Name="BtnRefreshDebloat" Style="{StaticResource TempoSecondaryButton}" MinWidth="56" Height="26" Padding="8,3" Margin="0,0,6,0" Content="{DynamicResource TuneRefreshBtn}" Click="BtnRefreshDebloat_Click"/>
+                                                    <Button x:Name="BtnDebloatRemoveSelected" Style="{StaticResource TempoAmberButton}" MinWidth="92" Height="26" Padding="9,3" Content="{DynamicResource TuneDebloatRemoveSelectedBtn}" IsEnabled="False" controls:ButtonProgress.IsRunning="False" controls:ButtonProgress.IsSuccess="False" Click="BtnDebloatRemoveSelected_Click"/>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <TextBlock Text="{DynamicResource TuneDebloatDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+                                            <Border Style="{StaticResource TempoAlertBannerAmber}" Margin="0,0,0,10">
+                                                <TextBlock Text="{DynamicResource TuneDebloatAllowlistNote}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap"/>
                                             </Border>
+
+                                            <!-- Empty state -->
+                                            <Border x:Name="PanelDebloatEmpty" Style="{StaticResource TempoInsetBox}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource TuneDebloatEmptyTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{DynamicResource TuneDebloatEmptyDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Installed allowlisted packages -->
+                                            <ItemsControl x:Name="ListDebloatApps">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource ElevatedBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" Tag="{Binding PackageFamilyName}" Click="ChkDebloatSelect_Click" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <StackPanel Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                                    <WrapPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding DisplayTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,6,2" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="{Binding VersionLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" Margin="0,0,6,2"/>
+                                                                    </WrapPanel>
+                                                                    <TextBlock Text="{Binding PackageFamilyName}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" TextTrimming="CharacterEllipsis"/>
+                                                                    <WrapPanel Margin="0,4,0,0">
+                                                                        <Border Style="{StaticResource SafetyBadgeSafe}" Padding="5,1" Margin="0,0,6,2">
+                                                                            <TextBlock Text="{DynamicResource TuneDebloatBadgeStore}" Style="{StaticResource SafetyBadgeSafeText}" FontSize="9.5"/>
+                                                                        </Border>
+                                                                    </WrapPanel>
+                                                                </StackPanel>
+                                                                <Button Grid.Column="2" Style="{StaticResource TempoAmberButton}" MinWidth="62" Height="26" Padding="8,3" Content="{Binding RemoveButtonText}" Tag="{Binding PackageFamilyName}" VerticalAlignment="Center" Click="BtnRemoveSingleDebloat_Click"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
 
-                                <!-- Sub-pane 5: Restore History -->
+                                <!-- Sub-pane 5: Restore History (Persistent Rollback Ledger) -->
                                 <StackPanel x:Name="SubPaneTuneHistory" Visibility="Collapsed">
                                     <Border Style="{StaticResource TempoCard}">
                                         <StackPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                <TextBlock Text="{DynamicResource TuneHistoryTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                <Border Style="{StaticResource SafetyBadgeNew}">
-                                                    <TextBlock Text="{DynamicResource BadgeNewText}" Style="{StaticResource SafetyBadgeNewText}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="{DynamicResource TuneHistoryDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                            <Border Style="{StaticResource TempoInsetBox}">
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{DynamicResource TuneHistoryTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,2"/>
+                                                    <Border Style="{StaticResource SafetyBadgeNew}" Margin="0,0,0,2">
+                                                        <TextBlock Text="{DynamicResource BadgeNewText}" Style="{StaticResource SafetyBadgeNewText}"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <Button Grid.Column="1" x:Name="BtnHistoryRestoreAll" Style="{StaticResource TempoSecondaryButton}" MinWidth="82" Height="26" Padding="9,3" Content="{DynamicResource TuneRestoreAllBtn}" IsEnabled="False" controls:ButtonProgress.IsRunning="False" controls:ButtonProgress.IsSuccess="False" Click="BtnHistoryRestoreAll_Click"/>
+                                            </Grid>
+
+                                            <TextBlock Text="{DynamicResource TuneHistoryDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+                                            <Border x:Name="BannerHistoryPortableNote" Style="{StaticResource TempoAlertBannerAmber}" Visibility="Collapsed" Margin="0,0,0,8">
+                                                <TextBlock Text="{DynamicResource TuneHistoryPortableNote}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap"/>
+                                            </Border>
+
+                                            <!-- Filter Chips: All | Reversible | Restored -->
+                                            <Border Style="{StaticResource TempoSubTabBar}" Margin="0,0,0,8">
+                                                <UniformGrid Columns="3">
+                                                    <RadioButton x:Name="ChipHistoryAll" Style="{StaticResource TempoSubTabButton}" Content="{DynamicResource TuneHistoryFilterAll}" GroupName="HistoryFilterChips" IsChecked="True" Tag="All" Click="HistoryFilter_Click"/>
+                                                    <RadioButton x:Name="ChipHistoryReversible" Style="{StaticResource TempoSubTabButton}" Content="{DynamicResource TuneHistoryFilterReversible}" GroupName="HistoryFilterChips" Tag="Reversible" Click="HistoryFilter_Click"/>
+                                                    <RadioButton x:Name="ChipHistoryRestored" Style="{StaticResource TempoSubTabButton}" Content="{DynamicResource TuneHistoryFilterRestored}" GroupName="HistoryFilterChips" Tag="Restored" Click="HistoryFilter_Click"/>
+                                                </UniformGrid>
+                                            </Border>
+
+                                            <Border Style="{StaticResource TempoInsetBox}" Margin="0,0,0,8">
                                                 <TextBlock x:Name="TxtTuneHistorySummary" Text="{DynamicResource TuneHistoryEmpty}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
                                             </Border>
+
+                                            <ItemsControl x:Name="ListRestoreHistory">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource ElevatedBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                                    <WrapPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding LocalizedTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,6,2" TextWrapping="Wrap"/>
+                                                                        <Border Style="{StaticResource SafetyBadgeNeutral}" Padding="5,1" Margin="0,0,6,2">
+                                                                            <TextBlock Text="{Binding CategoryLabel}" Style="{StaticResource SafetyBadgeNeutralText}" FontSize="9"/>
+                                                                        </Border>
+                                                                    </WrapPanel>
+                                                                    <TextBlock Text="{Binding BeforeAfterText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Margin="0,1,0,2"/>
+                                                                    <WrapPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding TimestampText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" Margin="0,0,8,2"/>
+                                                                        <Border Style="{StaticResource SafetyBadgeSafe}" Padding="5,1" Margin="0,0,6,2" Visibility="{Binding AppliedBadgeVisibility}">
+                                                                            <TextBlock Text="{DynamicResource TuneHistoryBadgeReversible}" Style="{StaticResource SafetyBadgeSafeText}" FontSize="9"/>
+                                                                        </Border>
+                                                                        <Border Style="{StaticResource SafetyBadgeNew}" Padding="5,1" Margin="0,0,6,2" Visibility="{Binding RestoredBadgeVisibility}">
+                                                                            <TextBlock Text="{DynamicResource TuneHistoryBadgeRestored}" Style="{StaticResource SafetyBadgeNewText}" FontSize="9"/>
+                                                                        </Border>
+                                                                        <Border Style="{StaticResource SafetyBadgeNeutral}" Padding="5,1" Margin="0,0,6,2" Visibility="{Binding AuditOnlyBadgeVisibility}">
+                                                                            <TextBlock Text="{DynamicResource TuneHistoryBadgeAuditOnly}" Style="{StaticResource SafetyBadgeNeutralText}" FontSize="9"/>
+                                                                        </Border>
+                                                                        <Border Style="{StaticResource SafetyBadgeRequiresConfirmation}" Padding="5,1" Margin="0,0,6,2" Visibility="{Binding AdminPortableBadgeVisibility}">
+                                                                            <TextBlock Text="{DynamicResource TuneHistoryBadgeAdminPortable}" Style="{StaticResource SafetyBadgeAmberText}" FontSize="9"/>
+                                                                        </Border>
+                                                                        <Border Style="{StaticResource SafetyBadgeDanger}" Padding="5,1" Margin="0,0,6,2" Visibility="{Binding RestoreFailedBadgeVisibility}">
+                                                                            <TextBlock Text="{Binding StatusBadgeText}" Style="{StaticResource SafetyBadgeDangerText}" FontSize="9"/>
+                                                                        </Border>
+                                                                    </WrapPanel>
+                                                                    <TextBlock Text="{Binding ReinstallNoteText}" Visibility="{Binding ReinstallNoteVisibility}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <Button Grid.Column="1" Style="{StaticResource TempoSecondaryButton}" MinWidth="62" Height="26" Padding="8,3" Content="{Binding RestoreButtonText}" Visibility="{Binding RestoreButtonVisibility}" Tag="{Binding Record.TransactionId}" VerticalAlignment="Center" Click="BtnRestoreSingleHistory_Click"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>

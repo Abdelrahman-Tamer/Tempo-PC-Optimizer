@@ -165,6 +165,7 @@ namespace Tempo
         public HomeViewModel HomeViewModel { get; private set; } = null!;
         public CleanViewModel CleanViewModel { get; private set; } = null!;
         public TuneViewModel TuneViewModel { get; private set; } = null!;
+        public DebloatAndHistoryViewModel DebloatHistoryViewModel { get; private set; } = null!;
         private readonly PreviewContractEngine _previewContractEngine = new();
         private readonly OptimizationTransactionEngine _transactionEngine = new();
         private BatchElevationClient _batchElevationClient = null!;
@@ -267,6 +268,27 @@ namespace Tempo
             if (ListPrivacyTweaks != null) ListPrivacyTweaks.ItemsSource = TuneViewModel.PrivacyTweaks;
             if (ListSafeServices != null) ListSafeServices.ItemsSource = TuneViewModel.SafeServices;
             if (ListPowerPlans != null) ListPowerPlans.ItemsSource = TuneViewModel.PowerPlans;
+
+            DebloatHistoryViewModel = new DebloatAndHistoryViewModel(
+                new WindowsAppxDebloatAdapter(),
+                _previewContractEngine,
+                new OptimizationEngineHistoryAdapter(_transactionEngine),
+                new WindowTunePreviewHost(this),
+                isPortableProvider: () => ShellViewModel.IsPortableMode,
+                toastCallback: (msg, warn) => ShowToast(msg, warn),
+                onHistoryCountChanged: count =>
+                {
+                    if (_isClosed) return;
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        if (_isClosed) return;
+                        HomeViewModel.UpdateHistoryCount(count);
+                        if (TxtRecHistoryCount != null) TxtRecHistoryCount.Text = HomeViewModel.HistoryCountText;
+                    });
+                });
+
+            if (ListDebloatApps != null) ListDebloatApps.ItemsSource = DebloatHistoryViewModel.DebloatItems;
+            if (ListRestoreHistory != null) ListRestoreHistory.ItemsSource = DebloatHistoryViewModel.HistoryItems;
 
             this.Closed += Window_Closed;
 
@@ -861,10 +883,17 @@ namespace Tempo
                 _ = LoadTuneAsync();
             }
 
+            if (active == "Debloat" && !IsShowcaseMode && DebloatHistoryViewModel != null && !DebloatHistoryViewModel.IsDebloatLoaded)
+            {
+                _ = LoadDebloatAsync();
+            }
+
             if (active == "History" && !IsShowcaseMode)
             {
                 _ = RefreshTuneHistorySummaryAsync();
             }
+
+            SyncDebloatAndHistoryUiFromViewModel();
         }
 
         private async Task LoadTuneAsync()
@@ -921,13 +950,19 @@ namespace Tempo
         {
             try
             {
-                var history = await _transactionEngine.GetHistoryAsync();
+                if (DebloatHistoryViewModel != null)
+                {
+                    await DebloatHistoryViewModel.LoadHistoryAsync();
+                }
                 if (_isClosed) return;
                 bool isAr = LocalizationManager.CurrentLanguage == "ar";
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (_isClosed || TxtTuneHistorySummary == null) return;
-                    if (history.Count == 0)
+                    SyncDebloatAndHistoryUiFromViewModel();
+                    int total = DebloatHistoryViewModel?.TotalHistoryCount ?? 0;
+                    int activeCount = DebloatHistoryViewModel?.EligibleRestoreAllCount ?? 0;
+                    if (total == 0)
                     {
                         TxtTuneHistorySummary.Text = LocalizationManager.GetString(
                             "TuneHistoryEmpty",
@@ -935,16 +970,162 @@ namespace Tempo
                     }
                     else
                     {
-                        int activeCount = history.Count(h => h.Status == TransactionRecordStatus.Applied && h.IsReversible);
                         TxtTuneHistorySummary.Text = isAr
-                            ? $"السجل: {history.Count} معاملة ({activeCount} نشطة قابلة للاستعادة)."
-                            : $"Ledger: {history.Count} transaction(s) recorded ({activeCount} active reversible).";
+                            ? $"السجل: {total} معاملة ({activeCount} قابلة للاستعادة الآن)."
+                            : $"Ledger: {total} transaction(s) recorded ({activeCount} eligible to restore).";
                     }
                 });
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 LogError("RefreshTuneHistory", ex);
+            }
+        }
+
+        private void SyncDebloatAndHistoryUiFromViewModel()
+        {
+            if (DebloatHistoryViewModel == null) return;
+            if (PanelDebloatEmpty != null)
+                PanelDebloatEmpty.Visibility = DebloatHistoryViewModel.IsDebloatEmpty ? Visibility.Visible : Visibility.Collapsed;
+            if (ListDebloatApps != null)
+                ListDebloatApps.Visibility = DebloatHistoryViewModel.IsDebloatEmpty ? Visibility.Collapsed : Visibility.Visible;
+            if (BtnDebloatRemoveSelected != null)
+                BtnDebloatRemoveSelected.IsEnabled = DebloatHistoryViewModel.HasSelectedDebloat;
+            if (BtnHistoryRestoreAll != null)
+                BtnHistoryRestoreAll.IsEnabled = DebloatHistoryViewModel.CanRestoreAll;
+            if (BannerHistoryPortableNote != null)
+                BannerHistoryPortableNote.Visibility = DebloatHistoryViewModel.IsPortableMode ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async Task LoadDebloatAsync()
+        {
+            try
+            {
+                if (DebloatHistoryViewModel == null) return;
+                await DebloatHistoryViewModel.LoadDebloatAsync();
+                if (!_isClosed)
+                    SyncDebloatAndHistoryUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("LoadDebloat", ex);
+            }
+        }
+
+        private async void BtnRefreshDebloat_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnRefreshDebloat != null) BtnRefreshDebloat.IsEnabled = false;
+            try
+            {
+                await LoadDebloatAsync();
+            }
+            finally
+            {
+                if (BtnRefreshDebloat != null) BtnRefreshDebloat.IsEnabled = true;
+            }
+        }
+
+        private void ChkDebloatSelect_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is CheckBox cb && cb.Tag is string family)
+            {
+                DebloatHistoryViewModel?.ToggleDebloatSelection(family, cb.IsChecked == true);
+                SyncDebloatAndHistoryUiFromViewModel();
+            }
+        }
+
+        private async void BtnDebloatRemoveSelected_Click(object sender, RoutedEventArgs e)
+        {
+            if (DebloatHistoryViewModel == null || BtnDebloatRemoveSelected == null) return;
+            ButtonProgress.SetIsSuccess(BtnDebloatRemoveSelected, false);
+            ButtonProgress.SetIsRunning(BtnDebloatRemoveSelected, true);
+            try
+            {
+                bool ok = await DebloatHistoryViewModel.RemoveSelectedDebloatAsync();
+                ButtonProgress.SetIsRunning(BtnDebloatRemoveSelected, false);
+                ButtonProgress.SetIsSuccess(BtnDebloatRemoveSelected, ok);
+                SyncDebloatAndHistoryUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                ButtonProgress.SetIsRunning(BtnDebloatRemoveSelected, false);
+                LogError("BtnDebloatRemoveSelected", ex);
+            }
+        }
+
+        private async void BtnRemoveSingleDebloat_Click(object sender, RoutedEventArgs e)
+        {
+            if (DebloatHistoryViewModel == null) return;
+            if (sender is not Button btn || btn.Tag is not string family) return;
+            btn.IsEnabled = false;
+            try
+            {
+                await DebloatHistoryViewModel.RemoveSingleDebloatAsync(family);
+                SyncDebloatAndHistoryUiFromViewModel();
+                _ = RefreshHomeHistoryCountAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnRemoveSingleDebloat", ex);
+            }
+            finally
+            {
+                btn.IsEnabled = true;
+            }
+        }
+
+        private void HistoryFilter_Click(object sender, RoutedEventArgs e)
+        {
+            if (DebloatHistoryViewModel == null || sender is not RadioButton rb || rb.Tag is not string tag) return;
+            var chip = tag switch
+            {
+                "Reversible" => HistoryFilterChip.Reversible,
+                "Restored" => HistoryFilterChip.Restored,
+                _ => HistoryFilterChip.All
+            };
+            DebloatHistoryViewModel.SetHistoryFilter(chip);
+            SyncDebloatAndHistoryUiFromViewModel();
+        }
+
+        private async void BtnHistoryRestoreAll_Click(object sender, RoutedEventArgs e)
+        {
+            if (DebloatHistoryViewModel == null || BtnHistoryRestoreAll == null) return;
+            ButtonProgress.SetIsSuccess(BtnHistoryRestoreAll, false);
+            ButtonProgress.SetIsRunning(BtnHistoryRestoreAll, true);
+            try
+            {
+                int restored = await DebloatHistoryViewModel.RestoreAllHistoryAsync();
+                ButtonProgress.SetIsRunning(BtnHistoryRestoreAll, false);
+                ButtonProgress.SetIsSuccess(BtnHistoryRestoreAll, restored > 0);
+                await RefreshTuneHistorySummaryAsync();
+                _ = RefreshHomeHistoryCountAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                ButtonProgress.SetIsRunning(BtnHistoryRestoreAll, false);
+                LogError("BtnHistoryRestoreAll", ex);
+            }
+        }
+
+        private async void BtnRestoreSingleHistory_Click(object sender, RoutedEventArgs e)
+        {
+            if (DebloatHistoryViewModel == null) return;
+            if (sender is not Button btn || btn.Tag is not Guid txId) return;
+            btn.IsEnabled = false;
+            try
+            {
+                await DebloatHistoryViewModel.RestoreSingleHistoryAsync(txId);
+                await RefreshTuneHistorySummaryAsync();
+                _ = RefreshHomeHistoryCountAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnRestoreSingleHistory", ex);
+            }
+            finally
+            {
+                btn.IsEnabled = true;
             }
         }
 
@@ -4486,6 +4667,11 @@ namespace Tempo
             {
                 TuneViewModel.RefreshLocalizedLabels();
                 SyncTuneUiFromViewModel();
+            }
+            if (DebloatHistoryViewModel != null)
+            {
+                DebloatHistoryViewModel.RefreshLocalizedStrings();
+                SyncDebloatAndHistoryUiFromViewModel();
             }
             if (HomeViewModel != null)
             {

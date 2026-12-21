@@ -336,4 +336,20 @@
     <system:String x:Key="TuneVisualAppearanceBtn">Best Appearance</system:String>
     <system:String x:Key="TuneVisualBalancedBtn">Balanced</system:String>
     <system:String x:Key="TuneVisualPerformanceBtn">Best Performance</system:String>
+
+    <!-- Tune Part 2: Allowlist Debloater & Restore History (T8) -->
+    <system:String x:Key="TuneDebloatAllowlistNote">Double-locked: closed consumer allowlist + HardcodedRedList. Current-user only, zero -AllUsers, zero wildcards, zero UAC. Store, WinGet, Security, Edge, Terminal, Calculator, Paint, Notepad, Photos, Snipping Tool, Camera, and codecs are permanently protected.</system:String>
+    <system:String x:Key="TuneDebloatRemoveSelectedBtn">Remove Selected</system:String>
+    <system:String x:Key="TuneDebloatEmptyTitle">No optional bloatware detected</system:String>
+    <system:String x:Key="TuneDebloatEmptyDesc">All optional consumer packages on the safe allowlist are already absent for the current user.</system:String>
+    <system:String x:Key="TuneDebloatBadgeStore">Reinstallable via Store</system:String>
+    <system:String x:Key="TuneHistoryFilterAll">All</system:String>
+    <system:String x:Key="TuneHistoryFilterReversible">Reversible</system:String>
+    <system:String x:Key="TuneHistoryFilterRestored">Restored</system:String>
+    <system:String x:Key="TuneHistoryBadgeAuditOnly">Audit Only</system:String>
+    <system:String x:Key="TuneHistoryBadgeAdminPortable">Admin Required (Portable)</system:String>
+    <system:String x:Key="TuneHistoryBadgeReversible">Reversible</system:String>
+    <system:String x:Key="TuneHistoryBadgeRestored">Restored</system:String>
+    <system:String x:Key="TuneHistoryRestoreBtn">Restore</system:String>
+    <system:String x:Key="TuneHistoryPortableNote">Portable mode: user-scope rollbacks remain active; machine-scope entries are marked Admin Required and skipped in Restore All (zero UAC).</system:String>
 </ResourceDictionary>
