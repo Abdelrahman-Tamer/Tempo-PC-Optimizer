@@ -130,6 +130,8 @@
     <system:String x:Key="SettingsRuntimeTitle">وضع التشغيل والصلاحيات</system:String>
     <system:String x:Key="SettingsRuntimeModeLabel">وضع التشغيل</system:String>
     <system:String x:Key="SettingsHelperStatusLabel">المساعد المرتفع</system:String>
+    <system:String x:Key="SettingsOpenRestoreHistoryBtn">سجل الاستعادة</system:String>
+    <system:String x:Key="SettingsRestoreHistoryDesc">راجع التعديلات المطبّقة وتراجع عنها بأمان.</system:String>
     <system:String x:Key="RuntimeModeInstalled">مثبّت</system:String>
     <system:String x:Key="RuntimeModePortable">محمول (Portable)</system:String>
     <system:String x:Key="HelperStatusVerified">موثّق ومفعّل</system:String>
@@ -151,7 +153,7 @@
     <system:String x:Key="TxtAboutDesc">برنامج سريع وآمن لتنظيف وتسريع نظام ويندوز.</system:String>
 
     <!-- Toolbars -->
-    <system:String x:Key="ToolbarTooltipBoost">تسريع الرام وتنظيف المؤقت</system:String>
+    <system:String x:Key="ToolbarTooltipBoost">تسريع سريع (تحرير الرام)</system:String>
     <system:String x:Key="ToolbarTooltipOpenDashboard">فتح النافذة الرئيسية</system:String>
     <system:String x:Key="ToolbarTooltipPin">تثبيت / إخفاء تلقائي</system:String>
     <system:String x:Key="ToolbarTooltipHide">إخفاء</system:String>
@@ -242,6 +244,10 @@
     <system:String x:Key="FeedbackMessagePlaceholder">اكتب مشكلتك أو فكرتك أو استفسارك هنا بكل تفصيل...</system:String>
     <system:String x:Key="FeedbackIncludeSpecs">تضمين معلومات العتاد الأساسية (المعالج والرام) لتسهيل فحص المشكلة</system:String>
     <system:String x:Key="BtnSendFeedback">إرسال الملاحظة</system:String>
+    <system:String x:Key="BtnCopyDiagnostics">نسخ التشخيص</system:String>
+    <system:String x:Key="BtnCopyDiagnosticsSuccess">تم نسخ التشخيص</system:String>
+    <system:String x:Key="FeedbackDiagnosticsCopiedToast">تم نسخ معلومات التشخيص بدون بيانات شخصية.</system:String>
+    <system:String x:Key="FeedbackDiagnosticsCopyError">تعذر نسخ معلومات التشخيص إلى الحافظة.</system:String>
     <system:String x:Key="FeedbackEmptyWarning">يرجى كتابة نص الملاحظة أولاً قبل الإرسال.</system:String>
     <system:String x:Key="FeedbackSuccessToast">شكراً لمشاركتك! جاري فتح برنامج البريد الإلكتروني لإرسال الملاحظة...</system:String>
     <system:String x:Key="FeedbackSentSuccess">شكراً لك! تم إرسال ملاحظتك بنجاح وبشكل فوري.</system:String>
