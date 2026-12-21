@@ -532,6 +532,107 @@ namespace Tempo.Tests
             }
         }
 
+        [Fact]
+        public void MainWindow_HardwarePopulated_ZeroHorizontalScrollAndNoTrimAt520And480()
+        {
+            string prevLang = LocalizationManager.CurrentLanguage;
+            string prevTheme = ThemeManager.CurrentTheme;
+
+            try
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                    var win = new MainWindow
+                    {
+                        IsShowcaseMode = true,
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000,
+                        Width = 520.0,
+                        Height = 826.0
+                    };
+                    win.PauseBackgroundTimers();
+                    try
+                    {
+                        win.HardwareViewModel.ApplySpecs(new ViewModels.HardwareSpecsSnapshot(
+                            "Dell XPS 15 9500", "Intel Core i7-10750H", 2.60, 22, 56,
+                            "NVIDIA GeForce GTX 1650 Ti", 18, 49, 1024, 4096,
+                            "32 GB DDR4 @ 2667 MHz", "12.4MB/s", "2.1MB/s", 14, "1d 4h 22m", "88% (Charging)"));
+                        win.HardwareViewModel.UpdateTopRamProcesses(new[]
+                        {
+                            new ViewModels.HardwareTopRamItem("chrome", "Google Chrome (Long Title Test)", 840.5, null),
+                            new ViewModels.HardwareTopRamItem("code", "Visual Studio Code", 620.0, null)
+                        });
+                        win.HardwareViewModel.StorageDrives.Add(new ViewModels.StorageDriveItemModel(
+                            new ViewModels.StorageDriveSnapshot("C:", "Windows (OS) Very Long Volume Label", 512.0, 245.0, 52.1, "SSD", "Read-Only")));
+                        win.HardwareViewModel.StorageDrives.Add(new ViewModels.StorageDriveItemModel(
+                            new ViewModels.StorageDriveSnapshot("D:", "Data Archive", 1000.0, 620.0, 38.0, "HDD", "Read-Only")));
+                        win.SyncHardwareUiFromViewModel();
+
+                        win.SelectTab("Hardware");
+                        foreach (var (w, h) in new[] { (520.0, 826.0), (480.0, 640.0) })
+                        {
+                            win.Width = w;
+                            win.Height = h;
+                            foreach (string theme in new[] { "dark", "light" })
+                            {
+                                win.ApplyTheme(theme);
+                                foreach (string lang in new[] { "en", "ar" })
+                                {
+                                    LocalizationManager.SetLanguage(lang);
+                                    win.ApplyLanguageUi(lang);
+                                    PumpAndLayout(win);
+                                    Assert.Equal(0.0, win.MainContentScrollViewer.ScrollableWidth);
+
+                                    foreach (var tb in FindDescendants<System.Windows.Controls.TextBlock>(win.PanelDiagnostic))
+                                    {
+                                        string txt = tb.Text ?? string.Empty;
+                                        Assert.DoesNotContain("TRIM", txt, StringComparison.OrdinalIgnoreCase);
+                                        Assert.DoesNotContain("Retrim", txt, StringComparison.OrdinalIgnoreCase);
+                                        Assert.DoesNotContain("Defrag", txt, StringComparison.OrdinalIgnoreCase);
+                                    }
+                                    foreach (var btn in FindDescendants<System.Windows.Controls.Button>(win.PanelDiagnostic))
+                                    {
+                                        string content = btn.Content?.ToString() ?? string.Empty;
+                                        Assert.DoesNotContain("TRIM", content, StringComparison.OrdinalIgnoreCase);
+                                        Assert.DoesNotContain("Retrim", content, StringComparison.OrdinalIgnoreCase);
+                                        Assert.DoesNotContain("Defrag", content, StringComparison.OrdinalIgnoreCase);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        win.Close();
+                    }
+                });
+            }
+            finally
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    LocalizationManager.Initialize(prevLang);
+                    ThemeManager.Initialize(prevTheme);
+                });
+            }
+        }
+
+        private static IEnumerable<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is T match)
+                    yield return match;
+                foreach (var nested in FindDescendants<T>(child))
+                    yield return nested;
+            }
+        }
+
         private static void ApplyAllTemplates(DependencyObject root)
         {
             if (root is FrameworkElement fe)

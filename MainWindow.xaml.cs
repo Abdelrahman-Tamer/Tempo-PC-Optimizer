@@ -58,38 +58,27 @@ namespace Tempo
         public double FreeGb { get; set; }
         public double UsedPercent { get; set; }
         public string MediaType { get; set; } = "Unknown";
+        public string HealthLabel => LocalizationManager.GetString(
+            "HardwareStorageReadOnlyBadge",
+            LocalizationManager.CurrentLanguage == "ar" ? "قراءة فقط" : "Read-Only");
+        public bool IsReadOnly => true;
         public string SpaceSummary => LocalizationManager.FormatStorageSummary(FreeGb, TotalGb, UsedPercent);
-
-        public bool IsUnknown => MediaType.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
-        public bool IsTrimEnabled => !IsUnknown;
-        public string ActionButtonTooltip => IsUnknown
-            ? (LocalizationManager.CurrentLanguage == "ar" ? "نوع القرص غير معروف — تم تعطيل TRIM" : "Unknown drive type — TRIM disabled")
-            : "";
-
-        public Visibility TrimVisibility => Visibility.Visible;
-        // Label matches the executed command (P2 #22): HDD runs
-        // defrag /D, SSD runs retrim /L. Text comes from Strings.
-        public string ActionButtonText => MediaType.Equals("HDD", StringComparison.OrdinalIgnoreCase)
-            ? LocalizationManager.GetString("TxtDriveDefrag",
-                LocalizationManager.CurrentLanguage == "ar" ? "إلغاء التجزئة" : "Defrag")
-            : LocalizationManager.GetString("TxtDriveRetrim",
-                LocalizationManager.CurrentLanguage == "ar" ? "تنشيط TRIM" : "Retrim");
 
         public Brush BadgeBg => MediaType switch
         {
-            "SSD" => Application.Current?.TryFindResource("PrimarySoftBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(40, 37, 99, 235)),
+            "SSD" or "NVMe" => Application.Current?.TryFindResource("PrimarySoftBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(40, 37, 99, 235)),
             "HDD" => Application.Current?.TryFindResource("GreenSoftBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(40, 16, 185, 129)),
             _ => Application.Current?.TryFindResource("InsetBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(40, 140, 150, 165))
         };
         public Brush BadgeBorder => MediaType switch
         {
-            "SSD" => Application.Current?.TryFindResource("PrimaryBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(80, 37, 99, 235)),
+            "SSD" or "NVMe" => Application.Current?.TryFindResource("PrimaryBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(80, 37, 99, 235)),
             "HDD" => Application.Current?.TryFindResource("GreenBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(80, 16, 185, 129)),
             _ => Application.Current?.TryFindResource("BorderDefaultBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(80, 140, 150, 165))
         };
         public Brush BadgeFg => MediaType switch
         {
-            "SSD" => Application.Current?.TryFindResource("PrimaryTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(96, 165, 250)),
+            "SSD" or "NVMe" => Application.Current?.TryFindResource("PrimaryTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(96, 165, 250)),
             "HDD" => Application.Current?.TryFindResource("GreenBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(16, 185, 129)),
             _ => Application.Current?.TryFindResource("TextSecondaryBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(148, 163, 184))
         };
@@ -167,6 +156,8 @@ namespace Tempo
         public TuneViewModel TuneViewModel { get; private set; } = null!;
         public DebloatAndHistoryViewModel DebloatHistoryViewModel { get; private set; } = null!;
         public AppsViewModel AppsViewModel { get; private set; } = null!;
+        public HardwareViewModel HardwareViewModel { get; private set; } = null!;
+        private HardwareSpecsSnapshot? _latestHardwareSpecs;
         private readonly PreviewContractEngine _previewContractEngine = new();
         private readonly OptimizationTransactionEngine _transactionEngine = new();
         private BatchElevationClient _batchElevationClient = null!;
@@ -302,6 +293,17 @@ namespace Tempo
             if (ListSleepApps != null) ListSleepApps.ItemsSource = AppsViewModel.SleepApps;
             if (ListWinGetUpdates != null) ListWinGetUpdates.ItemsSource = AppsViewModel.WinGetUpdates;
             SyncAppsUiFromViewModel();
+
+            HardwareViewModel = new HardwareViewModel(
+                new WindowHardwareSpecsProvider(this),
+                new HardwareMonitorStorageHealthProvider(_hardwareMonitor),
+                new BenchmarkService(),
+                new System32WindowsToolLauncher(),
+                navigateToApps: () => SelectTab("Apps"),
+                toastCallback: (msg, warn) => ShowToast(msg, warn));
+            if (ListTopProcesses != null) ListTopProcesses.ItemsSource = HardwareViewModel.TopRamProcesses;
+            if (ListStorageDrives != null) ListStorageDrives.ItemsSource = HardwareViewModel.StorageDrives;
+            SyncHardwareUiFromViewModel();
 
             this.Closed += Window_Closed;
 
@@ -1377,79 +1379,41 @@ namespace Tempo
             }
 
             // Diagnostic Tab - Extended Hardware & System Stats
-            if (TxtDeviceModel != null && (string.IsNullOrEmpty(TxtDeviceModel.Text) || TxtDeviceModel.Text == "Windows PC"))
-            {
-                TxtDeviceModel.Text = deviceModel;
-            }
+            _latestHardwareSpecs = new HardwareSpecsSnapshot(
+                DeviceModel: deviceModel,
+                CpuName: cpuName,
+                CpuClockGhz: cpuClock,
+                CpuPercent: cpuPercent,
+                CpuTempC: cpuTemp,
+                GpuName: gpuName,
+                GpuLoadPercent: gpuLoad,
+                GpuTempC: gpuTemp,
+                VramUsedMb: vramUsed,
+                VramTotalMb: vramTotal,
+                RamSpecs: ramSpecs,
+                NetDownDisplay: downStr.Replace(" ", ""),
+                NetUpDisplay: upStr.Replace(" ", ""),
+                PingMs: pingMs,
+                Uptime: uptime,
+                PowerSummary: powerStr);
 
-            if (PerfCpuInfo != null)
+            if (HardwareViewModel != null)
             {
-                string cpuTempStr = cpuTemp.HasValue ? $"{cpuTemp.Value:F0}°C • " : "";
-                PerfCpuInfo.Text = $"{cpuName} ({cpuTempStr}{cpuClock:F2} GHz • {cpuPercent:F0}%)";
-            }
+                HardwareViewModel.ApplySpecs(_latestHardwareSpecs);
 
-            if (PerfGpuInfo != null)
-            {
-                string gpuLoadStr = (gpuLoad.HasValue && gpuLoad.Value >= 0) ? $" • {gpuLoad.Value:F0}% Load" : "";
-                string gpuTempStr = gpuTemp.HasValue ? $" ({gpuTemp.Value:F0}°C{gpuLoadStr})" : (gpuLoadStr.Length > 0 ? $" ({gpuLoadStr.TrimStart(' ', '•')})" : "");
-                PerfGpuInfo.Text = $"{gpuName}{gpuTempStr}";
-            }
-
-            if (RowVram != null && PerfVramInfo != null)
-            {
-                if (vramTotal > 0)
+                if (topProcs.Length > 0)
                 {
-                    double usedGb = vramUsed / 1024.0;
-                    double totalGb = vramTotal / 1024.0;
-                    double pct = totalGb > 0 ? (usedGb / totalGb) * 100.0 : 0;
-                    PerfVramInfo.Text = $"{usedGb:F1} GB / {totalGb:F1} GB ({pct:F0}%)";
-                    RowVram.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    RowVram.Visibility = Visibility.Collapsed;
-                }
-            }
-
-            if (PerfRamSpecs != null && (string.IsNullOrEmpty(PerfRamSpecs.Text) || PerfRamSpecs.Text == "RAM"))
-            {
-                PerfRamSpecs.Text = ramSpecs;
-            }
-
-            if (PerfNetDown != null) PerfNetDown.Text = $"↓ {downStr.Replace(" ", "")}";
-            if (PerfNetUp != null) PerfNetUp.Text = $"↑ {upStr.Replace(" ", "")}";
-
-            if (PerfPingInfo != null)
-            {
-                PerfPingInfo.Text = pingMs >= 0 ? $"• {pingMs} ms" : "";
-            }
-
-            if (PerfUptimeInfo != null)
-            {
-                PerfUptimeInfo.Text = uptime;
-            }
-
-            if (PerfPowerInfo != null && RowPowerBattery != null)
-            {
-                PerfPowerInfo.Text = powerStr;
-            }
-
-            if (topProcs.Length > 0 && ListTopProcesses != null)
-            {
-                ListTopProcesses.ItemsSource = topProcs.Select(p =>
-                {
-                    var (icon, friendlyName) = HardwareMonitorService.GetCachedProcessMetadata(p.processName, null);
-                    string disp = !string.IsNullOrWhiteSpace(friendlyName) && !friendlyName.Equals(p.processName, StringComparison.OrdinalIgnoreCase)
-                        ? friendlyName
-                        : p.processName;
-                    return new ProcessViewModel
+                    HardwareViewModel.UpdateTopRamProcesses(topProcs.Select(p =>
                     {
-                        ProcessName = p.processName,
-                        DisplayName = disp,
-                        RamMb = p.ramMb,
-                        IconSource = icon
-                    };
-                }).ToList();
+                        var (icon, friendlyName) = HardwareMonitorService.GetCachedProcessMetadata(p.processName, null);
+                        string disp = !string.IsNullOrWhiteSpace(friendlyName) && !friendlyName.Equals(p.processName, StringComparison.OrdinalIgnoreCase)
+                            ? friendlyName
+                            : p.processName;
+                        return new HardwareTopRamItem(p.processName, disp, p.ramMb, icon);
+                    }));
+                }
+
+                SyncHardwareSpecsToUi();
             }
 
             // Companion Bar Telemetry (Horizontal & Vertical)
@@ -1708,20 +1672,13 @@ namespace Tempo
         {
             try
             {
-                var drives = await Task.Run(() => _hardwareMonitor.GetStorageMetricsWithDriveType());
-                await Dispatcher.InvokeAsync(() =>
+                if (HardwareViewModel != null)
                 {
-                    ListStorageDrives.ItemsSource = drives.Select(d => new StorageDriveViewModel
-                    {
-                        DriveLetter = d.DriveLetter,
-                        VolumeLabel = d.VolumeLabel,
-                        TotalGb = d.TotalGb,
-                        FreeGb = d.FreeGb,
-                        UsedPercent = d.UsedPercent,
-                        MediaType = d.MediaType
-                    }).ToList();
+                    await HardwareViewModel.LoadStorageDrivesAsync();
+                    if (TxtStorageEmpty != null)
+                        TxtStorageEmpty.Visibility = HardwareViewModel.StorageDrives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-                    var cDrive = drives.FirstOrDefault(d => d.DriveLetter.StartsWith("C", StringComparison.OrdinalIgnoreCase));
+                    var cDrive = HardwareViewModel.StorageDrives.FirstOrDefault(d => d.DriveLetter.StartsWith("C", StringComparison.OrdinalIgnoreCase));
                     if (cDrive != null)
                     {
                         string fmt = LocalizationManager.GetString(
@@ -1734,7 +1691,7 @@ namespace Tempo
                             $"\u200E{cDrive.TotalGb:F1} GB\u200E");
                         ProgStorageUsed.Value = cDrive.UsedPercent;
                     }
-                });
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1751,44 +1708,9 @@ namespace Tempo
 
         private void LaunchTool_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.Tag is string toolKey)
+            if (sender is Button btn && btn.Tag is string toolKey && HardwareViewModel != null)
             {
-                string toolFileName = toolKey switch
-                {
-                    "taskmgr" => "taskmgr.exe",
-                    "diskmgmt" => "diskmgmt.msc",
-                    "resmon" => "resmon.exe",
-                    "services" => "services.msc",
-                    "devmgmt" => "devmgmt.msc",
-                    "ncpa" => "ncpa.cpl",
-                    _ => ""
-                };
-                string cmd = !string.IsNullOrEmpty(toolFileName) ? GetSystemTool(toolFileName) : "";
-
-                bool isAr = (LocalizationManager.CurrentLanguage == "ar");
-                string toolName = toolKey switch
-                {
-                    "taskmgr" => isAr ? "مدير المهام" : "Task Manager",
-                    "diskmgmt" => isAr ? "إدارة الأقراص" : "Disk Management",
-                    "resmon" => isAr ? "مراقب الموارد" : "Resource Monitor",
-                    "services" => isAr ? "خدمات ويندوز" : "Services",
-                    "devmgmt" => isAr ? "إدارة الأجهزة" : "Device Manager",
-                    "ncpa" => isAr ? "محولات الشبكة" : "Network Connections",
-                    _ => isAr ? "الأداة" : "Tool"
-                };
-
-                if (!string.IsNullOrEmpty(cmd))
-                {
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo { FileName = cmd, UseShellExecute = true });
-                        ShowToast(isAr ? $"تم فتح {toolName}" : $"{toolName} opened", false);
-                    }
-                    catch (Exception ex)
-                    {
-                        ShowToast(isAr ? $"تعذر الفتح: {ex.Message}" : $"Could not open: {ex.Message}", true);
-                    }
-                }
+                HardwareViewModel.LaunchWindowsTool(toolKey);
             }
         }
 
@@ -3357,56 +3279,109 @@ namespace Tempo
             }
         }
 
-        private async void BtnSsdTrim_Click(object sender, RoutedEventArgs e)
+        private async void BtnRunBenchmark_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.DataContext is StorageDriveViewModel vm)
+            if (HardwareViewModel == null) return;
+            if (HardwareViewModel.IsBenchmarkRunning)
             {
-                if (vm.IsUnknown)
-                {
-                    bool isAr = (LocalizationManager.CurrentLanguage == "ar");
-                    ShowToast(isAr ? "نوع القرص غير معروف — تم تعطيل TRIM" : "Unknown drive type — TRIM disabled", true);
-                    return;
-                }
-
-                string letter = vm.DriveLetter.TrimEnd(':', '\\', '/');
-                bool isSsd = vm.MediaType.Equals("SSD", StringComparison.OrdinalIgnoreCase);
-
-                bool isArMsg = (LocalizationManager.CurrentLanguage == "ar");
-                string actionMsg = isSsd
-                    ? (isArMsg ? $"جاري تنشيط TRIM (Retrim) للقرص {letter}:... يرجى الانتظار." : $"Running Retrim on SSD drive {letter}:... please wait.")
-                    : (isArMsg ? $"جاري إلغاء تجزئة القرص {letter}:... قد يستغرق وقتاً، يرجى الانتظار." : $"Running Defrag on HDD drive {letter}:... this can take a while, please wait.");
-
-                ShowToast(actionMsg, false);
-                btn.IsEnabled = false;
-
-                try
-                {
-                    var res = await Task.Run(() =>
-                    {
-                        var trimRes = _cleanupService.OptimizeDrive(letter, vm.MediaType);
-                        if (!trimRes.Success && (trimRes.Message.Contains("Administrator") || trimRes.Message.Contains("مسؤول") || trimRes.Message.Contains("40001") || trimRes.Message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            // Elevated SSD TRIM/defrag path retired (Task 2 security core).
-                            trimRes.Message = isArMsg
-                                ? "تم تعطيل تشغيل TRIM بصلاحيات مرتفعة في هذا الإصدار."
-                                : "Elevated drive TRIM/defrag is retired; run Tempo as Administrator or use Windows Optimize Drives.";
-                        }
-
-                        return trimRes;
-                    });
-
-                    ShowToast(res.Message, !res.Success);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    LogError("BtnSsdTrim", ex);
-                    ShowToast(isArMsg ? "تعذر إكمال TRIM. تم تسجيل الخطأ." : "TRIM failed. The error was logged.", true);
-                }
-                finally
-                {
-                    btn.IsEnabled = vm.IsTrimEnabled;
-                }
+                HardwareViewModel.CancelBenchmark();
+                return;
             }
+
+            if (BtnRunBenchmark != null)
+            {
+                BtnRunBenchmark.Content = HardwareViewModel.BenchmarkActionLabel;
+            }
+            if (BtnExportBenchmark != null) BtnExportBenchmark.IsEnabled = false;
+
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            timer.Tick += (_, _) => SyncHardwareBenchmarkUi();
+            timer.Start();
+
+            try
+            {
+                await HardwareViewModel.RunBenchmarkAsync();
+            }
+            finally
+            {
+                timer.Stop();
+                SyncHardwareBenchmarkUi();
+            }
+        }
+
+        private async void BtnExportBenchmark_Click(object sender, RoutedEventArgs e)
+        {
+            if (HardwareViewModel == null || !HardwareViewModel.HasBenchmarkResult)
+                return;
+
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = LocalizationManager.CurrentLanguage == "ar" ? "تصدير نتائج الاختبار (JSON)" : "Export Benchmark Results (JSON)",
+                Filter = "JSON Files (*.json)|*.json",
+                FileName = $"tempo-benchmark-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json",
+                OverwritePrompt = true
+            };
+
+            if (dlg.ShowDialog(this) == true)
+            {
+                await HardwareViewModel.ExportBenchmarkToFileAsync(dlg.FileName);
+                SyncHardwareBenchmarkUi();
+            }
+        }
+
+        public void SyncHardwareUiFromViewModel()
+        {
+            SyncHardwareSpecsToUi();
+            SyncHardwareBenchmarkUi();
+            if (TxtStorageEmpty != null && HardwareViewModel != null)
+                TxtStorageEmpty.Visibility = HardwareViewModel.StorageDrives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void SyncHardwareSpecsToUi()
+        {
+            if (HardwareViewModel == null) return;
+            if (TxtDeviceModel != null) TxtDeviceModel.Text = HardwareViewModel.DeviceModel;
+            if (PerfCpuInfo != null) PerfCpuInfo.Text = HardwareViewModel.CpuInfo;
+            if (PerfGpuInfo != null) PerfGpuInfo.Text = HardwareViewModel.GpuInfo;
+            if (RowVram != null && PerfVramInfo != null)
+            {
+                PerfVramInfo.Text = HardwareViewModel.VramInfo;
+                RowVram.Visibility = HardwareViewModel.ShowVram ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (PerfRamSpecs != null) PerfRamSpecs.Text = HardwareViewModel.RamSpecs;
+            if (PerfNetDown != null) PerfNetDown.Text = HardwareViewModel.NetDownText;
+            if (PerfNetUp != null) PerfNetUp.Text = HardwareViewModel.NetUpText;
+            if (PerfPingInfo != null) PerfPingInfo.Text = HardwareViewModel.PingInfo;
+            if (PerfUptimeInfo != null) PerfUptimeInfo.Text = HardwareViewModel.UptimeInfo;
+            if (PerfPowerInfo != null) PerfPowerInfo.Text = HardwareViewModel.PowerInfo;
+        }
+
+        private void SyncHardwareBenchmarkUi()
+        {
+            if (HardwareViewModel == null) return;
+            if (BtnRunBenchmark != null) BtnRunBenchmark.Content = HardwareViewModel.BenchmarkActionLabel;
+            if (BtnExportBenchmark != null) BtnExportBenchmark.IsEnabled = HardwareViewModel.HasBenchmarkResult && !HardwareViewModel.IsBenchmarkRunning;
+            if (TxtBenchCpuVal != null) TxtBenchCpuVal.Text = HardwareViewModel.CpuBenchDisplay;
+            if (TxtBenchCpuMs != null) TxtBenchCpuMs.Text = HardwareViewModel.CpuElapsedDisplay;
+            if (TxtBenchRamVal != null) TxtBenchRamVal.Text = HardwareViewModel.RamBenchDisplay;
+            if (TxtBenchRamMs != null) TxtBenchRamMs.Text = HardwareViewModel.RamElapsedDisplay;
+            if (TxtBenchDiskReadVal != null) TxtBenchDiskReadVal.Text = $"R: {HardwareViewModel.DiskReadDisplay}";
+            if (TxtBenchDiskWriteVal != null) TxtBenchDiskWriteVal.Text = $"W: {HardwareViewModel.DiskWriteDisplay}";
+            if (TxtBenchStatus != null)
+            {
+                TxtBenchStatus.Text = string.IsNullOrWhiteSpace(HardwareViewModel.BenchmarkStatusText)
+                    ? LocalizationManager.GetString("HardwareBenchDiskTempNote",
+                        "Writes a 32 MB temp file in %TEMP% and always deletes it on finish, cancel, or error. JSON export contains zero PII.")
+                    : HardwareViewModel.BenchmarkStatusText;
+            }
+        }
+
+        private sealed class WindowHardwareSpecsProvider : IHardwareSpecsProvider
+        {
+            private readonly MainWindow _window;
+            public WindowHardwareSpecsProvider(MainWindow window) => _window = window;
+            public HardwareSpecsSnapshot GetSpecsSnapshot() => _window._latestHardwareSpecs ?? new HardwareSpecsSnapshot(
+                "Windows PC", "CPU", 0, 0, null, "GPU", null, null, 0, 0, "RAM", "0.0KB/s", "0.0KB/s", -1, "—", "—");
         }
 
         private DispatcherTimer? _toastTimer;
@@ -4693,6 +4668,11 @@ namespace Tempo
             {
                 AppsViewModel.RefreshLocalizedLabels();
                 SyncAppsUiFromViewModel();
+            }
+            if (HardwareViewModel != null)
+            {
+                HardwareViewModel.RefreshLocalizedLabels();
+                SyncHardwareUiFromViewModel();
             }
             if (HomeViewModel != null)
             {

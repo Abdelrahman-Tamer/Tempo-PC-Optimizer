@@ -1784,7 +1784,10 @@
                                 <!-- Top Processes -->
                                 <Border Style="{StaticResource TempoCard}" Margin="0,0,0,10">
                                     <StackPanel>
-                                        <TextBlock Text="{DynamicResource TopProcessesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="False">
+                                            <TextBlock DockPanel.Dock="Left" Text="{DynamicResource TopProcessesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource TempoSecondaryButton}" MinWidth="0" Height="26" Padding="10,2" FontSize="11" Content="{DynamicResource HardwareTopRamManageBtn}" Click="BtnGoToProcesses_Click" VerticalAlignment="Center"/>
+                                        </DockPanel>
                                         <ItemsControl x:Name="ListTopProcesses">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -1801,26 +1804,31 @@
                                                                     <TextBlock Text="{Binding Monogram}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding FallbackIconVisibility}"/>
                                                                 </Grid>
                                                             </Border>
-                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                             <TextBlock Grid.Column="2" Text="{Binding RamFormatted}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="11" FontWeight="SemiBold" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center"/>
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <Button Style="{StaticResource TempoToolTileButton}" Height="32" Margin="0,6,0,0" Click="BtnGoToProcesses_Click">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Path FlowDirection="LeftToRight" Data="M3,5 C3,3.9 3.9,3 5,3 L19,3 C20.1,3 21,3.9 21,5 L21,19 C21,20.1 20.1,21 19,21 L5,21 C3.9,21 3,20.1 3,19 L3,5 Z" Fill="{DynamicResource PrimaryTextBrush}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{DynamicResource BtnViewAllProcesses}" FontSize="11.5" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                        </Button>
                                     </StackPanel>
                                 </Border>
 
-                                <!-- Storage Drives -->
+                                <!-- Storage Health (Strictly Read-Only) -->
                                 <Border Style="{StaticResource TempoCard}" Margin="0,0,0,10">
                                     <StackPanel>
-                                        <TextBlock Text="{DynamicResource TxtStorageDrivesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,6" LastChildFill="False">
+                                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource TxtStorageDrivesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <Border Style="{StaticResource SafetyBadgeNew}" VerticalAlignment="Center" Margin="0,0,4,0">
+                                                    <TextBlock Text="{DynamicResource HardwareBenchNewBadge}" Style="{StaticResource SafetyBadgeNewText}"/>
+                                                </Border>
+                                                <Border Style="{StaticResource SafetyBadgeSafe}" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource HardwareStorageReadOnlyBadge}" Style="{StaticResource SafetyBadgeSafeText}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="{DynamicResource HardwareStorageReadOnlyNote}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <ItemsControl x:Name="ListStorageDrives">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -1829,34 +1837,100 @@
                                                             <Grid.RowDefinitions>
                                                                 <RowDefinition Height="Auto"/>
                                                                 <RowDefinition Height="Auto"/>
+                                                                <RowDefinition Height="Auto"/>
                                                             </Grid.RowDefinitions>
                                                             <Grid Grid.Row="0">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="*"/>
                                                                     <ColumnDefinition Width="Auto"/>
                                                                 </Grid.ColumnDefinitions>
-                                                                <StackPanel Grid.Column="0">
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <TextBlock Text="{Binding DriveLetter}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold" Margin="0,0,4,0"/>
-                                                                        <TextBlock Text="{Binding VolumeLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                                        <Border Background="{Binding BadgeBg}" BorderBrush="{Binding BadgeBorder}" BorderThickness="1" CornerRadius="4" Padding="5,1">
-                                                                            <TextBlock Text="{Binding MediaType}" Foreground="{Binding BadgeFg}" FontSize="9.5" FontWeight="Bold" FontFamily="{StaticResource MonoFont}"/>
-                                                                        </Border>
-                                                                    </StackPanel>
-                                                                    <TextBlock Text="{Binding SpaceSummary}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" Margin="0,3,0,0"/>
+                                                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding DriveLetter}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                                                    <TextBlock Text="{Binding VolumeLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150"/>
                                                                 </StackPanel>
-                                                                <Button Grid.Column="1" Style="{StaticResource TempoSecondaryButton}" Content="{Binding ActionButtonText}" Visibility="{Binding TrimVisibility}" IsEnabled="{Binding IsTrimEnabled}" ToolTip="{Binding ActionButtonTooltip}" Click="BtnSsdTrim_Click" VerticalAlignment="Center"/>
+                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <Border Background="{Binding BadgeBg}" BorderBrush="{Binding BadgeBorder}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="6,0,0,0">
+                                                                        <TextBlock Text="{Binding MediaType}" Foreground="{Binding BadgeFg}" FontSize="9.5" FontWeight="Bold" FontFamily="{StaticResource MonoFont}"/>
+                                                                    </Border>
+                                                                </StackPanel>
                                                             </Grid>
-                                                            <ProgressBar Grid.Row="1" Height="4" Minimum="0" Maximum="100" Value="{Binding UsedPercent}" Background="{DynamicResource TrackBackgroundBrush}" Foreground="{Binding ProgressBrush}" BorderThickness="0" Margin="0,7,0,0"/>
+                                                            <ProgressBar Grid.Row="1" Height="4" Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}" Background="{DynamicResource TrackBackgroundBrush}" Foreground="{Binding ProgressBrush}" BorderThickness="0" Margin="0,7,0,6"/>
+                                                            <Grid Grid.Row="2">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="0" Text="{Binding SpaceSummary}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Grid.Column="1" Text="{Binding HealthLabel}" Foreground="{DynamicResource GreenBrush}" FontSize="10" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                                            </Grid>
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <TextBlock x:Name="TxtStorageEmpty" Text="{DynamicResource HardwareStorageEmptyText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
 
-                                <!-- Native Windows Tools -->
+                                <!-- Honest Benchmarks (Raw Physical Units Only + Export JSON) -->
+                                <Border Style="{StaticResource TempoCard}" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource HardwareBenchTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <Border Style="{StaticResource SafetyBadgeNew}" VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource HardwareBenchNewBadge}" Style="{StaticResource SafetyBadgeNewText}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{DynamicResource HardwareBenchSub}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                                                <Button x:Name="BtnRunBenchmark" Style="{StaticResource TempoSecondaryButton}" MinWidth="0" Height="28" Padding="10,2" FontSize="11" Content="{DynamicResource HardwareBenchRunBtn}" Margin="0,0,5,0" Click="BtnRunBenchmark_Click"/>
+                                                <Button x:Name="BtnExportBenchmark" Style="{StaticResource TempoSecondaryButton}" MinWidth="0" Height="28" Padding="10,2" FontSize="11" Content="{DynamicResource HardwareBenchExportBtn}" IsEnabled="False" Click="BtnExportBenchmark_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="6"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="6"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Style="{StaticResource TempoStatBox}" Padding="8,7">
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource HardwareBenchCpuLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="TxtBenchCpuVal" Text="— MB/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="TxtBenchCpuMs" Text="— ms" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Grid.Column="2" Style="{StaticResource TempoStatBox}" Padding="8,7">
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource HardwareBenchRamLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="TxtBenchRamVal" Text="— GB/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="TxtBenchRamMs" Text="— ms" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Grid.Column="4" Style="{StaticResource TempoStatBox}" Padding="8,7">
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource HardwareBenchDiskLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="TxtBenchDiskReadVal" Text="R: — MB/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="TxtBenchDiskWriteVal" Text="W: — MB/s" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+
+                                        <TextBlock x:Name="TxtBenchStatus" Text="{DynamicResource HardwareBenchDiskTempNote}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Native Windows Tools (Allowlisted System32 Only) -->
                                 <Border Style="{StaticResource TempoCard}">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource NativeToolsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="Bold" Margin="0,0,0,8"/>
@@ -1864,25 +1938,25 @@
                                             <Button Style="{StaticResource TempoToolTileButton}" Margin="0,0,4,6" Tag="taskmgr" Click="LaunchTool_Click">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path FlowDirection="LeftToRight" Data="M19,3 L5,3 C3.9,3 3,3.9 3,5 L3,19 C3,20.1 3.9,21 5,21 L19,21 C20.1,21 21,20.1 21,19 L21,5 C21,3.9 20.1,3 19,3 Z M9,17 L7,17 L7,10 L9,10 L9,17 Z" Fill="{DynamicResource PrimaryTextBrush}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{DynamicResource ToolTaskMgr}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{DynamicResource ToolTaskMgr}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Style="{StaticResource TempoToolTileButton}" Margin="4,0,0,6" Tag="diskmgmt" Click="LaunchTool_Click">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path FlowDirection="LeftToRight" Data="M20,13 L4,13 C3.45,13 3,13.45 3,14 L3,18 C3,18.55 3.45,19 4,19 L20,19 C20.55,19 21,18.55 21,18 L21,14 C21,13.45 20.55,13 20,13 Z" Fill="{DynamicResource GreenBrush}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{DynamicResource ToolDiskMgmt}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{DynamicResource ToolDiskMgmt}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
                                             </Button>
-                                            <Button Style="{StaticResource TempoToolTileButton}" Margin="0,0,4,0" Tag="services" Click="LaunchTool_Click">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path FlowDirection="LeftToRight" Data="M19.14,12.94 C19.17,12.63 19.2,12.32 19.2,12 C19.2,11.68 19.17,11.37 19.14,11.06 L21.16,9.48" Stroke="{DynamicResource PrimaryTextBrush}" StrokeThickness="1.8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{DynamicResource ToolServices}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Style="{StaticResource TempoToolTileButton}" Margin="4,0,0,0" Tag="resmon" Click="LaunchTool_Click">
+                                            <Button Style="{StaticResource TempoToolTileButton}" Margin="0,0,4,0" Tag="resmon" Click="LaunchTool_Click">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path FlowDirection="LeftToRight" Data="M12,4 A8,8 0 0,0 4,12 C4,14.2 4.9,16.2 6.3,17.7 L12,12 L17.7,17.7 C19.1,16.2 20,14.2 20,12 A8,8 0 0,0 12,4 Z" Fill="{DynamicResource AmberBrush}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{DynamicResource ToolResMon}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{DynamicResource ToolResMon}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Style="{StaticResource TempoToolTileButton}" Margin="4,0,0,0" Tag="eventvwr" Click="LaunchTool_Click">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path FlowDirection="LeftToRight" Data="M4,5 L20,5 L20,7 L4,7 Z M4,11 L20,11 L20,13 L4,13 Z M4,17 L14,17 L14,19 L4,19 Z" Fill="{DynamicResource PrimaryTextBrush}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{DynamicResource ToolEventVwr}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
                                             </Button>
                                         </UniformGrid>
