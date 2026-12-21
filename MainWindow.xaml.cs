@@ -324,7 +324,7 @@ namespace Tempo
 
             this.Closed += Window_Closed;
 
-            LoadSettings();
+            SettingsFeedbackViewModel.LoadSettings();
             ThemeManager.Initialize(_selectedTheme);
             ThemeManager.ThemeChanged += OnThemeChanged;
             LocalizationManager.Initialize(_selectedLanguage);
@@ -3464,18 +3464,16 @@ namespace Tempo
 
         public void BtnLaunchToolbar_Click(object sender, RoutedEventArgs e)
         {
-            _isToolbarEnabled = true;
+            SettingsFeedbackViewModel.SetMiniBarEnabled(true);
             UpdateToolbarSettingsUI();
-            SaveSettings();
             ShowToolbarView();
             ShowToast((LocalizationManager.CurrentLanguage == "ar") ? "تم التبديل إلى الشريط المصغر" : "Switched to Mini Bar", false);
         }
 
         private void BtnToggleToolbar_Click(object sender, RoutedEventArgs e)
         {
-            _isToolbarEnabled = !_isToolbarEnabled;
+            SettingsFeedbackViewModel.SetMiniBarEnabled(!_isToolbarEnabled);
             UpdateToolbarSettingsUI();
-            SaveSettings();
             ShowToast(_isToolbarEnabled ? ((LocalizationManager.CurrentLanguage == "ar") ? "تم تفعيل الشريط المصغر" : "Mini Bar enabled") : ((LocalizationManager.CurrentLanguage == "ar") ? "تم إيقاف الشريط المصغر" : "Mini Bar disabled"), false);
         }
 
@@ -3578,10 +3576,9 @@ namespace Tempo
         {
             if (sender is Button btn && btn.Tag is string mode)
             {
-                _toolbarDock = (mode == "Side") ? DockPosition.Side : DockPosition.TopToolbar;
+                SettingsFeedbackViewModel.SetMiniBarDock((mode == "Side") ? MiniBarDockMode.Side : MiniBarDockMode.Top);
 
                 UpdateToolbarSettingsUI();
-                SaveSettings();
                 bool isAr = (LocalizationManager.CurrentLanguage == "ar");
                 string posName = (_toolbarDock == DockPosition.Side)
                     ? (isAr ? "الجانب" : "Side of Screen")
@@ -3903,16 +3900,19 @@ namespace Tempo
                 var wa = GetCurrentMonitorWorkArea();
                 if (this.Top < wa.top + 40)
                 {
-                    _toolbarDock = DockPosition.TopToolbar;
+                    SettingsFeedbackViewModel.SetMiniBarDock(MiniBarDockMode.Top);
                     ShowToolbarView();
                 }
                 else if (this.Left + this.Width > wa.right - 50)
                 {
-                    _toolbarDock = DockPosition.Side;
+                    SettingsFeedbackViewModel.SetMiniBarDock(MiniBarDockMode.Side);
                     ShowToolbarView();
                 }
+                else
+                {
+                    SaveSettings();
+                }
 
-                SaveSettings();
                 if (!_isPinned) _autoHideTimer.Start();
             }
         }
@@ -4536,20 +4536,10 @@ namespace Tempo
         #region Localization & Dynamic Language Switching
 
         private void BtnLangEnglish_Click(object sender, RoutedEventArgs e)
-        {
-            _selectedLanguage = "en";
-            LocalizationManager.SetLanguage("en");
-            SaveSettings();
-            ApplyLanguageUi("en");
-        }
+            => SettingsFeedbackViewModel.SetLanguage("en");
 
         private void BtnLangArabic_Click(object sender, RoutedEventArgs e)
-        {
-            _selectedLanguage = "ar";
-            LocalizationManager.SetLanguage("ar");
-            SaveSettings();
-            ApplyLanguageUi("ar");
-        }
+            => SettingsFeedbackViewModel.SetLanguage("ar");
 
         private void BtnThemeDark_Click(object sender, RoutedEventArgs e) => ApplyTheme("dark");
 
@@ -4557,10 +4547,13 @@ namespace Tempo
 
         public void ApplyTheme(string theme)
         {
-            _selectedTheme = string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
-            ThemeManager.SetTheme(_selectedTheme);
-            ShellViewModel.SyncTheme(_selectedTheme);
-            SaveSettings();
+            var currentDock = _toolbarDock == DockPosition.Side ? MiniBarDockMode.Side : MiniBarDockMode.Top;
+            if (SettingsFeedbackViewModel.IsMiniBarEnabled != _isToolbarEnabled)
+                SettingsFeedbackViewModel.SetMiniBarEnabled(_isToolbarEnabled);
+            if (SettingsFeedbackViewModel.MiniBarDock != currentDock)
+                SettingsFeedbackViewModel.SetMiniBarDock(currentDock);
+
+            SettingsFeedbackViewModel.SetTheme(theme);
             if (CompanionBarHorizontal != null)
                 CompanionBarHorizontal.SetResourceReference(Border.BorderBrushProperty, "BorderStrongBrush");
             if (CompanionBarVertical != null)
@@ -4723,6 +4716,16 @@ namespace Tempo
 
             UpdateSettingsActiveButtonVisuals();
             UpdateToolbarSettingsUI();
+
+            SettingsFeedbackViewModel?.ResetDiagnosticsCopied();
+            if (BtnCopyDiagnostics != null)
+            {
+                Tempo.Controls.ButtonProgress.SetIsSuccess(BtnCopyDiagnostics, false);
+            }
+            if (TxtCopyDiagnosticsBtn != null)
+            {
+                TxtCopyDiagnosticsBtn.SetResourceReference(TextBlock.TextProperty, "BtnCopyDiagnostics");
+            }
 
             if (TxtAboutVersion != null)
             {

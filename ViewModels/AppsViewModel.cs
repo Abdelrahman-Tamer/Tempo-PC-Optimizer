@@ -584,7 +584,6 @@ namespace Tempo.ViewModels
         private bool _isRefreshing;
         private bool _isGamingModeActive;
         private Guid? _priorPowerPlanGuid;
-        private Guid? _lastGamingTransactionId;
         private bool _isWinGetAvailable = true;
         private bool _isCheckingWinGet;
         private bool _isUpdatingWinGet;
@@ -891,7 +890,6 @@ namespace Tempo.ViewModels
             }
 
             var txId = Guid.NewGuid();
-            _lastGamingTransactionId = txId;
             await _txAdapter.RecordAsync(new TransactionRecord(
                 TransactionId: txId,
                 BatchGroupId: txId,
@@ -989,11 +987,6 @@ namespace Tempo.ViewModels
             {
                 _gamingAdapter.SetPowerPlan(_priorPowerPlanGuid.Value);
                 _priorPowerPlanGuid = null;
-            }
-
-            if (_lastGamingTransactionId.HasValue)
-            {
-                _lastGamingTransactionId = null;
             }
 
             IsGamingModeActive = false;
