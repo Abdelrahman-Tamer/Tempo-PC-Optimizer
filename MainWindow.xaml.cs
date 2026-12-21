@@ -166,6 +166,7 @@ namespace Tempo
         public CleanViewModel CleanViewModel { get; private set; } = null!;
         public TuneViewModel TuneViewModel { get; private set; } = null!;
         public DebloatAndHistoryViewModel DebloatHistoryViewModel { get; private set; } = null!;
+        public AppsViewModel AppsViewModel { get; private set; } = null!;
         private readonly PreviewContractEngine _previewContractEngine = new();
         private readonly OptimizationTransactionEngine _transactionEngine = new();
         private BatchElevationClient _batchElevationClient = null!;
@@ -290,6 +291,18 @@ namespace Tempo
             if (ListDebloatApps != null) ListDebloatApps.ItemsSource = DebloatHistoryViewModel.DebloatItems;
             if (ListRestoreHistory != null) ListRestoreHistory.ItemsSource = DebloatHistoryViewModel.HistoryItems;
 
+            AppsViewModel = new AppsViewModel(
+                new HardwareRunningAppsAdapter(_hardwareMonitor),
+                new SystemGamingSleepAdapter(),
+                new WinGetCliAdapter(),
+                new OptimizationAppsTransactionAdapter(_transactionEngine),
+                new WindowAppsPreviewHost(this),
+                _previewContractEngine);
+            if (ListAllProcesses != null) ListAllProcesses.ItemsSource = AppsViewModel.RunningApps;
+            if (ListSleepApps != null) ListSleepApps.ItemsSource = AppsViewModel.SleepApps;
+            if (ListWinGetUpdates != null) ListWinGetUpdates.ItemsSource = AppsViewModel.WinGetUpdates;
+            SyncAppsUiFromViewModel();
+
             this.Closed += Window_Closed;
 
             LoadSettings();
@@ -319,7 +332,8 @@ namespace Tempo
                 if (this.WindowState != WindowState.Minimized &&
                     this.Visibility == Visibility.Visible &&
                     PanelProcesses.Visibility == Visibility.Visible &&
-                    string.IsNullOrWhiteSpace(_processSearchFilter) &&
+                    SubPaneAppsRunning.Visibility == Visibility.Visible &&
+                    string.IsNullOrWhiteSpace(AppsViewModel?.SearchQuery) &&
                     !_isLoadingProcesses)
                 {
                     LoadRunningProcessesFast();
@@ -692,6 +706,7 @@ namespace Tempo
                 _trayIcon = null;
             }
 
+            try { AppsViewModel?.RestoreOnExit(); } catch (Exception ex) when (ex is not OutOfMemoryException) { LogError("AppsRestoreOnExit", ex); }
             try { _hardwareMonitor?.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { LogError("DisposeHardwareMonitor", ex); }
             try { _transactionEngine?.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { LogError("DisposeTransactionEngine", ex); }
         }
@@ -1194,6 +1209,7 @@ namespace Tempo
                     PanelProcesses.Visibility = Visibility.Visible;
                     IndProcesses.Visibility = Visibility.Visible;
                     IconNavProcesses.Fill = accent; TxtNavProcesses.Foreground = accent;
+                    SelectAppsSubTab(ShellViewModel.ActiveAppsSubTab);
                     if (!IsShowcaseMode)
                     {
                         LoadRunningProcessesFast();
@@ -4673,6 +4689,11 @@ namespace Tempo
                 DebloatHistoryViewModel.RefreshLocalizedStrings();
                 SyncDebloatAndHistoryUiFromViewModel();
             }
+            if (AppsViewModel != null)
+            {
+                AppsViewModel.RefreshLocalizedLabels();
+                SyncAppsUiFromViewModel();
+            }
             if (HomeViewModel != null)
             {
                 if (TxtRecHistoryCount != null) TxtRecHistoryCount.Text = HomeViewModel.HistoryCountText;
@@ -4742,33 +4763,85 @@ namespace Tempo
 
         #region Running Processes & RAM Manager
 
-        private List<RunningProcessItem> _allProcesses = new();
-        private string _processSearchFilter = "";
+        private sealed class WindowAppsPreviewHost : IAppsPreviewHost
+        {
+            private readonly MainWindow _window;
+            public WindowAppsPreviewHost(MainWindow window) => _window = window;
+
+            public Task<bool> ConfirmPreviewAsync(
+                string title,
+                string badgeText,
+                string summaryBody,
+                OperationPreview preview,
+                bool isWarning,
+                CancellationToken ct = default)
+                => _window.ShowPreviewModalAsync(title, badgeText, summaryBody, isWarning, preview.Token?.Sha256Hash);
+        }
+
         private bool _isLoadingProcesses = false;
+
+        private void AppsSubTab_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton rb && rb.Tag is string sub)
+                SelectAppsSubTab(sub);
+        }
+
+        public void SelectAppsSubTab(string subTab)
+        {
+            ShellViewModel.SelectAppsSubTab(subTab);
+            string active = ShellViewModel.ActiveAppsSubTab;
+
+            if (SubPaneAppsRunning != null) SubPaneAppsRunning.Visibility = active == "Running" ? Visibility.Visible : Visibility.Collapsed;
+            if (SubPaneAppsGaming != null) SubPaneAppsGaming.Visibility = active == "Gaming" ? Visibility.Visible : Visibility.Collapsed;
+            if (SubPaneAppsWinGet != null) SubPaneAppsWinGet.Visibility = active == "WinGet" ? Visibility.Visible : Visibility.Collapsed;
+
+            if (SubTabAppsRunning != null) SubTabAppsRunning.IsChecked = active == "Running";
+            if (SubTabAppsGaming != null) SubTabAppsGaming.IsChecked = active == "Gaming";
+            if (SubTabAppsWinGet != null) SubTabAppsWinGet.IsChecked = active == "WinGet";
+
+            SyncAppsUiFromViewModel();
+        }
+
+        private void SyncAppsUiFromViewModel()
+        {
+            if (AppsViewModel == null) return;
+            if (TxtProcessesSummary != null) TxtProcessesSummary.Text = AppsViewModel.SummaryText;
+            if (TxtNoProcessesMsg != null) TxtNoProcessesMsg.Visibility = AppsViewModel.NoResultsVisibility;
+            if (TxtGamingStatusBadge != null) TxtGamingStatusBadge.Text = AppsViewModel.GamingStatusBadgeText;
+            if (BtnGamingToggle != null) BtnGamingToggle.Content = AppsViewModel.GamingToggleButtonText;
+            if (BannerGamingRestore != null) BannerGamingRestore.Visibility = AppsViewModel.GamingRestoreBannerVisibility;
+            if (TxtGamingActiveNote != null) TxtGamingActiveNote.Text = AppsViewModel.GamingActiveNoteText;
+            if (TxtSleepEmpty != null) TxtSleepEmpty.Visibility = AppsViewModel.EmptySleepVisibility;
+            if (PanelWinGetUnavailable != null) PanelWinGetUnavailable.Visibility = AppsViewModel.WinGetUnavailableVisibility;
+            if (TxtWinGetUnavailableReason != null) TxtWinGetUnavailableReason.Text = AppsViewModel.WinGetStatusText;
+            if (TxtWinGetStatus != null)
+            {
+                TxtWinGetStatus.Text = AppsViewModel.WinGetStatusText;
+                TxtWinGetStatus.Visibility = AppsViewModel.EmptyWinGetVisibility;
+            }
+            if (BtnWinGetUpdateSelected != null) BtnWinGetUpdateSelected.IsEnabled = AppsViewModel.IsWinGetAvailable && AppsViewModel.HasWinGetUpdates;
+            if (BtnWinGetUpdateAll != null) BtnWinGetUpdateAll.IsEnabled = AppsViewModel.IsWinGetAvailable && AppsViewModel.HasWinGetUpdates;
+        }
 
         public async void LoadRunningProcessesFast()
         {
-            if (_isLoadingProcesses) return;
+            if (_isLoadingProcesses || AppsViewModel == null) return;
             _isLoadingProcesses = true;
+            if (BtnRefreshProcesses != null)
+            {
+                ButtonProgress.SetIsRunning(BtnRefreshProcesses, true);
+                ButtonProgress.SetIsSuccess(BtnRefreshProcesses, false);
+            }
 
             try
             {
-                var procs = await Task.Run(() => _hardwareMonitor.GetAllRunningProcesses());
-                await Dispatcher.InvokeAsync(() =>
+                await AppsViewModel.RefreshRunningAppsAsync();
+                if (!_isClosed)
                 {
-                            _allProcesses = procs;
-                            bool isAr = LocalizationManager.CurrentLanguage == "ar";
-                            double totalRamConsumed = procs.Sum(p => p.RamMb);
-                            string ramSummary = totalRamConsumed >= 1024.0
-                                ? $"{(totalRamConsumed / 1024.0):F2} GB"
-                                : $"{totalRamConsumed:F1} MB";
-
-                            TxtProcessesSummary.Text = isAr
-                                ? $"البرامج والتطبيقات الشغالة: {procs.Count} برنامج • إجمالي الاستهلاك: {ramSummary}"
-                                : $"Running Applications: {procs.Count} apps • Total RAM: {ramSummary}";
-
-                            ApplyProcessFilter();
-                });
+                    SyncAppsUiFromViewModel();
+                    if (BtnRefreshProcesses != null)
+                        ButtonProgress.SetIsSuccess(BtnRefreshProcesses, true);
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -4776,29 +4849,24 @@ namespace Tempo
             }
             finally
             {
+                if (BtnRefreshProcesses != null)
+                    ButtonProgress.SetIsRunning(BtnRefreshProcesses, false);
                 _isLoadingProcesses = false;
             }
         }
 
-        private void ApplyProcessFilter()
-        {
-            var filtered = string.IsNullOrWhiteSpace(_processSearchFilter)
-                ? _allProcesses
-                : _allProcesses.Where(p =>
-                    p.DisplayName.Contains(_processSearchFilter, StringComparison.OrdinalIgnoreCase) ||
-                    p.MainProcessName.Contains(_processSearchFilter, StringComparison.OrdinalIgnoreCase) ||
-                    p.AssociatedProcesses.Any(ap => ap.Contains(_processSearchFilter, StringComparison.OrdinalIgnoreCase))).ToList();
-
-            ListAllProcesses.ItemsSource = filtered;
-            TxtNoProcessesMsg.Visibility = (filtered.Count == 0 && _allProcesses.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
-        }
-
         private void TxtSearchProcess_TextChanged(object sender, TextChangedEventArgs e)
         {
-            _processSearchFilter = TxtSearchProcess.Text.Trim();
-            TxtSearchPlaceholder.Visibility = string.IsNullOrEmpty(TxtSearchProcess.Text) ? Visibility.Visible : Visibility.Collapsed;
-            BtnClearSearch.Visibility = string.IsNullOrEmpty(TxtSearchProcess.Text) ? Visibility.Collapsed : Visibility.Visible;
-            ApplyProcessFilter();
+            string text = TxtSearchProcess.Text;
+            if (TxtSearchPlaceholder != null)
+                TxtSearchPlaceholder.Visibility = string.IsNullOrEmpty(text) ? Visibility.Visible : Visibility.Collapsed;
+            if (BtnClearSearch != null)
+                BtnClearSearch.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+            if (AppsViewModel != null)
+            {
+                AppsViewModel.SearchQuery = text.Trim();
+                SyncAppsUiFromViewModel();
+            }
         }
 
         private void BtnClearSearch_Click(object sender, RoutedEventArgs e)
@@ -4814,68 +4882,190 @@ namespace Tempo
 
         private async void BtnEndTask_Click(object sender, RoutedEventArgs e)
         {
+            if (AppsViewModel == null) return;
             var btn = sender as Button;
-
-            var appItem = (sender as FrameworkElement)?.DataContext as RunningProcessItem;
-            if (appItem == null)
-            {
-                string? procNames = (sender as FrameworkElement)?.Tag?.ToString();
-                appItem = _allProcesses.FirstOrDefault(p =>
-                    p.ProcessNamesTag.Equals(procNames, StringComparison.OrdinalIgnoreCase) ||
-                    p.MainProcessName.Equals(procNames, StringComparison.OrdinalIgnoreCase));
-            }
-
-            bool isAr = LocalizationManager.CurrentLanguage == "ar";
-            if (appItem == null || appItem.Instances.Count == 0)
-            {
-                ShowToast(isAr ? "العملية لم تعد تعمل." : "Process is no longer running.", true);
-                LoadRunningProcessesFast();
-                return;
-            }
-
-            string appDisplay = appItem.DisplayName;
-            int instanceCount = appItem.Instances.Count;
-
-            string title = LocalizationManager.GetString("EndTaskConfirmTitle", isAr ? "إنهاء المهمة" : "End Task");
-            string badge = LocalizationManager.GetString("BadgeRequiresConfirmation", isAr ? "يتطلب تأكيد" : "Requires confirmation");
-            string bodyFormat = LocalizationManager.GetString("EndTaskConfirmBody",
-                isAr
-                    ? "سيتم إغلاق {0} ({1} نسخة معروضة بالضبط). أي عمل غير محفوظ سيضيع. هل تريد المتابعة؟"
-                    : "This will close {0} (exactly {1} displayed instance(s)). Unsaved work will be lost. Continue?");
-            bool confirmed = await ShowPreviewModalAsync(
-                title,
-                badge,
-                string.Format(bodyFormat, appDisplay, instanceCount),
-                isWarning: true);
-            if (!confirmed) return;
+            var item = (sender as FrameworkElement)?.DataContext as RunningAppItemModel;
+            if (item == null) return;
 
             if (btn != null) btn.IsEnabled = false;
-            var captured = appItem.Instances.ToList();
             try
             {
-                var (success, freedMb, message) = await Task.Run(() => _hardwareMonitor.TerminateProcesses(captured));
-                if (success)
-                {
-                    string toast = isAr
-                        ? $"تم إغلاق {appDisplay} • تم توفير {freedMb:F1} ميجابايت"
-                        : $"Closed {appDisplay} • Freed {freedMb:F1} MB";
-                    ShowToast(toast, false);
-                    LoadRunningProcessesFast();
-                    FetchTelemetryAsync();
-                }
-                else
-                {
-                    ShowToast(message, true);
-                }
+                bool ended = await AppsViewModel.EndAppAsync(item);
+                if (!string.IsNullOrWhiteSpace(AppsViewModel.StatusMessage))
+                    ShowToast(AppsViewModel.StatusMessage, !ended && item.IsProtected);
+                SyncAppsUiFromViewModel();
+                if (ended) FetchTelemetryAsync();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 LogError("BtnEndTask", ex);
-                ShowToast(isAr ? "تعذر إنهاء المهمة. تم تسجيل الخطأ." : "End Task failed. The error was logged.", true);
+                ShowToast(LocalizationManager.CurrentLanguage == "ar" ? "تعذر إنهاء المهمة. تم تسجيل الخطأ." : "End Task failed. The error was logged.", true);
             }
             finally
             {
                 if (btn != null) btn.IsEnabled = true;
+            }
+        }
+
+        private async void BtnGamingToggle_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppsViewModel == null) return;
+            try
+            {
+                await AppsViewModel.ToggleGamingModeAsync();
+                SyncAppsUiFromViewModel();
+                if (!string.IsNullOrWhiteSpace(AppsViewModel.StatusMessage))
+                    ShowToast(AppsViewModel.StatusMessage, false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnGamingToggle", ex);
+            }
+        }
+
+        private async void BtnGamingRestore_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppsViewModel == null) return;
+            try
+            {
+                await AppsViewModel.RestoreAllAsync();
+                SyncAppsUiFromViewModel();
+                if (!string.IsNullOrWhiteSpace(AppsViewModel.StatusMessage))
+                    ShowToast(AppsViewModel.StatusMessage, false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnGamingRestore", ex);
+            }
+        }
+
+        private async void BtnToggleAppSleep_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppsViewModel == null) return;
+            if ((sender as FrameworkElement)?.DataContext is not SleepAppItemModel item) return;
+            try
+            {
+                if (item.IsSleeping)
+                    await AppsViewModel.WakeAppAsync(item);
+                else
+                    await AppsViewModel.SleepAppAsync(item);
+                SyncAppsUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnToggleAppSleep", ex);
+            }
+        }
+
+        private async void BtnWakeAllApps_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppsViewModel == null) return;
+            try
+            {
+                await AppsViewModel.WakeAllAsync();
+                SyncAppsUiFromViewModel();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnWakeAllApps", ex);
+            }
+        }
+
+        private async void BtnWinGetCheck_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppsViewModel == null) return;
+            if (BtnWinGetCheck != null)
+            {
+                ButtonProgress.SetIsRunning(BtnWinGetCheck, true);
+                ButtonProgress.SetIsSuccess(BtnWinGetCheck, false);
+            }
+            try
+            {
+                await AppsViewModel.CheckWinGetUpdatesAsync();
+                if (!_isClosed)
+                {
+                    SyncAppsUiFromViewModel();
+                    if (BtnWinGetCheck != null)
+                        ButtonProgress.SetIsSuccess(BtnWinGetCheck, AppsViewModel.IsWinGetAvailable);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnWinGetCheck", ex);
+            }
+            finally
+            {
+                if (BtnWinGetCheck != null)
+                    ButtonProgress.SetIsRunning(BtnWinGetCheck, false);
+            }
+        }
+
+        private async void BtnWinGetUpdateOne_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppsViewModel == null) return;
+            if ((sender as FrameworkElement)?.DataContext is not WinGetUpdateItemModel item) return;
+            try
+            {
+                await AppsViewModel.UpdateWinGetPackageAsync(item);
+                SyncAppsUiFromViewModel();
+                if (!string.IsNullOrWhiteSpace(AppsViewModel.StatusMessage))
+                    ShowToast(AppsViewModel.StatusMessage, false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnWinGetUpdateOne", ex);
+            }
+        }
+
+        private async void BtnWinGetUpdateSelected_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppsViewModel == null) return;
+            if (BtnWinGetUpdateSelected != null)
+            {
+                ButtonProgress.SetIsRunning(BtnWinGetUpdateSelected, true);
+                ButtonProgress.SetIsSuccess(BtnWinGetUpdateSelected, false);
+            }
+            try
+            {
+                await AppsViewModel.UpdateSelectedWinGetAsync();
+                SyncAppsUiFromViewModel();
+                if (!string.IsNullOrWhiteSpace(AppsViewModel.StatusMessage))
+                    ShowToast(AppsViewModel.StatusMessage, false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnWinGetUpdateSelected", ex);
+            }
+            finally
+            {
+                if (BtnWinGetUpdateSelected != null)
+                    ButtonProgress.SetIsRunning(BtnWinGetUpdateSelected, false);
+            }
+        }
+
+        private async void BtnWinGetUpdateAll_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppsViewModel == null) return;
+            if (BtnWinGetUpdateAll != null)
+            {
+                ButtonProgress.SetIsRunning(BtnWinGetUpdateAll, true);
+                ButtonProgress.SetIsSuccess(BtnWinGetUpdateAll, false);
+            }
+            try
+            {
+                await AppsViewModel.UpdateAllWinGetAsync();
+                SyncAppsUiFromViewModel();
+                if (!string.IsNullOrWhiteSpace(AppsViewModel.StatusMessage))
+                    ShowToast(AppsViewModel.StatusMessage, false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogError("BtnWinGetUpdateAll", ex);
+            }
+            finally
+            {
+                if (BtnWinGetUpdateAll != null)
+                    ButtonProgress.SetIsRunning(BtnWinGetUpdateAll, false);
             }
         }
 
