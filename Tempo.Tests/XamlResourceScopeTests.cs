@@ -761,6 +761,133 @@ namespace Tempo.Tests
             }
         }
 
+        [Fact]
+        public void MainWindow_CopyDiagnosticsLabel_ResetsOnLanguageSwitch()
+        {
+            string prevLang = LocalizationManager.CurrentLanguage;
+            string prevTheme = ThemeManager.CurrentTheme;
+
+            try
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                    var win = new MainWindow
+                    {
+                        IsShowcaseMode = true,
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000,
+                    };
+                    win.PauseBackgroundTimers();
+                    try
+                    {
+                        LocalizationManager.SetLanguage("en");
+                        win.ApplyLanguageUi("en");
+
+                        // Simulate post-copy confirmation state
+                        win.TxtCopyDiagnosticsBtn.Text = "Diagnostics Copied";
+                        Tempo.Controls.ButtonProgress.SetIsSuccess(win.BtnCopyDiagnostics, true);
+
+                        // Switching EN -> AR must reset the label to Arabic default (never stale English)
+                        LocalizationManager.SetLanguage("ar");
+                        win.ApplyLanguageUi("ar");
+
+                        Assert.Equal("نسخ التشخيص", win.TxtCopyDiagnosticsBtn.Text);
+                        Assert.False(Tempo.Controls.ButtonProgress.GetIsSuccess(win.BtnCopyDiagnostics));
+                        Assert.False(win.SettingsFeedbackViewModel.DiagnosticsCopied);
+
+                        // Switching AR -> EN must restore English default cleanly
+                        LocalizationManager.SetLanguage("en");
+                        win.ApplyLanguageUi("en");
+                        Assert.Equal("Copy Diagnostics", win.TxtCopyDiagnosticsBtn.Text);
+                    }
+                    finally
+                    {
+                        win.Close();
+                    }
+                });
+            }
+            finally
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    LocalizationManager.Initialize(prevLang);
+                    ThemeManager.Initialize(prevTheme);
+                });
+            }
+        }
+
+        [Fact]
+        public void MainWindow_LanguageButtonsAndApplyTheme_SyncSettingsFeedbackViewModel()
+        {
+            string prevLang = LocalizationManager.CurrentLanguage;
+            string prevTheme = ThemeManager.CurrentTheme;
+            string settingsPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "Tempo",
+                "settings.json");
+            bool hadSettings = File.Exists(settingsPath);
+            string? priorSettings = hadSettings ? File.ReadAllText(settingsPath) : null;
+
+            try
+            {
+                WpfStaRunner.Run(() =>
+                {
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                    var win = new MainWindow
+                    {
+                        IsShowcaseMode = true,
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000,
+                    };
+                    win.PauseBackgroundTimers();
+                    try
+                    {
+                        win._toolbarDock = DockPosition.Side;
+                        win.ApplyTheme("light");
+                        Assert.Equal("light", win.SettingsFeedbackViewModel.Theme);
+                        Assert.Equal(DockPosition.Side, win._toolbarDock);
+
+                        win.BtnLangArabic.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        Assert.Equal("ar", win.SettingsFeedbackViewModel.Language);
+                        Assert.Equal(FlowDirection.RightToLeft, win.FlowDirection);
+
+                        win.BtnLangEnglish.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        Assert.Equal("en", win.SettingsFeedbackViewModel.Language);
+                        Assert.Equal(FlowDirection.LeftToRight, win.FlowDirection);
+
+                        win.ApplyTheme("dark");
+                        Assert.Equal("dark", win.SettingsFeedbackViewModel.Theme);
+                    }
+                    finally
+                    {
+                        win.Close();
+                    }
+                });
+            }
+            finally
+            {
+                if (hadSettings && priorSettings != null)
+                {
+                    File.WriteAllText(settingsPath, priorSettings);
+                }
+                else if (!hadSettings && File.Exists(settingsPath))
+                {
+                    File.Delete(settingsPath);
+                }
+
+                WpfStaRunner.Run(() =>
+                {
+                    LocalizationManager.Initialize(prevLang);
+                    ThemeManager.Initialize(prevTheme);
+                });
+            }
+        }
+
         private static IEnumerable<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
         {
             int count = VisualTreeHelper.GetChildrenCount(root);
